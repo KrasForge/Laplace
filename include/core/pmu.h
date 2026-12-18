@@ -29,4 +29,19 @@ const pmu_info_t* pmu_info(void);
  * TCG emulator, which applies RF to a whole translated block (#255). */
 const char* pmu_hypervisor(void);
 
+/* Segment counting for preemption points (#245). With an exact counter (and
+ * unless `nopmu` is on the command line), every user segment counts its
+ * retired branches in user mode: a recording keeps the count at a preemption
+ * point, a replay lets most of them pass with the point's breakpoint
+ * disarmed. pmu_use(true) turns it on where the probe allows. */
+void pmu_use(bool on);
+bool pmu_counting(void);
+/* A segment starts: count from zero; with `defer` > 0, an overflow NMI after
+ * that many branches. */
+void pmu_segment_start(uint64_t defer);
+/* Branches since the segment started; false when not counting. */
+bool pmu_segment_count(uint64_t* n);
+/* In the NMI handler: was it the deferred overflow? It stops interrupting. */
+bool pmu_take_overflow(void);
+
 #endif /* CORE_PMU_H */

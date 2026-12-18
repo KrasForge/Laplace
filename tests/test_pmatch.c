@@ -193,7 +193,53 @@ static void test_format(void) {
     CHECK(!pm_decode(g_payload, n - 8, &w), "a short payload is rejected");
 }
 
+/* The branch counter only narrows the search (#245): a record made with one
+ * matches by state alone, the count is in its digest, and the gate skips
+ * only candidates with fewer branches than the point had. */
+static void test_branch_counter(void) {
+    static machine_t m;
+    reset(&m);
+    m.regs[PM_RIP] = 0x401000;
+    m.regs[PM_RCX] = 7;
+    pm_builder_t b;
+    pm_builder_init(&b, xalloc, free);
+    pm_builder_add(&b, BASE, m.mem[0]);
+    pm_record_t h;
+    memset(&h, 0, sizeof(h));
+    memcpy(h.regs, m.regs, sizeof(h.regs));
+    uint32_t n0 = pm_encode(&h, &b, g_payload, sizeof(g_payload));
+    uint64_t d0 = pm_digest(g_payload, n0);
+    h.branches = 1 + 5000;
+    uint32_t n = pm_encode(&h, &b, g_payload, sizeof(g_payload));
+    pm_builder_free(&b);
+    CHECK(n == n0 && pm_digest(g_payload, n) != d0, "the count is part of the record's digest");
+    pm_view_t v;
+    CHECK(pm_decode(g_payload, n, &v) && v.hdr.branches == 5001, "the count survives decoding");
+    CHECK(check(&v, &m, 0) == PM_MATCH, "a record with a count matches by state without a counter");
+
+    CHECK(pm_branch_defer(0) == 0, "no count: the breakpoint is armed at once");
+    CHECK(pm_branch_defer(1 + PM_BRANCH_SKID) == 0, "a count within the skid: armed at once");
+    CHECK(pm_branch_defer(1 + 5000) == 5000 - PM_BRANCH_SKID, "a long segment: armed skid branches early");
+
+    CHECK(pm_branch_gate(0, true, 3) == PM_BR_CHECK, "no recorded count: compare the state");
+    CHECK(pm_branch_gate(5001, false, 3) == PM_BR_CHECK, "no counter in the replay: compare the state");
+    CHECK(pm_branch_gate(5001, true, 4999) == PM_BR_EARLY, "fewer branches than the point: skipped");
+    CHECK(pm_branch_gate(5001, true, 5000) == PM_BR_CHECK, "the recorded count: compare the state");
+    CHECK(pm_branch_gate(5001, true, 5100) == PM_BR_CHECK, "more branches: the state still decides");
+
+    /* A spin whose iterations all have the same state: the counter tells
+     * them apart, the state cannot; any of them has the same future. */
+    uint32_t hits = 0, early = 0;
+    for (uint64_t it = 0; it < 100; it++) {
+        uint64_t counted = it * 50;               /* 50 branches per iteration */
+        if (pm_branch_gate(1 + 2500, true, counted) == PM_BR_EARLY) { early++; continue; }
+        if (check(&v, &m, 0) == PM_MATCH) { hits = (uint32_t)it; break; }
+    }
+    CHECK(early == 50 && hits == 50, "the first candidate checked is the recorded iteration");
+}
+
 int main(void) {
+    test_branch_counter();
     test_decoder();
     test_format();
     test_repeated_states();

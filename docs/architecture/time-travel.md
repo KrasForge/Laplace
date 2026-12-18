@@ -237,8 +237,15 @@ first has diverged, and is reported in the "inputs" component. Stepping over
 a breakpoint uses RF together with a single step: QEMU's TCG applies RF to a
 whole translated block, so RF alone would let a loop run past every later
 hit. The cost is a trap or two per execution of the recorded instruction
-before the point; a branch counter, where a CPU has one, can skip most of
-them (#236).
+before the point. Where the boot probe finds an exact retired-branch counter
+(#236), every user segment counts its branches (user mode only), and the
+record keeps the count at the point. A replay then starts the segment with
+the breakpoint disarmed and the counter set to overflow `PM_BRANCH_SKID`
+branches before the recorded count; the overflow NMI (the local APIC's
+performance-counter entry) arms it, and a hit with fewer branches than the
+point had is passed over without comparing state. The state still decides:
+a recording made with a counter replays without one, and one made without
+replays with one (`nopmu` turns the counter off).
 
 **Diagnosing a divergence** (#241). Every 16 entries the recorder journals a
 rolling hash of the registers at each entry (`KJ_EV_TRACE` in the extended
@@ -335,8 +342,9 @@ the recording and continues live, still recording.
 
 - One CPU. Deterministic replay of SMP is not attempted.
 - A recorded preemption point is found again by trapping on its instruction:
-  replaying a preempted hot loop costs a trap or two per iteration before the
-  point (no branch counter is used yet).
+  without a branch counter, replaying a preempted hot loop costs a trap or two
+  per iteration before the point. The counter path skips those where the CPU
+  has an exact counter; no CI machine has one yet.
 - The journaled inputs are the ones programs can see today: preemption, time,
   entropy, and console input (#249: bytes typed on COM1, journaled with the
   step they are delivered at, `kernel/core/tty.c`), and network frames

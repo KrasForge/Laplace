@@ -60,7 +60,7 @@ typedef struct {
     uint32_t nruns;
     uint32_t npages;
     uint32_t rep;          /* recorded inside a repeated string instruction */
-    uint64_t branches;     /* retired branches since the entry; 0: no counter */
+    uint64_t branches;     /* 1 + retired user branches since the entry; 0: no counter */
 } pm_record_t;
 
 typedef struct {
@@ -145,5 +145,32 @@ uint64_t pm_digest(const uint8_t* buf, uint32_t len);
  * the page to compare first (the last one that differed), updated. */
 pm_verdict_t pm_check(const pm_view_t* v, const pm_state_t* s, const pm_mem_t* mem,
                       uint8_t* scratch, uint32_t* hint);
+
+/* ---- The branch counter (#245, #236) ----
+ *
+ * Where the boot probe found an exact retired-branch counter, a record also
+ * holds the count of the segment's user-mode branches up to the point (stored
+ * as 1 + count, so 0 still means "no counter"). It only narrows the search:
+ * a replay without a counter, or of a record made without one, finds the
+ * point by state alone, and with one the state is still what decides.
+ *
+ * A replay lets the first count - PM_BRANCH_SKID branches pass with the
+ * breakpoint disarmed (an overflow interrupt arms it), so a hot loop traps
+ * only in the last iterations before the point. The skid covers interrupt
+ * latency: the overflow is taken a few instructions late on every CPU. At a
+ * breakpoint hit, a count still below the recorded one cannot be the point
+ * (the counter is exact), and the state is not compared. */
+#define PM_BRANCH_SKID 128
+
+/* Branches to let pass before arming the breakpoint; 0: arm at once. */
+uint64_t pm_branch_defer(uint64_t recorded);
+
+typedef enum {
+    PM_BR_CHECK = 0,   /* compare the state */
+    PM_BR_EARLY        /* fewer branches than the point had: not it */
+} pm_branch_gate_t;
+/* At a candidate, with `counted` branches since the entry (have: a counter
+ * ran for the whole segment). */
+pm_branch_gate_t pm_branch_gate(uint64_t recorded, bool have, uint64_t counted);
 
 #endif /* PMATCH_H */

@@ -371,9 +371,11 @@ Full methodology, verify/replay/reverse-stepi columns, and keyframes at scale:
 
 * **One CPU:** replay is deterministic only for a single CPU. SMP-safe replay is
   on the roadmap.
-* **Slow replay of preempted hot loops:** with no branch counter yet (#245), a
-  preempted loop with no system calls replays at one or two traps per iteration,
-  100–300x the recorded run under TCG.
+* **Slow replay of preempted hot loops without a PMU:** where no exact branch
+  counter exists (QEMU TCG, GitHub-hosted KVM runners), a preempted loop with no
+  system calls replays at one or two traps per iteration, 100–300x the recorded
+  run under TCG. With one, the counter path (#245) skips all but the last
+  `PM_BRANCH_SKID` branches; it has not yet run on a CI machine with a PMU.
 * **Journaled inputs are a fixed set:** preemption, clock, entropy, console bytes
   on COM1, and received network frames. `rdrand`, `rdseed`, and `rdpid` cannot be
   trapped; they are hidden from `cpuid`, and a program that runs them anyway
@@ -485,9 +487,10 @@ Laplace/
 
 Running real programs unmodified is tracked in #235.
 
-* [ ] **Branch counter** (#245) — where the boot-time probe finds an exact one,
-  skip most breakpoint hits when replaying a preempted hot loop, removing the
-  100–1000x replay penalty.
+* [x] **Branch counter** (#245) — where the boot-time probe finds an exact one,
+  recordings keep each preemption point's branch count and replays arm its
+  breakpoint only near the point (`nopmu` turns it off). Still to do: a CI
+  machine with a vPMU to measure it on.
 * [ ] **Bare metal** (#236) — boot a physical machine, add NVMe and a debug
   channel that does not need COM ports.
 * [ ] **SMP-safe deterministic replay** — record and replay more than one CPU.

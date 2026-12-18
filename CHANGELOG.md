@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Preemption points use the branch counter where the CPU has an exact one
+  (#245): the record keeps the segment's branch count, and a replay arms the
+  point's breakpoint only `PM_BRANCH_SKID` branches before it (an overflow NMI),
+  so a preempted hot loop no longer traps once per iteration. Records made with
+  and without a counter replay either way; `nopmu` turns it off. QEMU's TCG and
+  GitHub's KVM runners have no PMU, so they keep finding points by state alone.
+
 - `watch_last_write` lands on the latest change when the bytes changed more
   than once between two kernel entries. It landed on the first, so a page
   mapped and then filled was traced to the `mmap` or `brk`, not to the store.

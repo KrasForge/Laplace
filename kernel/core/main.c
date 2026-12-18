@@ -83,6 +83,7 @@ typedef struct {
     bool     bench;
     bool     bench_run_only;
     bool     norecord;
+    bool     nopmu;
     int      stepover;           /* 0 default, 1 tf, 2 rf */
 } boot_options_t;
 
@@ -153,6 +154,8 @@ static void parse_cmdline(const char* cmd) {
             proc_set_aslr(false);
         } else if (len == 8 && strncmp(tok, "norecord", 8) == 0) {
             g_opts.norecord = true;
+        } else if (len == 5 && strncmp(tok, "nopmu", 5) == 0) {
+            g_opts.nopmu = true;
         } else if (len == 11 && strncmp(tok, "stepover=tf", 11) == 0) {
             g_opts.stepover = 1;
         } else if (len == 11 && strncmp(tok, "stepover=rf", 11) == 0) {
@@ -529,8 +532,8 @@ static void bench(uint64_t run_us) {
     }
     const preempt_stats_t* pm = preempt_stats();
     kprintf("bench: replay us=%lu rc=%d window_steps=%lu window_epochs=%u preemption_points=%lu "
-            "breakpoint_checks=%lu\n", replay_us, rc, window_steps, w.count, pm->recorded,
-            pm->candidates);
+            "breakpoint_checks=%lu counter_skipped=%lu counter_deferred=%lu\n", replay_us, rc, window_steps,
+            w.count, pm->recorded, pm->candidates, pm->skipped, pm->deferred);
     tt_goto_pos(&end);
     uint64_t total = 0, worst = 0;
     uint32_t n = 0;
@@ -558,6 +561,7 @@ void laplace_main(uint32_t mb_magic, uint32_t mb_info) {
     cpu_cpuid_init();
     pmu_init();
     mm_init(mbi);
+    pmu_use(!g_opts.nopmu);
     proc_register_modules(mbi);
     pic_init();
     pit_init(MACHINE_TIMER_HZ);
