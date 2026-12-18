@@ -13,6 +13,7 @@ on it, and the replay gate every candidate crash must pass:
 Standard library only.
 """
 
+import ctypes
 import mmap
 import os
 import re
@@ -136,13 +137,19 @@ class Shm:
             self.set("magic", FZ_MAGIC)
             self.set("version", FZ_VERSION)
 
-    def get(self, field):
+    _CT = {"<I": ctypes.c_uint32, "<i": ctypes.c_int32, "<Q": ctypes.c_uint64}
+
+    def _word(self, field):
         off, fmt = CTRL[field]
-        return struct.unpack_from(fmt, self.m, FZ_CTRL_OFF + off)[0]
+        return self._CT[fmt].from_buffer(self.m, FZ_CTRL_OFF + off)
+
+    def get(self, field):
+        # One aligned load or store per field (ctypes), never a byte at a
+        # time: the guest polls run_seq while the host writes it.
+        return self._word(field).value
 
     def set(self, field, value):
-        off, fmt = CTRL[field]
-        struct.pack_into(fmt, self.m, FZ_CTRL_OFF + off, value)
+        self._word(field).value = value
 
     def coverage(self):
         return bytes(self.m[FZ_COV_OFF:FZ_COV_OFF + FZ_COV_SIZE])
@@ -183,7 +190,12 @@ class Shm:
         return r
 
     def close(self):
-        self.m.close()
+        import gc
+        gc.collect()          # ctypes views must be gone before the map closes
+        try:
+            self.m.close()
+        except BufferError:
+            pass
         self.f.close()
 
 

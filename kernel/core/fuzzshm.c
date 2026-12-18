@@ -74,15 +74,24 @@ static void answer(uint32_t reason, int32_t error, bool flushed) {
 
 int64_t fzshm_take(uint8_t* buf, uint32_t cap) {
     for (;;) {
-        /* The host publishes run_seq last; a command to stop needs no run. */
-        while (CTRL->run_seq == g_last_done) {
+        /* The host publishes run_seq last; a command to stop needs no run.
+         * A host may store the word in pieces: take it only once two reads
+         * agree. */
+        uint64_t seq;
+        for (;;) {
             if (CTRL->host_cmd == FZ_CMD_STOP) return -1;
+            seq = CTRL->run_seq;
+            if (seq != g_last_done) {
+                __asm__ volatile("pause");
+                if (CTRL->run_seq == seq) break;
+            }
             __asm__ volatile("pause");
         }
         barrier();
         if (CTRL->host_cmd == FZ_CMD_STOP) return -1;
         fz_ctrl_t c;
         memcpy(&c, (const void*)CTRL, sizeof(c));
+        c.run_seq = seq;
         g_run = c.run_seq;
         g_st.runs++;
         int err = fz_ctrl_check(&c, g_last_done);
