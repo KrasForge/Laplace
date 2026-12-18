@@ -43,6 +43,7 @@ typedef struct {
     uint32_t dirty_max;      /* fuzz_dirty=: pages an iteration may dirty */
     uint64_t sabotage_at;    /* fuzz_sabotage=: omit a dirty page at that reset */
     uint64_t audit_every;    /* fuzz_audit=: hash every resident page every N resets */
+    bool     enabled;        /* `fuzz`: pin at fuzz_snapshot (also on with a host transport) */
 } fuzz_config_t;
 
 void fuzz_configure(const fuzz_config_t* cfg);
@@ -52,10 +53,22 @@ bool fuzz_entry_is_snapshot(const process_t* p, uint64_t vector);
 bool fuzz_entry_is_done(const process_t* p, uint64_t vector);
 
 /* The system calls (live and replay). */
-int64_t fuzz_sys_snapshot(process_t* p, uint64_t buf, uint64_t cap);
+int64_t fuzz_sys_snapshot(process_t* p, uint64_t buf, uint64_t cap, uint64_t cov);
 int64_t fuzz_sys_done(process_t* p, uint64_t status);
 
 bool fuzz_pinned(void);
+/* fuzz_snapshot pins: `fuzz` on the command line, or a host transport. */
+bool fuzz_enabled(void);
+
+/* The running test case's journal overrides (#268), applied while recording:
+ * a clock read's value, an entropy read's bytes, a preemption at an entry,
+ * a Linux system call failed (journaled, so a replay fails it too). */
+uint64_t fuzz_clock_override(uint64_t v);
+void     fuzz_entropy_override(void* buf, uint32_t len);
+bool     fuzz_preempt_due(const process_t* cur);
+bool     fuzz_fault(process_t* p, uint64_t nr, int64_t* ret);
+/* Every live kernel entry while fuzzing: countdowns and kernel-entry edges. */
+void     fuzz_on_entry(const process_t* p, uint64_t vector);
 /* Recording, at an entry (tt_on_live_entry): pin now? */
 bool fuzz_wants_pin(void);
 /* Called once the keyframe E is taken and written: keep the base in RAM. */
@@ -68,10 +81,14 @@ bool fuzz_stop_wanted(uint64_t* code);
 void fuzz_tick(void);
 bool fuzz_timed_out(void);
 
-/* The monitor, after a stop with STOP_FUZZ: reset (or flush and reset) and
- * return true to resume; false when fuzzing is over (the stop text says
- * why), with *halt set when it failed closed. */
-bool fuzz_after_stop(uint64_t code, bool* halt);
+/* The monitor, after the machine stopped while fuzzing: an iteration that
+ * ended (STOP_FUZZ; with a host transport also a fault, a fatal signal, an
+ * assertion, or the target exiting) is reset, after its journal is written
+ * when it is kept, and true means run on. False when fuzzing is over (the
+ * stop text says why), with *halt set when it failed closed. With a host,
+ * the result goes to the shared header. */
+struct machine_stop;
+bool fuzz_after_stop(const struct machine_stop* st, bool* halt);
 
 /* For the journal: the step counter the reset brought back, etc. */
 typedef struct {

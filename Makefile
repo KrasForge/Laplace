@@ -45,7 +45,7 @@ CORE_C   := kernel/core/main.c kernel/core/cpu.c \
             kernel/core/proc.c kernel/core/machine.c kernel/core/timetravel.c \
             kernel/core/monitor.c kernel/core/gdb_target.c kernel/core/kjournal.c kernel/core/fpu.c \
             kernel/core/clock.c kernel/core/linux.c kernel/core/vm.c kernel/core/kstate.c kernel/core/files.c kernel/core/kio.c kernel/core/pctl.c kernel/core/ptrace.c kernel/core/procfs.c kernel/core/ksig.c kernel/core/preempt.c kernel/core/ahci.c kernel/core/bmide.c kernel/core/pmu.c kernel/core/tty.c kernel/core/e1000.c kernel/core/net.c \
-            kernel/core/kfpages.c kernel/core/fuzz.c
+            kernel/core/kfpages.c kernel/core/fuzz.c kernel/core/fuzzshm.c
 
 # The time-travel and persistence modules (host-tested; see tests/) and their
 # kernel adapters.
@@ -61,7 +61,7 @@ TT_C := kernel/checkpoint.c kernel/snapshot_store.c kernel/checkpoint_extstate.c
         kernel/rewind.c kernel/rewind_sync.c kernel/reverse.c kernel/reverse_sync.c \
         kernel/revbreak.c kernel/revbreak_sync.c kernel/gdbstub.c kernel/gdbstub_sync.c \
         kernel/gdb_serial.c kernel/mcp.c kernel/mcp_sync.c kernel/mcp_server.c \
-        kernel/kstate_format.c kernel/page_store.c kernel/memfs.c kernel/iorec.c kernel/pmatch.c kernel/insn.c
+        kernel/kstate_format.c kernel/page_store.c kernel/memfs.c kernel/iorec.c kernel/pmatch.c kernel/insn.c kernel/fuzz_proto.c
 
 KERNEL_C    := $(CORE_C) $(TT_C)
 KERNEL_OBJS := $(patsubst %.asm,$(KBUILD)/%.o,$(CORE_ASM)) \
@@ -186,6 +186,7 @@ test: all selftest
 	bash tests/qemu/preempt_gate.sh
 	bash tests/qemu/threads_gate.sh
 	bash tests/qemu/fuzz_gate.sh
+	python3 tests/qemu/fuzz_shm_gate.py
 	python3 tests/qemu/console_gate.py
 	python3 tests/qemu/net_gate.py
 	python3 tests/qemu/targets_gate.py

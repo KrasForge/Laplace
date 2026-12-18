@@ -11,6 +11,8 @@
 #     very reset halts with snapshot_reset_divergence naming the frame.
 #  3. FUZZ_KEEP: every 250th iteration is written to the disk and fuzzing goes
 #     on; the crash after it still verifies.
+#  4. Without `fuzz` (and no host transport), fuzz_snapshot returns ENOSYS:
+#     a program can carry the calls and still run as itself.
 #  Under KVM (QEMU_ACCEL=kvm), the median reset must stay under
 #  FUZZ_MAX_MEDIAN_US (default 500).
 set -uo pipefail
@@ -40,7 +42,7 @@ make -s >/dev/null || { echo "FAILED: build"; exit 1; }
 
 echo "==> 1. 1000 in-RAM resets, then the planted crash"
 truncate -s 1G "$WORK/disk.img"
-out=$(boot "$WORK/disk.img" "run=musl_fuzzhttp")
+out=$(boot "$WORK/disk.img" "run=musl_fuzzhttp fuzz")
 echo "$out" | grep -E "^(fuzz|fuzzhttp|monitor):" | sed 's/^/  /'
 check "$out" "fuzz: pinned the machine at keyframe [0-9]+" "the warm machine is pinned at fuzz_snapshot"
 check "$out" "fuzz: stopped: 1000 resets, 0 kept, .* 0 disk sectors written since the pin" \
@@ -59,7 +61,7 @@ check "$out" "inspect: verify rc=0: [0-9]+ epochs replayed, 0 diverged" \
 
 echo "==> 2. sabotage: one dirty page left unrestored"
 truncate -s 1G "$WORK/sab.img"
-out=$(boot "$WORK/sab.img" "run=musl_fuzzhttp fuzz_sabotage=37"); rc=$?
+out=$(boot "$WORK/sab.img" "run=musl_fuzzhttp fuzz fuzz_sabotage=37"); rc=$?
 echo "$out" | grep -E "^fuzz:" | sed 's/^/  /'
 check "$out" "fuzz: snapshot_reset_divergence after reset 37: physical frame [0-9a-f]+ \(pid 1, page [0-9a-f]+\)" \
       "the reset that missed a page halts, naming the frame"
@@ -67,13 +69,19 @@ check "$out" "fuzz: halted: 37 resets" "... at that very reset boundary"
 [ "$rc" -eq 3 ] && echo "[ok] QEMU exits with the failure status" || { echo "[FAIL] exit status $rc"; fail=1; }
 
 echo "==> 3. kept iterations are written, and fuzzing goes on"
+
 truncate -s 1G "$WORK/keep.img"
-out=$(boot "$WORK/keep.img" "run=\"musl_fuzzhttp keep=250\"")
+out=$(boot "$WORK/keep.img" "run=\"musl_fuzzhttp keep=250\" fuzz")
 echo "$out" | grep -E "^(fuzz|monitor):" | sed 's/^/  /'
 check "$out" "fuzz: stopped: [0-9]+ resets, 4 kept" "iterations 0, 250, 500, 750 are kept"
 check "$out" "monitor: stopped \(fault: pid 1 SIGSEGV" "fuzzing goes on to the crash"
 out=$(boot "$WORK/keep.img" "inspect verify")
 check "$out" "inspect: verify rc=0: [0-9]+ epochs replayed, 0 diverged" "the crash still replays byte-exact"
+
+echo "==> 4. not fuzzing: fuzz_snapshot is ENOSYS"
+truncate -s 1G "$WORK/off.img"
+out=$(boot "$WORK/off.img" "run=musl_fuzzhttp")
+check "$out" "fuzzhttp: no in-RAM fuzzing here \(-1\)" "without \`fuzz\`, the program runs as itself"
 
 if [ $fail -ne 0 ]; then echo "FAILED"; exit 1; fi
 echo "PASSED: fuzzing iterations reset in RAM, a crash is kept on the disk and replays, a missed page is caught"

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- A host fuzz driver talks to Laplace over a shared-memory region on stock QEMU
+  (`ivshmem-plain`, #268): a control header with run/done sequence numbers, the
+  test case as a **fuzz-case.v1** (payload plus clock, entropy, preemption, and
+  system-call-fault overrides, all journaled), a 64 KiB coverage map, and crash
+  metadata. Malformed runs fail closed without running. Crashes are kept on the
+  disk and fuzzing goes on; `verify_replay()` promotes only crashes that replay
+  byte-exact (`tools/laplace_fuzz_proto.py`). `fuzz` turns in-RAM fuzzing on
+  without a host; otherwise `fuzz_snapshot` returns `ENOSYS`.
+
 - In-RAM fuzzing iterations (#267): a program calls `fuzz_snapshot()` once it is
   warm, and the machine is pinned there (one keyframe, written once).
   `fuzz_done(FUZZ_OK)` puts the whole machine back in RAM (processes, registers

@@ -18,6 +18,8 @@
 #include "iorec.h"
 #include "laplace/syscalls.h"
 #include "laplace/fuzz.h"
+#include "core/fuzzshm.h"
+#include "fuzz_proto.h"
 
 void* memset(void* dst, int c, size_t n);
 void* memcpy(void* dst, const void* src, size_t n);
@@ -27,7 +29,7 @@ int   memcmp(const void* a, const void* b, size_t n);
 #define LX_ENOSYS 38
 #define LX_EFAULT 14
 
-static fuzz_config_t g_cfg = { 0, 0, 4096, 0, 0 };
+static fuzz_config_t g_cfg = { 0, 0, 4096, 0, 0, false };
 
 /* The pinned base, in RAM. */
 typedef struct {
@@ -51,7 +53,30 @@ static uint64_t     g_next_case;     /* the test case fuzz_snapshot hands out ne
 static uint64_t     g_iter_ticks;
 static bool         g_timeout;
 static fuzz_stats_t g_st;
-static uint8_t      g_case[FUZZ_INPUT_MAX];
+static uint8_t      g_case[FZ_INPUT_MAX] __attribute__((aligned(8)));   /* a fuzz-case.v1 */
+static uint8_t      g_gen[FUZZ_INPUT_MAX];
+
+/* The target's own coverage map (fuzz_snapshot's third argument), copied
+ * into the shared one when an iteration ends. */
+static uint32_t     g_cov_pid;
+static uint64_t     g_cov_addr;
+static uint32_t     g_prev_loc;      /* kernel-entry edges */
+static uint32_t     g_base_crc;      /* the pinned machine's checksums, folded */
+static bool         g_stop_host;     /* the host asked to stop */
+static uint32_t     g_target_pid;    /* the process that pinned the machine */
+
+/* The running test case's journal overrides (#268), live only. */
+static struct {
+    bool       on;
+    uint32_t   preempt[FZ_CASE_MAX_OVERRIDES], n_preempt, i_preempt, countdown;
+    int64_t    clock[FZ_CASE_MAX_OVERRIDES];
+    uint32_t   n_clock, i_clock;
+    uint64_t   entropy[FZ_CASE_MAX_OVERRIDES];
+    uint32_t   n_entropy, i_entropy;
+    fz_fault_t fault[FZ_CASE_MAX_OVERRIDES];
+    uint32_t   seen[FZ_CASE_MAX_OVERRIDES];
+    uint32_t   n_fault;
+} g_ov;
 
 #define LAT_MAX 8192
 static uint64_t g_lat[LAT_MAX];      /* reset latencies (ns), a ring */
@@ -64,6 +89,7 @@ void fuzz_configure(const fuzz_config_t* cfg) {
 
 const fuzz_stats_t* fuzz_stats(void) { return &g_st; }
 bool fuzz_pinned(void) { return g_base.pinned; }
+bool fuzz_enabled(void) { return g_cfg.enabled || fzshm_present(); }
 
 /* ---- The calls ---- */
 
@@ -103,10 +129,8 @@ static uint32_t put_u64(char* b, uint32_t n, uint32_t cap, uint64_t v) {
 
 /* The built-in test case i (until a host supplies them, #268): an HTTP
  * request for item i, with a few generated headers. */
-static int64_t make_case(void* ctx, void* buf, uint32_t cap) {
-    uint64_t i = *(uint64_t*)ctx;
+static uint32_t gen_request(uint64_t i, char* b, uint32_t cap) {
     uint64_t s = i * 0x2545F4914F6CDD1DULL + 1;
-    char* b = (char*)buf;
     uint32_t n = 0;
     n = put_str(b, n, cap, "GET /item/");
     n = put_u64(b, n, cap, i);
@@ -120,19 +144,122 @@ static int64_t make_case(void* ctx, void* buf, uint32_t cap) {
         n = put_str(b, n, cap, "\r\n");
     }
     n = put_str(b, n, cap, "\r\n");
-    return (int64_t)n;
+    return n;
 }
 
-int64_t fuzz_sys_snapshot(process_t* p, uint64_t buf, uint64_t cap) {
-    if (machine_mode() == MACHINE_LIVE && !g_base.pinned) return -LX_ENOSYS;   /* not recording */
+/* The next test case, as a fuzz-case.v1: from the host when it supplies
+ * them, else the built-in request generator. */
+static int64_t take_case(void* ctx, void* buf, uint32_t cap) {
+    if (fzshm_present()) {
+        int64_t n = fzshm_take((uint8_t*)buf, cap);
+        if (n < 0) g_stop_host = true;
+        return n < 0 ? 0 : n;
+    }
+    fz_case_t c;
+    memset(&c, 0, sizeof(c));
+    c.payload = g_gen;
+    c.payload_len = gen_request(*(uint64_t*)ctx, (char*)g_gen, sizeof(g_gen));
+    return fz_case_encode(&c, (uint8_t*)buf, cap);
+}
+
+static void install_overrides(const fz_case_t* c) {
+    memset(&g_ov, 0, sizeof(g_ov));
+    g_ov.on = true;
+    g_ov.n_preempt = c->n_preempt;
+    memcpy(g_ov.preempt, c->preempt, c->n_preempt * sizeof(uint32_t));
+    g_ov.countdown = g_ov.n_preempt ? g_ov.preempt[0] : 0;
+    g_ov.n_clock = c->n_clock;
+    memcpy(g_ov.clock, c->clock, c->n_clock * sizeof(int64_t));
+    g_ov.n_entropy = c->n_entropy;
+    memcpy(g_ov.entropy, c->entropy, c->n_entropy * sizeof(uint64_t));
+    g_ov.n_fault = c->n_fault;
+    memcpy(g_ov.fault, c->fault, c->n_fault * sizeof(fz_fault_t));
+}
+
+int64_t fuzz_sys_snapshot(process_t* p, uint64_t buf, uint64_t cap, uint64_t cov) {
+    bool live = machine_mode() == MACHINE_LIVE;
+    if (live && !g_base.pinned) return -LX_ENOSYS;     /* not fuzzing, or not recording */
     if (cap > FUZZ_INPUT_MAX) cap = FUZZ_INPUT_MAX;
+    if (live && cov) {
+        g_cov_pid = (uint32_t)p->pid;
+        g_cov_addr = cov;
+    }
     uint64_t i = g_next_case;
-    int64_t n = kio_input(IOREC_SYSCALL, LP_NR_FUZZ_SNAPSHOT, cap, make_case, &i, g_case, (uint32_t)cap);
-    if (machine_mode() == MACHINE_LIVE) g_next_case++;
-    if (n < 0) return n;
-    if (n > (int64_t)cap) n = (int64_t)cap;
-    if (n && !uaccess_write(p->address_space, buf, g_case, (uint64_t)n)) return -LX_EFAULT;
-    return n;
+    int64_t n = kio_input(IOREC_SYSCALL, LP_NR_FUZZ_SNAPSHOT, cap, take_case, &i, g_case, sizeof(g_case));
+    if (live) g_next_case++;
+    fz_case_t c;
+    if (n <= 0 || fz_case_decode(g_case, (uint32_t)n, &c) != FZ_OK) {
+        if (live && g_stop_host) machine_request_stop();   /* the host is done */
+        return 0;
+    }
+    if (live) install_overrides(&c);
+    uint64_t len = c.payload_len < cap ? c.payload_len : cap;
+    if (len && !uaccess_write(p->address_space, buf, c.payload, len)) return -LX_EFAULT;
+    return (int64_t)len;
+}
+
+/* ---- Overrides and coverage, live (#268) ---- */
+
+uint64_t fuzz_clock_override(uint64_t v) {
+    if (!g_ov.on || g_ov.i_clock >= g_ov.n_clock) return v;
+    return v + (uint64_t)g_ov.clock[g_ov.i_clock++];
+}
+
+void fuzz_entropy_override(void* buf, uint32_t len) {
+    if (!g_ov.on || g_ov.i_entropy >= g_ov.n_entropy) return;
+    uint64_t v = g_ov.entropy[g_ov.i_entropy++];
+    for (uint32_t i = 0; i < len; i++) ((uint8_t*)buf)[i] = (uint8_t)(v >> (8 * (i % 8)));
+}
+
+/* While fuzzing, the test case owns the schedule: a switch happens when a
+ * preemption countdown runs out, and any other process gives the CPU back to
+ * the next one at its next entry once the countdowns are spent. The time
+ * slice does not preempt anyone, so a test case runs the same way every
+ * time. */
+bool fuzz_preempt_due(const process_t* cur) {
+    if (!g_base.pinned) return false;
+    if (g_ov.on && g_ov.i_preempt < g_ov.n_preempt) {
+        if (g_ov.countdown) return false;
+        g_ov.i_preempt++;
+        g_ov.countdown = g_ov.i_preempt < g_ov.n_preempt ? g_ov.preempt[g_ov.i_preempt] : 0;
+        return true;
+    }
+    return cur && (uint32_t)cur->pid != g_target_pid;
+}
+
+void fuzz_on_entry(const process_t* p, uint64_t vector) {
+    if (!g_base.pinned || vector == VEC_TIMER || !p) return;
+    if (g_ov.on && g_ov.countdown) g_ov.countdown--;
+    uint8_t* cov = fzshm_cov();
+    if (!cov) return;
+    /* An edge between consecutive kernel entries: where they came from and
+     * what they asked for. A function of the program alone, so the same test
+     * case gives the same map. */
+    uint64_t h = p->context.rip * 0x9E3779B97F4A7C15ULL ^ (vec_is_syscall(vector) ? p->context.rax : vector + 1000);
+    uint32_t loc = (uint32_t)((h ^ (h >> 29)) & (FZ_COV_SIZE - 1));
+    uint32_t e = (loc ^ g_prev_loc) & (FZ_COV_SIZE - 1);
+    if (cov[e] != 0xFF) cov[e]++;
+    g_prev_loc = loc >> 1;
+}
+
+bool fuzz_fault(process_t* p, uint64_t nr, int64_t* ret) {
+    if (machine_mode() != MACHINE_LIVE) {
+        uint32_t rnr;
+        uint64_t err;
+        if (!kio_event_next(IOREC_FAULT, machine_step(), &rnr, &err)) return false;
+        *ret = -(int64_t)err;
+        return true;
+    }
+    (void)p;
+    if (!g_ov.on) return false;
+    for (uint32_t i = 0; i < g_ov.n_fault; i++) {
+        if (g_ov.fault[i].nr != nr) continue;
+        if (++g_ov.seen[i] != g_ov.fault[i].nth) continue;
+        kio_event(IOREC_FAULT, (uint32_t)nr, (uint64_t)(uint32_t)g_ov.fault[i].err, machine_step());
+        *ret = -(int64_t)g_ov.fault[i].err;
+        return true;
+    }
+    return false;
 }
 
 int64_t fuzz_sys_done(process_t* p, uint64_t status) {
@@ -146,7 +273,7 @@ int64_t fuzz_sys_done(process_t* p, uint64_t status) {
 /* ---- Pin ---- */
 
 bool fuzz_wants_pin(void) {
-    if (g_base.pinned) return false;
+    if (g_base.pinned || !fuzz_enabled()) return false;
     process_t* p = machine_current();
     return p && fuzz_entry_is_snapshot(p, machine_pending()->vector);
 }
@@ -166,15 +293,19 @@ void fuzz_pin(uint64_t epoch) {
         g_base.ctx[i].len = proc_context_record(p, g_base.ctx[i].rec);
     }
     g_base.nsums = kdiverge_sums_now(g_base.ids, g_base.sums);
+    g_base_crc = divergence_checksum(0, g_base.sums, g_base.nsums * sizeof(uint32_t));
+    fzshm_note(0, 0, epoch, g_base_crc);
     g_base.epoch = epoch;
     g_base.pinned = true;
+    g_target_pid = machine_current() ? (uint32_t)machine_current()->pid : 0;
     kfp_fuzz_track(true, g_cfg.dirty_max);
     g_st.pinned_epoch = epoch;
     g_st.disk_writes_at_pin = boot_disk_bytes_written();
     g_iter_ticks = 0;
     g_timeout = false;
     kprintf("fuzz: pinned the machine at keyframe %lu (%u processes, %u-byte kernel state); "
-            "iterations reset in RAM\n", epoch, g_base.nctx, g_base.blob_len);
+            "iterations reset in RAM; test cases from %s\n", epoch, g_base.nctx, g_base.blob_len,
+            fzshm_present() ? "the host (ivshmem)" : "the built-in generator");
 }
 
 /* ---- Iterations ---- */
@@ -366,29 +497,93 @@ static bool reset(bool* halt) {
         return false;
     }
     note_latency(ns);
+    fzshm_note(g_st.resets, ns, g_base.epoch, g_base_crc);
     kfp_fuzz_clear();
     g_iter_ticks = 0;
     g_timeout = false;
+    g_ov.on = false;
+    g_prev_loc = 0;
     if (g_st.resets % 1000 == 0) fuzz_report("progress");
     return true;
 }
 
-bool fuzz_after_stop(uint64_t code, bool* halt) {
+/* The target's own coverage map, added into the shared one. */
+static void merge_target_cov(void) {
+    static uint8_t map[FZ_COV_SIZE];
+    uint8_t* cov = fzshm_cov();
+    process_t* p = g_cov_addr ? proc_by_pid(g_cov_pid) : 0;
+    if (!cov || !p || !uaccess_read(p->address_space, g_cov_addr, map, FZ_COV_SIZE)) return;
+    for (uint32_t i = 0; i < FZ_COV_SIZE; i++) {
+        uint32_t v = (uint32_t)cov[i] + map[i];
+        cov[i] = (uint8_t)(v > 0xFF ? 0xFF : v);
+    }
+}
+
+static void crash_meta(const machine_stop_t* st, uint32_t reason, fz_crash_t* m) {
+    memset(m, 0, sizeof(*m));
+    process_t* p = proc_by_pid(st->pid);
+    m->pid = st->pid;
+    m->signal = st->reason == STOP_FAULT || st->reason == STOP_SIGNAL ? (uint32_t)st->code : 0;
+    m->rip = p ? p->context.rip : 0;
+    m->addr = st->cr2;
+    m->epoch = machine_epoch();
+    m->step = machine_step();
+    m->insn = machine_insn();
+    m->base_checksum = g_base_crc;
+    m->exit_reason = reason;
+}
+
+bool fuzz_after_stop(const machine_stop_t* st, bool* halt) {
     *halt = false;
-    switch ((fuzz_stop_t)code) {
-    case FUZZ_STOP_KEEP:
+    if (!g_base.pinned) return false;
+    bool host = fzshm_present();
+    uint32_t reason = FZ_EXIT_OK;
+    bool flush = false, crash = false;
+    switch (st->reason) {
+    case STOP_FUZZ:
+        switch ((fuzz_stop_t)st->code) {
+        case FUZZ_STOP_RESET: break;
+        case FUZZ_STOP_KEEP: flush = true; break;
+        case FUZZ_STOP_CRASH: reason = FZ_EXIT_ASSERT; flush = crash = true; break;
+        case FUZZ_STOP_TIMEOUT: reason = FZ_EXIT_TIMEOUT; flush = crash = true; break;
+        case FUZZ_STOP_END:
+        default: return false;
+        }
+        break;
+    case STOP_FAULT:
+    case STOP_SIGNAL:
+        reason = FZ_EXIT_CRASH;
+        flush = crash = true;
+        break;
+    case STOP_BREAK:
+        reason = FZ_EXIT_ASSERT;
+        flush = crash = true;
+        break;
+    case STOP_EXITED:
+        if (!host) return false;       /* the target exited: an ordinary end of an iteration */
+        break;
+    default:
+        return false;                  /* a debugger, the host's stop, nothing left to run */
+    }
+    /* Without a host, a crash or a timeout ends fuzzing: the machine stops
+     * there, and the stop writes the iteration's journal. */
+    if (crash && !host) return false;
+    fz_crash_t meta;
+    if (crash) crash_meta(st, reason, &meta);
+    if (host) merge_target_cov();
+    if (flush) {
         if (tt_fuzz_flush() != TT_OK) {
             *halt = true;
             return false;
         }
         g_st.kept++;
-        return reset(halt);
-    case FUZZ_STOP_RESET:
-        return reset(halt);
-    case FUZZ_STOP_CRASH:
-    case FUZZ_STOP_TIMEOUT:
-    case FUZZ_STOP_END:
-    default:
-        return false;
+        if (crash) {
+            kprintf("fuzz: iteration %lu: %s at rip %lx (pid %u); its journal is on the disk\n", g_st.resets,
+                    reason == FZ_EXIT_TIMEOUT ? "timeout" : reason == FZ_EXIT_ASSERT ? "assertion" : "crash",
+                    meta.rip, meta.pid);
+        }
     }
+    bool ok = reset(halt);
+    if (host) fzshm_done(ok ? reason : FZ_EXIT_DIVERGENCE, flush, crash ? &meta : 0);
+    return ok;
 }

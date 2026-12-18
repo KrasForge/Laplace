@@ -1,5 +1,6 @@
 /* Laplace core: the machine's inputs, journaled (#242). See include/core/kio.h. */
 
+#include "core/fuzz.h"
 #include "core/kio.h"
 #include "core/kjournal.h"
 #include "core/kfpages.h"
@@ -83,7 +84,7 @@ static void next(uint32_t kind, uint32_t nr, uint64_t args, iorec_t* r) {
 
 uint64_t kio_time(uint64_t (*live)(void)) {
     if (recording()) {
-        uint64_t v = live();
+        uint64_t v = fuzz_clock_override(live());   /* a test case's clock delta (#268) */
         append(IOREC_TIME, 0, 0, (int64_t)v, 0, 0);
         return v;
     }
@@ -96,6 +97,7 @@ int kio_entropy(void* buf, uint32_t len, int (*live)(void* ctx, void* buf, uint3
     if (recording()) {
         int rc = live(ctx, buf, len);
         if (rc != 0) return rc;
+        fuzz_entropy_override(buf, len);           /* a test case's entropy (#268) */
         append(IOREC_ENTROPY, 0, len, 0, buf, len);
         return 0;
     }

@@ -48,6 +48,7 @@
 #include "core/net.h"
 #include "core/kfpages.h"
 #include "core/fuzz.h"
+#include "core/fuzzshm.h"
 #include "core/monitor.h"
 #include "core/clock.h"
 #include "checkpoint.h"
@@ -160,6 +161,8 @@ static void parse_cmdline(const char* cmd) {
             g_opts.norecord = true;
         } else if (len == 5 && strncmp(tok, "nopmu", 5) == 0) {
             g_opts.nopmu = true;
+        } else if (len == 4 && strncmp(tok, "fuzz", 4) == 0) {
+            g_opts.fuzz.enabled = true;
         } else if (len == 7 && strncmp(tok, "inspect", 7) == 0) {
             g_opts.inspect = true;
         } else if (len == 6 && strncmp(tok, "verify", 6) == 0) {
@@ -676,6 +679,7 @@ void laplace_main(uint32_t mb_magic, uint32_t mb_info) {
     tt_bind_verbs();
 
     fuzz_configure(&g_opts.fuzz);
+    fzshm_init();                 /* a host fuzz driver's shared memory, if attached (#268) */
     if (g_opts.inspect) inspect(had_keyframe);   /* does not return */
     bool resumed = false;
     if (had_keyframe && !g_opts.fresh) {
@@ -698,7 +702,8 @@ void laplace_main(uint32_t mb_magic, uint32_t mb_info) {
     uint64_t run_us = elapsed_us(t_start);
 
     monitor_live_stopped();
-    if (fuzz_pinned() && g_opts.exit && !g_opts.selftest && !g_opts.bench) {
+    if (g_opts.exit && !g_opts.selftest && !g_opts.bench) {
+        /* `exit` alone: the run is the result (fuzzing, a program's output). */
         boot_qemu_exit(monitor_fuzz_halted() ? 1 : 0);
         cpu_halt_forever();
     }

@@ -1004,7 +1004,7 @@ static after_t handle_entry(void) {
         c->rax = (uint64_t)sys_random(p, c->rdi, c->rsi);
         break;
     case SYS_FUZZ_SNAPSHOT:
-        c->rax = (uint64_t)fuzz_sys_snapshot(p, c->rdi, c->rsi);
+        c->rax = (uint64_t)fuzz_sys_snapshot(p, c->rdi, c->rsi, c->rdx);
         break;
     case SYS_FUZZ_DONE:
         c->rax = (uint64_t)fuzz_sys_done(p, c->rdi);
@@ -1020,7 +1020,7 @@ static after_t handle_entry(void) {
  * switches involuntarily. Live: a switch is wanted when the slice expired, and
  * the step is recorded. Replay: switches are forced at the recorded steps. */
 static void preempt_decision(uint64_t step) {
-    bool want = g_mode == MACHINE_LIVE && g_need_resched;
+    bool want = g_mode == MACHINE_LIVE && (fuzz_pinned() ? fuzz_preempt_due(g_cur) : g_need_resched);
     if (sched_record_decide(&g_sr, want, step)) {
         process_t* next = proc_next_ready(g_cur);
         if (next && next != g_cur) {
@@ -1342,7 +1342,7 @@ static bool deadline_due(void) {
 static bool async_entry_wanted(void) {
     if (g_mode != MACHINE_LIVE || !g_cur) return false;
     if (g_stop_request || tt_entry_wanted() || tty_pending() || net_pending() || fuzz_timed_out()) return true;
-    if (g_need_resched) {
+    if (g_need_resched && !fuzz_pinned()) {      /* fuzzing: the test case owns the schedule */
         process_t* next = proc_next_ready(g_cur);
         if (next && next != g_cur) return true;
     }
@@ -1626,6 +1626,7 @@ void trap_dispatch(trap_frame_t* f) {
         /* Journaled before a keyframe can close the epoch: the point is
          * the epoch's last step. */
         if (vector == VEC_TIMER && !g_norecord) preempt_record(g_cur, g_step);
+        fuzz_on_entry(g_cur, vector);   /* fuzzing: countdowns, kernel-entry edges (#268) */
         tt_on_live_entry();        /* keyframes and writeback happen here */
         if (vector == VEC_LINUX_SYSCALL) clock_enter(g_cur, entered, CLOCK_CALL);
     } else {

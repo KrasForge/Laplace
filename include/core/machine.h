@@ -50,7 +50,7 @@ typedef enum {
     STOP_FUZZ           /* an in-RAM fuzzing iteration ended (#267); code = fuzz_stop_t */
 } stop_reason_t;
 
-typedef struct {
+typedef struct machine_stop {
     stop_reason_t reason;
     uint32_t pid;
     uint64_t vector;    /* entry vector: 128 for a system call */
