@@ -1,6 +1,8 @@
 /* Laplace core: the Linux x86-64 system call interface (#238).
  * See include/core/linux.h. */
 
+#include "core/fuzz.h"
+#include "laplace/fuzz.h"
 #include "core/linux.h"
 #include "core/machine.h"
 #include "core/proc.h"
@@ -283,6 +285,8 @@ lx_after_t linux_syscall(process_t* p) {
     case LX_mprotect:        r = vm_mprotect(p, a0, a1, a2); break;
     case LX_mremap:          r = vm_mremap(p, a0, a1, a2, a3, c->r8); break;
     case LX_madvise:         r = vm_madvise(p, a0, a1, a2); break;
+    case LP_NR_FUZZ_SNAPSHOT: r = fuzz_sys_snapshot(p, a0, a1); break;   /* #267 */
+    case LP_NR_FUZZ_DONE:    r = fuzz_sys_done(p, a0); break;
     default:                 r = enosys(p, nr); break;
     }
     c->rax = (uint64_t)r;

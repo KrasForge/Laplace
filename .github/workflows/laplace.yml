@@ -144,6 +144,8 @@ jobs:
         run: bash tests/qemu/signal_gate.sh
       - name: Preemption at any instruction, found again by state (in QEMU, TCG, no PMU)
         run: bash tests/qemu/preempt_gate.sh
+      - name: In-RAM fuzzing resets; a crash is kept on the disk and replays; a missed page is caught (in QEMU)
+        run: bash tests/qemu/fuzz_gate.sh
       - name: A Lua session typed on the console and a pipeline replay byte-exact (in QEMU)
         run: python3 tests/qemu/console_gate.py
       - name: An HTTP server answers the host while recording; it and a loopback pair replay byte-exact (in QEMU)
@@ -177,6 +179,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           sudo chmod 666 /dev/kvm
           QEMU_ACCEL=kvm bash tests/qemu/preempt_gate.sh
+          QEMU_ACCEL=kvm bash tests/qemu/fuzz_gate.sh
           make selftest QEMU_FLAGS="-m 256M -display none -no-reboot -enable-kvm -cpu host"
           QEMU_ACCEL=kvm python3 tests/qemu/timetravel_e2e.py
           python3 tests/qemu/antidebug_gate.py

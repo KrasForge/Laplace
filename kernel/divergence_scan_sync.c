@@ -152,6 +152,10 @@ void kdiverge_register_kernel_sources(void) {
     kstate_register_checksums();   /* one component per kernel subsystem (#243) */
 }
 
+uint32_t kdiverge_sums_now(uint32_t* ids, uint32_t* sums) {
+    return diverge_scan_record(g_sources, g_nsources, NULL, ids, sums);
+}
+
 /* ---- Record side ---- */
 
 void kdiverge_record_epoch(uint64_t epoch) {

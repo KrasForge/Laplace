@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- In-RAM fuzzing iterations (#267): a program calls `fuzz_snapshot()` once it is
+  warm, and the machine is pinned there (one keyframe, written once).
+  `fuzz_done(FUZZ_OK)` puts the whole machine back in RAM (processes, registers
+  with x87/SSE/AVX and FS/GS, pages from kept frames and pristine copies of the
+  dirtied ones) and hands out the next test case, without writing a disk sector.
+  A crash, a timeout, or `fuzz_done(FUZZ_KEEP)` writes that iteration's journal,
+  so it replays from the disk. After every reset the dirtied pages and the
+  machine's checksums are compared with the pinned ones; a difference halts
+  with `snapshot_reset_divergence`, naming the frame or register bank. `inspect`
+  boots a recording without running it, `inspect verify` checks it.
+
 - Preemption points use the branch counter where the CPU has an exact one
   (#245): the record keeps the segment's branch count, and a replay arms the
   point's breakpoint only `PM_BRANCH_SKID` branches before it (an overflow NMI),

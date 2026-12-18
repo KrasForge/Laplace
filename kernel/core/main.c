@@ -47,6 +47,7 @@
 #include "core/tty.h"
 #include "core/net.h"
 #include "core/kfpages.h"
+#include "core/fuzz.h"
 #include "core/monitor.h"
 #include "core/clock.h"
 #include "checkpoint.h"
@@ -84,6 +85,9 @@ typedef struct {
     bool     bench_run_only;
     bool     norecord;
     bool     nopmu;
+    bool     inspect;            /* the recording on the disk, not run (#267, #272) */
+    bool     verify;             /* with inspect: verify every epoch */
+    fuzz_config_t fuzz;
     int      stepover;           /* 0 default, 1 tf, 2 rf */
 } boot_options_t;
 
@@ -156,6 +160,20 @@ static void parse_cmdline(const char* cmd) {
             g_opts.norecord = true;
         } else if (len == 5 && strncmp(tok, "nopmu", 5) == 0) {
             g_opts.nopmu = true;
+        } else if (len == 7 && strncmp(tok, "inspect", 7) == 0) {
+            g_opts.inspect = true;
+        } else if (len == 6 && strncmp(tok, "verify", 6) == 0) {
+            g_opts.verify = true;
+        } else if (len > 11 && strncmp(tok, "fuzz_iters=", 11) == 0) {
+            g_opts.fuzz.iterations = parse_u32(tok + 11, len - 11);
+        } else if (len > 13 && strncmp(tok, "fuzz_timeout=", 13) == 0) {
+            g_opts.fuzz.timeout_ticks = parse_u32(tok + 13, len - 13);
+        } else if (len > 11 && strncmp(tok, "fuzz_dirty=", 11) == 0) {
+            g_opts.fuzz.dirty_max = parse_u32(tok + 11, len - 11);
+        } else if (len > 14 && strncmp(tok, "fuzz_sabotage=", 14) == 0) {
+            g_opts.fuzz.sabotage_at = parse_u32(tok + 14, len - 14);
+        } else if (len > 11 && strncmp(tok, "fuzz_audit=", 11) == 0) {
+            g_opts.fuzz.audit_every = parse_u32(tok + 11, len - 11);
         } else if (len == 11 && strncmp(tok, "stepover=tf", 11) == 0) {
             g_opts.stepover = 1;
         } else if (len == 11 && strncmp(tok, "stepover=rf", 11) == 0) {
@@ -487,6 +505,8 @@ static fat_block_device_t* counting(fat_block_device_t* dev) {
     return &g_counted;
 }
 
+uint64_t boot_disk_bytes_written(void) { return g_disk_written; }
+
 static uint64_t elapsed_us(uint64_t t0) { return (clock_now_unrecorded() - t0) / 1000; }
 
 /* After the run: what it cost, then how fast the recording is navigated. All
@@ -545,6 +565,36 @@ static void bench(uint64_t run_us) {
         if (us > worst) worst = us;
     }
     kprintf("bench: rstepi avg_us=%lu max_us=%lu n=%u\n", n ? total / n : 0, worst, n);
+}
+
+/* `inspect`: the recording on the disk, positioned at its end and not run
+ * (a crash a fuzzing iteration kept, #267); `verify` checks every epoch. */
+static void inspect(bool had_keyframe) {
+    monitor_init();
+    if (!had_keyframe || tt_adopt_end() != TT_OK) {
+        kprintf("inspect: no recording on the disk to inspect\n");
+        if (g_opts.exit) boot_qemu_exit(1);
+        cpu_halt_forever();
+    }
+    tt_window_t w;
+    tt_window(&w);
+    kprintf("inspect: recording of epochs %lu..%lu, %u processes at its end (epoch %lu step %lu)\n",
+            w.oldest, w.newest, proc_count(), machine_epoch(), machine_step());
+    bool ok = true;
+    if (g_opts.verify) {
+        tt_verify_t v;
+        int rc = tt_verify(&v);
+        kprintf("inspect: verify rc=%d: %u epochs replayed, %u diverged\n", rc, v.epochs_checked,
+                v.epochs_diverged);
+        ok = rc == TT_OK && v.epochs_diverged == 0 && v.epochs_checked > 0;
+        tt_adopt_end();
+    }
+    monitor_inspecting();
+    if (g_opts.exit) {
+        boot_qemu_exit(ok ? 0 : 1);
+        cpu_halt_forever();
+    }
+    monitor_run();
 }
 
 void laplace_main(uint32_t mb_magic, uint32_t mb_info) {
@@ -619,12 +669,14 @@ void laplace_main(uint32_t mb_magic, uint32_t mb_info) {
         if (!dev) panic("no disk and no memory for a RAM disk");
         kprintf("boot: no IDE or AHCI disk; recording to a RAM disk (lost at power-off)\n");
     }
-    if (g_opts.bench) dev = counting(dev);
+    dev = counting(dev);          /* the bench and the fuzz reset loop (#267) report writes */
     tt_config_t cfg = { g_opts.interval, g_opts.keyframes, g_opts.stop_after, g_opts.dirty };
     bool had_keyframe = false;
     if (tt_init(dev, &cfg, &had_keyframe) != 0) panic("cannot arm the recording store");
     tt_bind_verbs();
 
+    fuzz_configure(&g_opts.fuzz);
+    if (g_opts.inspect) inspect(had_keyframe);   /* does not return */
     bool resumed = false;
     if (had_keyframe && !g_opts.fresh) {
         if (tt_resume_from_store() == TT_OK) {
@@ -642,9 +694,14 @@ void laplace_main(uint32_t mb_magic, uint32_t mb_info) {
     machine_set_mode(MACHINE_LIVE);
     uint64_t t_start = clock_now_unrecorded();
     if (resumed) machine_resume(); else machine_start();
+    monitor_fuzz_loop();
     uint64_t run_us = elapsed_us(t_start);
 
     monitor_live_stopped();
+    if (fuzz_pinned() && g_opts.exit && !g_opts.selftest && !g_opts.bench) {
+        boot_qemu_exit(monitor_fuzz_halted() ? 1 : 0);
+        cpu_halt_forever();
+    }
     if (g_opts.bench) {
         bench(run_us);
         if (g_opts.exit) boot_qemu_exit(0);

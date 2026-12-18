@@ -180,6 +180,19 @@ int tt_resume_from_store(void);
  * (epoch, 0)). */
 int tt_restore_keyframe(uint64_t epoch);
 
+/* In-RAM fuzzing (#267, include/core/fuzz.h). */
+/* Restore keyframe `epoch` from RAM: the kernel-state blob, then each
+ * process's context record (load_ctx), then its pages from kept frames and
+ * pristine copies; the machine is then at (epoch, 0), recording epoch
+ * `epoch` afresh into RAM. */
+int  tt_fuzz_restore(uint64_t epoch, const uint8_t* blob, uint32_t len,
+                     void (*load_ctx)(void* ctx), void* ctx);
+/* Write the epoch's journal as it stands (the iteration is kept). */
+int  tt_fuzz_flush(void);
+/* The machine is stopped at the end of a recording on the disk, not run:
+ * make that end the recording's end (inspecting a recording, `inspect`). */
+int  tt_adopt_end(void);
+
 /* Statistics for the console and the front ends. */
 typedef struct {
     uint64_t keyframes_taken;

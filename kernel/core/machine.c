@@ -27,6 +27,7 @@
 #include "core/files.h"
 #include "core/clock.h"
 #include "core/preempt.h"
+#include "core/fuzz.h"
 #include "iorec.h"
 
 void* memset(void* dst, int c, size_t n);
@@ -1002,6 +1003,12 @@ static after_t handle_entry(void) {
     case SYS_RANDOM:
         c->rax = (uint64_t)sys_random(p, c->rdi, c->rsi);
         break;
+    case SYS_FUZZ_SNAPSHOT:
+        c->rax = (uint64_t)fuzz_sys_snapshot(p, c->rdi, c->rsi);
+        break;
+    case SYS_FUZZ_DONE:
+        c->rax = (uint64_t)fuzz_sys_done(p, c->rdi);
+        break;
     default:
         c->rax = (uint64_t)-1;
         break;
@@ -1163,6 +1170,11 @@ static bool stop_at_entry(void) {
         stop_here(STOP_BREAK, g_cur->context.rdi);
         return true;
     }
+    uint64_t fz;
+    if (fuzz_stop_wanted(&fz)) {               /* an iteration ended (#267) */
+        stop_here(STOP_FUZZ, fz);
+        return true;
+    }
     if (exit_ends_machine()) {
         stop_here(STOP_EXITED, g_cur->context.rdi);
         return true;
@@ -1303,6 +1315,7 @@ static void on_timer(void) {
     if (g_mode == MACHINE_LIVE) {
         if (++g_slice >= MACHINE_SLICE_TICKS) g_need_resched = true;
         tt_on_tick();
+        fuzz_tick();
         tty_poll_uart();
         net_poll_nic();
         if (serial_rx_ready(PORT_GDB) || serial_rx_ready(PORT_MCP)) g_stop_request = true;
@@ -1328,7 +1341,7 @@ static bool deadline_due(void) {
  * passed, a keyframe is due, or a debugger asked to stop. */
 static bool async_entry_wanted(void) {
     if (g_mode != MACHINE_LIVE || !g_cur) return false;
-    if (g_stop_request || tt_entry_wanted() || tty_pending() || net_pending()) return true;
+    if (g_stop_request || tt_entry_wanted() || tty_pending() || net_pending() || fuzz_timed_out()) return true;
     if (g_need_resched) {
         process_t* next = proc_next_ready(g_cur);
         if (next && next != g_cur) return true;

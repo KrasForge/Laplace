@@ -340,6 +340,15 @@ Everything below runs in the booted kernel and is exercised in CI
 
 ---
 
+### Fuzzing
+
+A target calls `fuzz_snapshot()` once it is warm and `fuzz_done()` after each
+test case. Iterations reset in RAM from the pinned keyframe: no disk sector is
+written until one crashes, times out, or is kept, and that one is a recording
+that replays from the disk. Every reset is checked against the pinned machine
+and fails closed (`snapshot_reset_divergence`). See
+[`docs/testing/fuzzing.md`](docs/testing/fuzzing.md) (#267).
+
 ## Benchmarks
 
 Measured via `scripts/bench/overhead.py` (each workload booted with `bench`,

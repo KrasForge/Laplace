@@ -9,6 +9,8 @@
 #include "core/proc.h"
 #include "core/cpu.h"
 #include "core/console.h"
+#include "core/fuzz.h"
+#include "laplace/fuzz.h"
 #include "gdb_serial.h"
 #include "gdbstub.h"
 #include "mcp.h"
@@ -20,6 +22,30 @@ int strncmp(const char* a, const char* b, size_t n);
 
 static char g_stop_text[160] = "not started";
 static int  g_live_signal;
+static bool g_fuzz_halted;
+
+bool monitor_fuzz_halted(void) { return g_fuzz_halted; }
+
+bool monitor_fuzz_loop(void) {
+    while (machine_last_stop()->reason == STOP_FUZZ) {
+        bool halt = false;
+        if (!fuzz_after_stop(machine_last_stop()->code, &halt)) {
+            g_fuzz_halted = halt;
+            return !halt;
+        }
+        machine_resume();
+    }
+    return true;
+}
+
+void monitor_inspecting(void) {
+    ksnprintf(g_stop_text, sizeof(g_stop_text), "inspect: the recording on the disk, at its end");
+    g_live_signal = 0;
+    kreverse_set_position(machine_epoch(), machine_step());
+    gdb_target_live_stop();
+    kprintf("monitor: inspecting the recording at epoch %lu step %lu; gdb on COM2, MCP on COM3\n",
+            machine_epoch(), machine_step());
+}
 
 /* ---- Live stops ---- */
 
@@ -54,12 +80,30 @@ void monitor_live_stopped(void) {
         ksnprintf(g_stop_text, sizeof(g_stop_text), "interrupt: a debugger asked to stop");
         sig = 2;
         break;
+    case STOP_FUZZ: {
+        static const char* why[] = { "", "reset", "kept", "the target reported a crash",
+                                     "the iteration timed out", "the campaign's iterations are done" };
+        if (g_fuzz_halted) {
+            ksnprintf(g_stop_text, sizeof(g_stop_text), "fuzz: snapshot_reset_divergence; fuzzing halted");
+        } else {
+            ksnprintf(g_stop_text, sizeof(g_stop_text), "fuzz: pid %u: %s", st->pid,
+                      st->code <= FUZZ_STOP_END ? why[st->code] : "?");
+        }
+        sig = st->code == FUZZ_STOP_CRASH ? 6 : st->code == FUZZ_STOP_TIMEOUT ? 14 : 5;
+        break;
+    }
     default:
         ksnprintf(g_stop_text, sizeof(g_stop_text), "idle: nothing left to run");
         break;
     }
     g_live_signal = sig;
-    tt_seal();
+    if (fuzz_pinned()) {
+        fuzz_report(g_fuzz_halted ? "halted" : "stopped");
+        g_live_signal = g_fuzz_halted ? 0 : sig;
+    }
+    /* A reset that failed its checks left a machine that is not the
+     * recording's: nothing more of it goes to the disk. */
+    if (!g_fuzz_halted) tt_seal();
     kreverse_set_position(machine_epoch(), machine_step());
     gdb_target_live_stop();
     kprintf("monitor: stopped (%s) at epoch %lu step %lu; gdb on COM2, MCP on COM3\n",
@@ -76,6 +120,7 @@ int monitor_run_live(void) {
     }
     kprintf("monitor: running live from epoch %lu step %lu\n", machine_epoch(), machine_step());
     machine_resume();
+    monitor_fuzz_loop();
     monitor_live_stopped();
     return 0;
 }
