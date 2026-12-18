@@ -26,6 +26,7 @@
 #include "core/kstate.h"
 #include "core/kfpages.h"
 #include "core/kio.h"
+#include "core/fuzz.h"
 
 void* memset(void* dst, int c, size_t n);
 void* memcpy(void* dst, const void* src, size_t n);
@@ -382,13 +383,24 @@ void tt_on_tick(void) {
 }
 
 bool tt_entry_wanted(void) {
-    if (!g_ready || machine_norecord()) return false;
+    if (!g_ready || machine_norecord() || fuzz_pinned()) return false;
     return (g_wb_pending && g_ticks != g_wb_tick) || g_ticks_since_kf >= g_cfg.interval_ticks ||
            g_force_keyframe;
 }
 
 void tt_on_live_entry(void) {
     if (!g_ready || machine_norecord()) return;
+    /* In-RAM fuzzing (#267): the base keyframe is taken at the first
+     * fuzz_snapshot entry and written at once; after that, no keyframe is
+     * taken and nothing is written until an iteration is kept. */
+    if (fuzz_pinned()) return;
+    if (fuzz_wants_pin()) {
+        g_force_keyframe = false;
+        take_keyframe();
+        do_writeback();
+        fuzz_pin(machine_epoch());
+        return;
+    }
     /* Writeback runs at a later entry than the take, so the processes write
      * pages in between and the COW hook preserves their keyframe images. */
     if (g_wb_pending && g_ticks != g_wb_tick) do_writeback();
@@ -524,6 +536,56 @@ int tt_restore_keyframe(uint64_t epoch) {
     machine_set_mode(MACHINE_REPLAY);
     g_stats.restores++;
     return TT_OK;
+}
+
+/* ---- In-RAM fuzzing (#267) ---- */
+
+int tt_fuzz_restore(uint64_t epoch, const uint8_t* blob, uint32_t len,
+                    void (*load_ctx)(void* ctx), void* ctx) {
+    if (!kfp_has(epoch)) return TT_ERR_RANGE;
+    machine_fpu_flush();
+    vmm_switch_address_space(0);
+    kfp_harvest();
+    uint32_t failed = 0;
+    int krc = kstate_restore(blob, len, &failed);
+    if (krc != KSF_OK) {
+        kprintf("fuzz: keyframe %lu: kernel state section %u (%s) did not restore (%d)\n",
+                epoch, failed, kstate_subsys_name(failed), krc);
+        return TT_ERR_RESTORE;
+    }
+    load_ctx(ctx);
+    if (kfp_map(epoch) != 0) {
+        kprintf("fuzz: keyframe %lu: its pages did not restore\n", epoch);
+        return TT_ERR_RESTORE;
+    }
+    machine_set_position(epoch, 0);
+    checkpoint_set_epoch(epoch);
+    machine_set_mode(MACHINE_LIVE);
+    /* The iteration's records are dropped: epoch E starts over in RAM. */
+    sched_record_begin_epoch(machine_sched_record(), epoch);
+    ktime_begin_epoch(epoch);
+    kentropy_begin_epoch(epoch);
+    kj_begin_epoch(epoch);
+    kio_begin_epoch(epoch);
+    g_sealed = false;
+    g_stats.restores++;
+    return TT_OK;
+}
+
+int tt_fuzz_flush(void) {
+    if (!g_ready || machine_mode() != MACHINE_LIVE) return TT_ERR_STATE;
+    machine_fpu_flush();
+    close_epoch(machine_epoch(), machine_step());
+    return TT_OK;
+}
+
+int tt_adopt_end(void) {
+    tt_window_t w;
+    if (!tt_window(&w)) return TT_ERR_STATE;
+    g_end_epoch = w.newest;
+    g_end_step = w.end_step;
+    g_sealed = true;
+    return tt_goto(g_end_epoch, g_end_step, 0);
 }
 
 /* ---- Replay ---- */

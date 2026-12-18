@@ -46,7 +46,8 @@ typedef enum {
     STOP_IDLE,          /* nothing left to run */
     STOP_ERROR,         /* replay could not continue */
     STOP_DIVERGED,      /* replay: an input call is not the recorded one (#242) */
-    STOP_SIGNAL         /* a signal whose default action dumps core (#250); code = signal */
+    STOP_SIGNAL,        /* a signal whose default action dumps core (#250); code = signal */
+    STOP_FUZZ           /* an in-RAM fuzzing iteration ended (#267); code = fuzz_stop_t */
 } stop_reason_t;
 
 typedef struct {

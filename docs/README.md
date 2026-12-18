@@ -26,6 +26,9 @@ Start with the root [`README.md`](../README.md) for the project overview and the
 - [Reverse debugging with gdb (how-to)](testing/reverse-debugging.md) drive
   `reverse-stepi` / `reverse-continue` against a running Laplace over the serial
   port.
+- [Fuzzing inside Laplace (how-to)](testing/fuzzing.md) in-RAM iterations
+  that write nothing to the disk until one finds something, which is then a
+  recording that replays.
 - [Driving time-travel from an MCP client (how-to)](testing/mcp-server.md) list
   checkpoints and drive rewind / reverse execution as JSON-RPC tools an agent can
   call.

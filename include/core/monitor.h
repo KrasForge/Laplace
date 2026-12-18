@@ -17,6 +17,17 @@ void monitor_run(void) __attribute__((noreturn));
 /* The machine stopped live (at boot, or after a live run): record why. */
 void monitor_live_stopped(void);
 
+/* After machine_start/machine_resume: while the machine stops only because
+ * an in-RAM fuzzing iteration ended (#267), reset it and run on. False when
+ * fuzzing failed closed (snapshot_reset_divergence): the machine is not the
+ * pinned one, and is left as it is. */
+bool monitor_fuzz_loop(void);
+bool monitor_fuzz_halted(void);
+
+/* Inspecting a recording from the disk without running it (`inspect`): the
+ * machine is at the recording's end. */
+void monitor_inspecting(void);
+
 /* Leave recorded history (replaying to its end first, if needed) and run the
  * machine live, recording, until it stops again; then seal the recording.
  * Returns 0 once the machine stopped. */

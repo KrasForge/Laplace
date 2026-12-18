@@ -18,5 +18,7 @@
 #define SYS_TIME    4   /* time() -> cycle counter (recorded / replayed) */
 #define SYS_RANDOM  5   /* random(buf, len) -> 0; fills buf (recorded / replayed) */
 #define SYS_BREAK   6   /* break(code): stop the machine for the debugger */
+#define SYS_FUZZ_SNAPSHOT 7   /* fuzz_snapshot(buf, cap) -> test case length (#267, laplace/fuzz.h) */
+#define SYS_FUZZ_DONE     8   /* fuzz_done(status): end the iteration */
 
 #endif /* LAPLACE_SYSCALLS_H */

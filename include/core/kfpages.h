@@ -102,4 +102,21 @@ int kfp_mark_space(vm_space_t* space, uint64_t epoch);
 
 const kfp_stats_t* kfp_stats(void);
 
+/* In-RAM fuzzing iterations (#267, include/core/fuzz.h). While tracking, a
+ * live store to a page of the reference keyframe keeps a pristine copy of it
+ * (as a replay does) and notes the page in a list of at most `cap`. */
+void     kfp_fuzz_track(bool on, uint32_t cap);
+void     kfp_fuzz_clear(void);                    /* a new iteration */
+uint32_t kfp_fuzz_dirty(bool* overflow);          /* pages in the list */
+/* After a reset: every listed page holds the keyframe's bytes again. False
+ * at the first that does not, with its owner, address, and frame. */
+bool     kfp_fuzz_check(uint32_t* pid, uint64_t* va, uint64_t* frame);
+/* Every resident page: KNOWN pages against the pool's CRC of their slot, and
+ * no page that is not KNOWN. */
+bool     kfp_fuzz_audit(uint32_t* pid, uint64_t* va, uint64_t* frame);
+/* The sabotage test: before a reset, save the first listed page's dirty
+ * bytes; after it, put them back, as a restore that missed the page would. */
+void     kfp_fuzz_sabotage_save(void);
+void     kfp_fuzz_sabotage_apply(void);
+
 #endif /* CORE_KFPAGES_H */

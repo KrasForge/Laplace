@@ -58,6 +58,11 @@ void kdiverge_reset_sources(void);
  * ...). Call once at boot after kdiverge_init(). */
 void kdiverge_register_kernel_sources(void);
 
+/* Every registered component's checksum of the state now, in registration
+ * order (ids[i], sums[i]); returns how many (at most DIVERGE_MAX_COMPONENTS).
+ * The in-RAM fuzz reset compares them with the pinned ones (#267). */
+uint32_t kdiverge_sums_now(uint32_t* ids, uint32_t* sums);
+
 /* RECORD: put the detector in RECORD mode, begin `epoch`, and checksum every
  * registered component (kdiverge_record). The sums are stashed for journaling. */
 void kdiverge_record_epoch(uint64_t epoch);

@@ -20,9 +20,15 @@ Columns:
 
 Run times are the fastest of --repeat boots (default 3).
 
+A second table, `fuzz`, measures in-RAM fuzzing resets (#267): the warm musl
+HTTP handler (user/linux/fuzzhttp.c) runs 1000 iterations, each reset in RAM
+from the pinned keyframe, and the kernel reports the median, p99, and worst
+reset (restore plus the post-reset checks) and the disk sectors written after
+the pin, which must be 0.
+
 Usage: scripts/bench/overhead.py [workload ...] [--repeat N] [--out FILE]
        QEMU_ACCEL=kvm scripts/bench/overhead.py     (under KVM)
-Workloads: hello lua sqlite threads cpu alloc (default: all)
+Workloads: hello lua sqlite threads cpu alloc fuzz (default: all)
 """
 
 import os
@@ -96,6 +102,47 @@ def boot(initrd, append, nav=True):
     return vals
 
 
+FUZZ_RE = re.compile(r"^fuzz: stopped: (\d+) resets, (\d+) kept, median reset ([\d.]+) us, p99 ([\d.]+) us, "
+                     r"max ([\d.]+) us, (\d+) dirty pages \(peak (\d+) per iteration\), (\d+) disk sectors", re.M)
+
+
+def measure_fuzz(repeat):
+    """The in-RAM reset loop (#267): the best median of `repeat` boots."""
+    best = None
+    for _ in range(repeat):
+        with tempfile.TemporaryDirectory() as d:
+            disk = os.path.join(d, "disk.img")
+            with open(disk, "wb") as f:
+                f.truncate(1 << 30)
+            args = [QEMU, *ACCEL, "-m", "256M", "-display", "none", "-no-reboot",
+                    "-kernel", os.path.join(ROOT, "build", "laplace.elf"),
+                    "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+                    "-drive", f"file={disk},format=raw,if=ide,index=0",
+                    "-serial", "stdio", "-serial", "null", "-serial", "null",
+                    "-append", "run=musl_fuzzhttp exit"]
+            r = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               timeout=TIMEOUT, cwd=ROOT)
+        text = r.stdout.decode(errors="replace").replace("\r", "")
+        m = FUZZ_RE.search(text)
+        if not m:
+            sys.exit(f"bench: no fuzz result\n{text[-2000:]}")
+        v = {"resets": int(m.group(1)), "median": float(m.group(3)), "p99": float(m.group(4)),
+             "max": float(m.group(5)), "dirty": int(m.group(6)), "peak": int(m.group(7)),
+             "sectors": int(m.group(8))}
+        if best is None or v["median"] < best["median"]:
+            best = v
+    return best
+
+
+FUZZ_HEAD = ["fuzz target", "resets", "median reset us", "p99 us", "max us", "dirty pages / iteration",
+             "sectors written after the pin"]
+
+
+def fuzz_row(v):
+    return ["musl HTTP handler (fuzzhttp)", str(v["resets"]), f"{v['median']:.1f}", f"{v['p99']:.1f}",
+            f"{v['max']:.1f}", f"{v['dirty'] / max(v['resets'], 1):.1f} (peak {v['peak']})", str(v["sectors"])]
+
+
 def ms(us):
     return f"{us / 1000:.1f}" if us < 100000 else f"{us / 1000:.0f}"
 
@@ -162,7 +209,9 @@ def main():
         i = argv.index("--out")
         out = argv[i + 1]
         del argv[i:i + 2]
-    names = argv or list(WORKLOADS)
+    names = argv or list(WORKLOADS) + ["fuzz"]
+    fuzz = "fuzz" in names
+    names = [n for n in names if n != "fuzz"]
     for n in names:
         if n not in WORKLOADS:
             sys.exit(f"unknown workload {n}; one of {' '.join(WORKLOADS)}")
@@ -183,10 +232,17 @@ def main():
         print(f"[{n}] measured in {time.time() - t0:.0f}s: " + " | ".join(rows[-1][1:]), flush=True)
     lines = [f"Accelerator: {accel}; run times: fastest of {repeat}; host CPU: {cpu or 'unknown'}; QEMU: "
              + subprocess.run([QEMU, "--version"], stdout=subprocess.PIPE, text=True).stdout.splitlines()[0],
-             "",
-             "| " + " | ".join(HEAD) + " |",
-             "|" + "|".join("---" for _ in HEAD) + "|"]
-    lines += ["| " + " | ".join(r) + " |" for r in rows]
+             ""]
+    if rows:
+        lines += ["| " + " | ".join(HEAD) + " |", "|" + "|".join("---" for _ in HEAD) + "|"]
+        lines += ["| " + " | ".join(r) + " |" for r in rows]
+    if fuzz:
+        t0 = time.time()
+        frow = fuzz_row(measure_fuzz(repeat))
+        print(f"[fuzz] measured in {time.time() - t0:.0f}s: " + " | ".join(frow[1:]), flush=True)
+        lines += ["", "In-RAM fuzzing resets (#267), best median of the boots:", "",
+                  "| " + " | ".join(FUZZ_HEAD) + " |", "|" + "|".join("---" for _ in FUZZ_HEAD) + "|",
+                  "| " + " | ".join(frow) + " |"]
     table = "\n".join(lines)
     print()
     print(table)

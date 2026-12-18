@@ -13,6 +13,7 @@
 
 void* memset(void* dst, int c, size_t n);
 void* memcpy(void* dst, const void* src, size_t n);
+int   memcmp(const void* a, const void* b, size_t n);
 
 #define MAX_MF 72                       /* retained keyframes (<= 64) + the open one */
 
@@ -617,12 +618,138 @@ int kfp_map(uint64_t epoch) {
 
 /* ---- Hooks ---- */
 
+/* ---- In-RAM fuzzing (#267) ---- */
+
+typedef struct {
+    uint32_t pid;
+    uint64_t va;
+} fz_page_t;
+static bool       g_fz;
+static fz_page_t* g_fzl;
+static uint32_t   g_fzn, g_fzcap;
+static bool       g_fz_over;
+static uint8_t    g_fz_sab[PAGE_SIZE] __attribute__((aligned(16)));
+static fz_page_t  g_fz_sab_at;
+static bool       g_fz_sab_have;
+
+void kfp_fuzz_track(bool on, uint32_t cap) {
+    g_fz = on;
+    if (on && cap != g_fzcap) {
+        if (g_fzl) kfree(g_fzl);
+        g_fzl = (fz_page_t*)kmalloc((size_t)cap * sizeof(fz_page_t));
+        g_fzcap = g_fzl ? cap : 0;
+    }
+    g_fzn = 0;
+    g_fz_over = false;
+}
+
+void kfp_fuzz_clear(void) {
+    g_fzn = 0;
+    g_fz_over = false;
+    g_dirty = 0;
+}
+
+uint32_t kfp_fuzz_dirty(bool* overflow) {
+    if (overflow) *overflow = g_fz_over;
+    return g_fzn;
+}
+
+static pte_t* fz_pte(uint32_t pid, uint64_t va) {
+    process_t* p = proc_by_pid(pid);
+    if (!p || !p->address_space) return 0;
+    pte_t* pte = vmm_get_page_table(p->address_space, va, PT_LEVEL, false);
+    return pte && (*pte & PAGE_PRESENT) ? pte : 0;
+}
+
+/* The keyframe's bytes of (pid, va): the pristine copy if one is kept, else
+ * the CRC of its pool slot. */
+static bool fz_page_ok(uint32_t pid, uint64_t va, const pte_t* pte) {
+    uint32_t id = ref_slot(pid, va);
+    if (id == PS_NONE) return false;
+    const void* now = P2V(*pte & LP_PTE_ADDR_MASK);
+    uint64_t f = ps_cache_peek(&g_extra, id);
+    if (f) return memcmp(P2V(f), now, PAGE_SIZE) == 0;
+    uint32_t want;
+    if (!ps_get_crc(&g_pool, id, &want)) return true;     /* nothing to compare with */
+    return divergence_checksum(0, now, PAGE_SIZE) == want;
+}
+
+bool kfp_fuzz_check(uint32_t* pid, uint64_t* va, uint64_t* frame) {
+    for (uint32_t i = 0; i < g_fzn; i++) {
+        pte_t* pte = fz_pte(g_fzl[i].pid, g_fzl[i].va);
+        if (!pte || !fz_page_ok(g_fzl[i].pid, g_fzl[i].va, pte)) {
+            *pid = g_fzl[i].pid;
+            *va = g_fzl[i].va;
+            *frame = pte ? (*pte & LP_PTE_ADDR_MASK) : 0;
+            return false;
+        }
+    }
+    return true;
+}
+
+typedef struct {
+    uint32_t pid;
+    bool     bad;
+    uint64_t va, frame;
+} fz_audit_t;
+
+static void fz_audit_one(void* c, uint64_t va, pte_t* pte) {
+    fz_audit_t* a = (fz_audit_t*)c;
+    if (a->bad || !(*pte & PAGE_USER) || (*pte & PAGE_FILE)) return;
+    if ((*pte & PAGE_KF_KNOWN) && fz_page_ok(a->pid, va, pte)) return;
+    a->bad = true;
+    a->va = va;
+    a->frame = *pte & LP_PTE_ADDR_MASK;
+}
+
+bool kfp_fuzz_audit(uint32_t* pid, uint64_t* va, uint64_t* frame) {
+    for (uint32_t i = 0; i < proc_count(); i++) {
+        process_t* p = proc_at(i);
+        if (!proc_space_owner(p)) continue;
+        fz_audit_t a = { (uint32_t)p->pid, false, 0, 0 };
+        vmm_for_each_pte(p->address_space, fz_audit_one, &a);
+        if (a.bad) {
+            *pid = a.pid;
+            *va = a.va;
+            *frame = a.frame;
+            return false;
+        }
+    }
+    return true;
+}
+
+void kfp_fuzz_sabotage_save(void) {
+    g_fz_sab_have = false;
+    for (uint32_t i = 0; i < g_fzn && !g_fz_sab_have; i++) {
+        pte_t* pte = fz_pte(g_fzl[i].pid, g_fzl[i].va);
+        if (!pte) continue;
+        memcpy(g_fz_sab, P2V(*pte & LP_PTE_ADDR_MASK), PAGE_SIZE);
+        g_fz_sab_at = g_fzl[i];
+        g_fz_sab_have = true;
+    }
+}
+
+void kfp_fuzz_sabotage_apply(void) {
+    if (!g_fz_sab_have) return;
+    g_fz_sab_have = false;
+    pte_t* pte = fz_pte(g_fz_sab_at.pid, g_fz_sab_at.va);
+    if (pte) memcpy(P2V(*pte & LP_PTE_ADDR_MASK), g_fz_sab, PAGE_SIZE);
+}
+
 void kfp_before_write(vm_space_t* s, uint64_t va) {
     pte_t* pte = vmm_get_page_table(s, va & ~0xFFFULL, PT_LEVEL, false);
     if (!pte || !(*pte & PAGE_PRESENT) || !(*pte & PAGE_KF_KNOWN) || !(*pte & PAGE_SNAPSHOT_COW)) return;
     if (machine_mode() == MACHINE_LIVE) {
         g_dirty++;
-        return;
+        if (!g_fz) return;
+        /* Fuzzing: the next reset maps this page from its pristine copy. */
+        if (g_fzn < g_fzcap) {
+            g_fzl[g_fzn].pid = s->owner_pid;
+            g_fzl[g_fzn].va = va & ~0xFFFULL;
+            g_fzn++;
+        } else {
+            g_fz_over = true;
+        }
     }
     /* Replay: keep the page as the keyframe has it, for the next restore. */
     uint32_t id = ref_slot(s->owner_pid, va & ~0xFFFULL);
