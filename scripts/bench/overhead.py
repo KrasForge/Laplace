@@ -119,7 +119,7 @@ def measure_fuzz(repeat):
                     "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
                     "-drive", f"file={disk},format=raw,if=ide,index=0",
                     "-serial", "stdio", "-serial", "null", "-serial", "null",
-                    "-append", "run=musl_fuzzhttp exit"]
+                    "-append", "run=musl_fuzzhttp fuzz exit"]
             r = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                timeout=TIMEOUT, cwd=ROOT)
         text = r.stdout.decode(errors="replace").replace("\r", "")

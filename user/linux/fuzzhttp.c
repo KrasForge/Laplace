@@ -16,6 +16,11 @@
  * ask for item i in iteration i, so it fires on iteration 1000, after 1000
  * in-RAM resets.
  *
+ * Three more routes check the journal overrides a host test case can carry
+ * (#268): GET /clock fails if two clock reads are a second apart, GET /rand
+ * if getrandom gives a magic value, GET /open if opening a seed file fails
+ * with EACCES. None of them happens on its own.
+ *
  * `musl_fuzzhttp keep=N` ends every N-th iteration with FUZZ_KEEP instead,
  * so the kernel writes that iteration's journal and goes on.
  */
@@ -25,6 +30,10 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/syscall.h>
+#include <sys/random.h>
+#include <time.h>
+#include <fcntl.h>
+#include <errno.h>
 #include "../../include/laplace/fuzz.h"
 
 #define ITEMS 1000
@@ -58,6 +67,25 @@ static int lookup(long id, struct item** it) {
 
 static int handle(const char* req, long n) {
     stats.requests++;
+    if (n >= 10 && strncmp(req, "GET /clock", 10) == 0) {
+        struct timespec a, b;
+        clock_gettime(CLOCK_MONOTONIC, &a);
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        if (b.tv_sec - a.tv_sec >= 1) fuzz_done(FUZZ_CRASH);   /* a second between two reads */
+        return 200;
+    }
+    if (n >= 9 && strncmp(req, "GET /rand", 9) == 0) {
+        unsigned long long v = 0;
+        getrandom(&v, sizeof(v), 0);
+        if (v == 0xDEADBEEFCAFEF00DULL) fuzz_done(FUZZ_CRASH);
+        return 200;
+    }
+    if (n >= 9 && strncmp(req, "GET /open", 9) == 0) {
+        int fd = open("/etc/motd", O_RDONLY);
+        if (fd < 0 && errno == EACCES) fuzz_done(FUZZ_CRASH);
+        if (fd >= 0) close(fd);
+        return 200;
+    }
     if (n < 14 || strncmp(req, "GET /item/", 10) != 0) {
         stats.bad++;
         return 400;

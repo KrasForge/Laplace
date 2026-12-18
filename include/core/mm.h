@@ -48,6 +48,8 @@ uint64_t pmm_max_phys(void);        /* end of the highest usable RAM */
 /* Device registers at `phys` (`len` bytes), mapped uncached; NULL if they
  * cannot be. */
 void* mm_mmio(uint64_t phys, uint64_t len);
+/* RAM a host shares with the machine (ivshmem, #268), mapped cached. */
+void* mm_shared_ram(uint64_t phys, uint64_t len);
 
 void* kmalloc(size_t size);
 void  kfree(void* ptr);

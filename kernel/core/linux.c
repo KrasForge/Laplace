@@ -241,6 +241,11 @@ lx_after_t linux_syscall(process_t* p) {
     uint64_t a0 = c->rdi, a1 = c->rsi, a2 = c->rdx, a3 = c->r10;
     int64_t r;
 
+    /* A fault a fuzzing test case injects, or a replay of one (#268). */
+    if (fuzz_fault(p, nr, &r)) {
+        c->rax = (uint64_t)r;
+        return LX_CONTINUE;
+    }
     /* Files and descriptors (#247): read, write, open, stat, ... */
     if (files_syscall(p, nr, &r)) {
         if (r == FILES_SWITCHED) return LX_SWITCHED;     /* blocked (#249) */
@@ -285,7 +290,7 @@ lx_after_t linux_syscall(process_t* p) {
     case LX_mprotect:        r = vm_mprotect(p, a0, a1, a2); break;
     case LX_mremap:          r = vm_mremap(p, a0, a1, a2, a3, c->r8); break;
     case LX_madvise:         r = vm_madvise(p, a0, a1, a2); break;
-    case LP_NR_FUZZ_SNAPSHOT: r = fuzz_sys_snapshot(p, a0, a1); break;   /* #267 */
+    case LP_NR_FUZZ_SNAPSHOT: r = fuzz_sys_snapshot(p, a0, a1, a2); break;   /* #267 */
     case LP_NR_FUZZ_DONE:    r = fuzz_sys_done(p, a0); break;
     default:                 r = enosys(p, nr); break;
     }

@@ -27,9 +27,9 @@ static bool g_fuzz_halted;
 bool monitor_fuzz_halted(void) { return g_fuzz_halted; }
 
 bool monitor_fuzz_loop(void) {
-    while (machine_last_stop()->reason == STOP_FUZZ) {
+    while (fuzz_pinned()) {
         bool halt = false;
-        if (!fuzz_after_stop(machine_last_stop()->code, &halt)) {
+        if (!fuzz_after_stop(machine_last_stop(), &halt)) {
             g_fuzz_halted = halt;
             return !halt;
         }
