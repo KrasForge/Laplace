@@ -49,6 +49,7 @@ extern const uint8_t user_image_musl_wiped[], user_image_musl_wiped_end[];
 extern const uint8_t user_image_musl_antidebug[], user_image_musl_antidebug_end[];
 extern const uint8_t user_image_musl_loaders[], user_image_musl_loaders_end[];
 extern const uint8_t user_image_musl_fuzzhttp[], user_image_musl_fuzzhttp_end[];
+extern const uint8_t user_image_musl_fuzzmaze[], user_image_musl_fuzzmaze_end[];
 
 extern const uint8_t user_image_vdso[], user_image_vdso_end[];
 
@@ -80,6 +81,7 @@ static const lp_image_t g_images[] = {
     { "musl_antidebug", user_image_musl_antidebug, user_image_musl_antidebug_end, true, 0 },
     { "musl_loaders", user_image_musl_loaders, user_image_musl_loaders_end, true, 0 },
     { "musl_fuzzhttp", user_image_musl_fuzzhttp, user_image_musl_fuzzhttp_end, true, 0 },
+    { "musl_fuzzmaze", user_image_musl_fuzzmaze, user_image_musl_fuzzmaze_end, true, 0 },
 };
 
 const lp_image_t* proc_images(uint32_t* count) {

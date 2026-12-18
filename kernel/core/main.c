@@ -413,8 +413,10 @@ static bool selftest(void) {
                 "value there %u, rc=%d\n", now, w1.epoch, w1.step, w1.insn, rip1, then, rc);
         ok = ok && rc == TT_OK && then == now;
         tt_reverse_stepi();
+        /* The store itself: one instruction before where the write landed. */
+        uint64_t store_pc = proc_by_pid(pid)->context.rip;
         kprintf("selftest: one instruction earlier batch_limit was %u (rip %lx)\n",
-                (uint32_t)watch_probe(0), proc_by_pid(pid)->context.rip);
+                (uint32_t)watch_probe(0), store_pc);
 
         /* The same answer from a hardware write watchpoint + reverse-continue. */
         tt_goto_pos(&end);
@@ -458,7 +460,6 @@ static bool selftest(void) {
         /* An execution breakpoint on the store that clobbered batch_limit:
          * reverse-continue stops at its most recent execution, before it runs. */
         tt_goto_pos(&end);
-        uint64_t store_pc = rip1 - 7;   /* mov %edi, 0x40001000(,%rax,4) is 7 bytes */
         machine_hwbp_t bp = { true, pid, store_pc, 0, 1 };
         machine_set_hwbp(0, &bp);
         rc = tt_reverse_continue(&hit);

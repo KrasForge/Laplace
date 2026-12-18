@@ -44,6 +44,8 @@ __attribute__((noinline)) static void produce(uint32_t payload, int burst) {
     g.produced++;
 }
 
+#define FUZZ_ITERATIONS 256        /* per test case, when fuzzing (#269) */
+
 int main(void) {
     g.batch_limit = BATCH_LIMIT;
 
@@ -52,6 +54,14 @@ int main(void) {
     u_puts(", batch_limit at ");
     u_put_hex((uint64_t)&g.batch_limit);
     u_puts("\n");
+
+    /* A fuzz target too (#269): when the machine is fuzzing, each test case
+     * runs FUZZ_ITERATIONS iterations from the state pinned here, and a
+     * fuzzer that mutates the schedule (where the other processes run in
+     * between) and the entropy finds the overflow by itself. Otherwise this
+     * fails and the loop runs forever. The payload of a test case is unused. */
+    uint8_t unused[8];
+    int fuzzing = sys_fuzz_snapshot(unused, sizeof(unused), laplace_cov_map()) >= 0;
 
     uint64_t prev = sys_time();
     for (uint64_t iter = 1;; iter++) {
@@ -70,6 +80,7 @@ int main(void) {
              * 63 iterations after it happened. */
             u_assert(g.batch_limit == BATCH_LIMIT, 0xBAD);
         }
+        if (fuzzing && iter == FUZZ_ITERATIONS) sys_fuzz_done(FUZZ_OK);
         if (iter % 4096 == 0) {
             u_puts("heisenbug: iteration ");
             u_put_u64(iter);
