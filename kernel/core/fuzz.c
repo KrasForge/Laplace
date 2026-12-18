@@ -76,6 +76,7 @@ static struct {
     fz_fault_t fault[FZ_CASE_MAX_OVERRIDES];
     uint32_t   seen[FZ_CASE_MAX_OVERRIDES];
     uint32_t   n_fault;
+    uint64_t   stream;            /* entropy past the overrides */
 } g_ov;
 
 #define LAT_MAX 8192
@@ -162,9 +163,10 @@ static int64_t take_case(void* ctx, void* buf, uint32_t cap) {
     return fz_case_encode(&c, (uint8_t*)buf, cap);
 }
 
-static void install_overrides(const fz_case_t* c) {
+static void install_overrides(const fz_case_t* c, uint32_t crc) {
     memset(&g_ov, 0, sizeof(g_ov));
     g_ov.on = true;
+    g_ov.stream = 0x4C415046555A5A00ULL ^ crc;
     g_ov.n_preempt = c->n_preempt;
     memcpy(g_ov.preempt, c->preempt, c->n_preempt * sizeof(uint32_t));
     g_ov.countdown = g_ov.n_preempt ? g_ov.preempt[0] : 0;
@@ -179,6 +181,10 @@ static void install_overrides(const fz_case_t* c) {
 int64_t fuzz_sys_snapshot(process_t* p, uint64_t buf, uint64_t cap, uint64_t cov) {
     bool live = machine_mode() == MACHINE_LIVE;
     if (live && !g_base.pinned) return -LX_ENOSYS;     /* not fuzzing, or not recording */
+    uint64_t rec_args;
+    if (!live && !kio_record_peek(IOREC_SYSCALL, machine_step(), &rec_args)) {
+        return -LX_ENOSYS;                              /* the recording was not fuzzing either */
+    }
     if (cap > FUZZ_INPUT_MAX) cap = FUZZ_INPUT_MAX;
     if (live && cov) {
         g_cov_pid = (uint32_t)p->pid;
@@ -192,7 +198,7 @@ int64_t fuzz_sys_snapshot(process_t* p, uint64_t buf, uint64_t cap, uint64_t cov
         if (live && g_stop_host) machine_request_stop();   /* the host is done */
         return 0;
     }
-    if (live) install_overrides(&c);
+    if (live) install_overrides(&c, ((const fz_case_hdr_t*)g_case)->crc);
     uint64_t len = c.payload_len < cap ? c.payload_len : cap;
     if (len && !uaccess_write(p->address_space, buf, c.payload, len)) return -LX_EFAULT;
     return (int64_t)len;
@@ -205,10 +211,20 @@ uint64_t fuzz_clock_override(uint64_t v) {
     return v + (uint64_t)g_ov.clock[g_ov.i_clock++];
 }
 
+/* An iteration's entropy is the test case's: its overrides first, then a
+ * stream derived from the case itself, so a case gives the same random bytes
+ * every time it runs (which a minimizer needs). */
 void fuzz_entropy_override(void* buf, uint32_t len) {
-    if (!g_ov.on || g_ov.i_entropy >= g_ov.n_entropy) return;
-    uint64_t v = g_ov.entropy[g_ov.i_entropy++];
-    for (uint32_t i = 0; i < len; i++) ((uint8_t*)buf)[i] = (uint8_t)(v >> (8 * (i % 8)));
+    if (!g_ov.on) return;
+    if (g_ov.i_entropy < g_ov.n_entropy) {
+        uint64_t v = g_ov.entropy[g_ov.i_entropy++];
+        for (uint32_t i = 0; i < len; i++) ((uint8_t*)buf)[i] = (uint8_t)(v >> (8 * (i % 8)));
+        return;
+    }
+    for (uint32_t i = 0; i < len; i += 8) {
+        uint64_t v = splitmix(&g_ov.stream);
+        for (uint32_t k = 0; k < 8 && i + k < len; k++) ((uint8_t*)buf)[i + k] = (uint8_t)(v >> (8 * k));
+    }
 }
 
 /* While fuzzing, the test case owns the schedule: a switch happens when a

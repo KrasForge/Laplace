@@ -150,6 +150,8 @@ jobs:
         run: bash tests/qemu/fuzz_gate.sh
       - name: A host drives test cases over ivshmem-plain; malformed runs fail closed; a crash verifies (in QEMU)
         run: python3 tests/qemu/fuzz_shm_gate.py
+      - name: tools/laplace-fuzz finds the heisenbug by schedule and entropy, minimizes and verifies it; coverage grows (in QEMU)
+        run: python3 tests/qemu/fuzz_driver_gate.py
       - name: A Lua session typed on the console and a pipeline replay byte-exact (in QEMU)
         run: python3 tests/qemu/console_gate.py
       - name: An HTTP server answers the host while recording; it and a loopback pair replay byte-exact (in QEMU)
