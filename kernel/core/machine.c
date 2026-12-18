@@ -76,6 +76,9 @@ static uint64_t       g_dr_addr[MACHINE_MAX_HWBP];   /* and where */
 /* #245: the slot of the armed preemption point's breakpoint (-1: none), and
  * single-stepping the whole segment for it (no slot free). */
 static int            g_pm_slot = -1;
+/* #245 with the branch counter: the armed point's breakpoint waits for the
+ * counter's overflow NMI (see include/pmatch.h). */
+static volatile bool  g_pm_deferred;
 static bool           g_pm_stepping;
 static bool           g_pm_moved;        /* its breakpoint waits past a string instruction */
 /* Stepping over an execution breakpoint: RF for the instruction, and under
@@ -296,6 +299,27 @@ static uint64_t hit_bps(uint64_t dr6) {
     return r;
 }
 
+/* The armed preemption point (#245) in a slot the debugger leaves free. */
+static void arm_point(const process_t* p, uint64_t* dr7) {
+    uint64_t rip;
+    if (g_mode != MACHINE_REPLAY || g_pm_slot >= 0 || !preempt_armed_for(p, &rip)) return;
+    for (int i = 0; i < MACHINE_MAX_HWBP; i++) {
+        if (g_dr_enabled & (1ULL << i)) continue;
+        write_dr(i, rip);
+        *dr7 |= 1ULL << (i * 2);                    /* execution, length 1 */
+        g_pm_slot = i;
+        break;
+    }
+    if (g_pm_slot < 0) g_pm_stepping = true;      /* every slot is the debugger's */
+}
+
+static void arm_point_now(void) {
+    uint64_t dr7;
+    __asm__ volatile("mov %%dr7, %0" : "=r"(dr7));
+    arm_point(g_cur, &dr7);
+    write_dr(7, dr7);
+}
+
 /* Program DR0-3/DR7 for the process about to run (breakpoints are per pid),
  * and the armed preemption point (#245) in a slot the debugger leaves free. */
 static void load_hwbps(const process_t* p) {
@@ -320,19 +344,11 @@ static void load_hwbps(const process_t* p) {
         }
         if (g_hwbp_armed && p) watch_aliases(p, &dr7);
     }
-    uint64_t rip;
-    if (g_mode == MACHINE_REPLAY && preempt_armed_for(p, &rip)) {
-        for (int i = 0; i < MACHINE_MAX_HWBP; i++) {
-            if (g_dr_enabled & (1ULL << i)) continue;
-            write_dr(i, rip);
-            dr7 |= 1ULL << (i * 2);                    /* execution, length 1 */
-            g_pm_slot = i;
-            break;
-        }
-        if (g_pm_slot < 0) g_pm_stepping = true;      /* every slot is the debugger's */
-    }
+    bool deferred = g_pm_deferred;
+    if (!deferred) arm_point(p, &dr7);
     write_dr(6, 0);
     write_dr(7, dr7);
+    if (deferred && !g_pm_deferred) arm_point_now();   /* the overflow came meanwhile */
 }
 
 static void step_over(trap_frame_t* f) {
@@ -1075,6 +1091,12 @@ static bool start_segment(void) {
         g_pick_stop = STOP_DIVERGED;
         return false;
     }
+    /* The branch counter (#245): counts the segment's branches while
+     * recording; in a replay, lets most of them pass before the point's
+     * breakpoint is armed. */
+    uint64_t defer = g_mode == MACHINE_REPLAY ? preempt_defer() : 0;
+    g_pm_deferred = defer != 0;
+    pmu_segment_start(defer);
     /* A point at the very instruction the segment starts with (#245): not
      * every CPU reports a breakpoint there (QEMU 10's TCG does not on the
      * first instruction after an IRET), so its state is checked now. */
@@ -1481,6 +1503,15 @@ void trap_dispatch(trap_frame_t* f) {
     bool from_user = (f->cs & 3) == 3;
     uint64_t vector = f->vector, error = f->error;
     bool irq_at_point = false;
+    if (f->vector == VEC_NMI) {
+        /* The branch counter's overflow (#245): the point is near, arm its
+         * breakpoint. Any other NMI is ignored. */
+        if (pmu_take_overflow() && g_pm_deferred) {
+            g_pm_deferred = false;
+            arm_point_now();
+        }
+        return;
+    }
     if (f->vector == VEC_TIMER) {
         on_timer();
         /* In user mode, the interrupted instruction becomes an entry when

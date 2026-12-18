@@ -9,6 +9,7 @@
 #include "core/fpu.h"
 #include "core/files.h"
 #include "core/console.h"
+#include "core/pmu.h"
 #include "iorec.h"
 #include "crc32_ieee.h"
 
@@ -118,6 +119,8 @@ void preempt_record(process_t* p, uint64_t step) {
     h.fpu_crc = fpu_crc_of(p);
     uint8_t insn[15];
     h.rep = pm_is_rep_string(insn, insn_at(p, p->context.rip, insn)) ? 1 : 0;
+    uint64_t branches;
+    if (pmu_segment_count(&branches)) h.branches = branches + 1;   /* 0 stays "no counter" */
 
     uint32_t n = pm_encoded_size(&g_b);
     reserve(n);
@@ -135,6 +138,12 @@ void preempt_disarm(void) { g_armed = false; }
 bool preempt_armed(uint64_t* step) {
     if (g_armed && step) *step = g_step;
     return g_armed;
+}
+
+uint64_t preempt_defer(void) {
+    uint64_t n = g_armed && pmu_counting() ? pm_branch_defer(g_view.hdr.branches) : 0;
+    if (n) g_stats.deferred++;
+    return n;
 }
 
 bool preempt_armed_for(const process_t* p, uint64_t* rip) {
@@ -263,6 +272,12 @@ bool preempt_cycled(void) {
 
 pm_verdict_t preempt_check(process_t* p, const process_context_t* c) {
     if (!g_armed || (uint32_t)p->pid != g_pid || c->rip != g_view.hdr.regs[PM_RIP]) return PM_NO;
+    uint64_t branches = 0;
+    bool counted = pmu_segment_count(&branches);
+    if (pm_branch_gate(g_view.hdr.branches, counted, branches) == PM_BR_EARLY) {
+        g_stats.skipped++;                  /* an earlier iteration: the counter says so */
+        return PM_NO;
+    }
     g_stats.candidates++;
     pm_state_t s;
     memset(&s, 0, sizeof(s));

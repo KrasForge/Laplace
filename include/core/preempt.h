@@ -41,6 +41,9 @@ void          preempt_disarm(void);
 /* The armed point for p: its rip. */
 bool          preempt_armed_for(const process_t* p, uint64_t* rip);
 bool          preempt_armed(uint64_t* step);
+/* With the branch counter (include/core/pmu.h): branches the armed point's
+ * segment may run before its breakpoint is armed; 0: arm it at once. */
+uint64_t      preempt_defer(void);
 
 /* Replay: is p, with registers `c`, at the armed point? */
 pm_verdict_t  preempt_check(process_t* p, const process_context_t* c);
@@ -66,6 +69,8 @@ typedef struct {
     uint64_t matched_rep;       /*   inside a string instruction */
     uint64_t forwarded;         /*   whose iterations ran in the kernel */
     uint64_t candidates;        /* breakpoint hits checked */
+    uint64_t skipped;           /* hits the branch counter ruled out unchecked */
+    uint64_t deferred;          /* points whose breakpoint waited for the counter */
 } preempt_stats_t;
 const preempt_stats_t* preempt_stats(void);
 

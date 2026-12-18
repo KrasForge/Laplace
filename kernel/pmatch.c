@@ -230,3 +230,16 @@ pm_verdict_t pm_check(const pm_view_t* v, const pm_state_t* s, const pm_mem_t* m
     }
     return PM_MATCH;
 }
+
+/* ---- The branch counter ---- */
+
+uint64_t pm_branch_defer(uint64_t recorded) {
+    if (recorded == 0) return 0;               /* recorded without a counter */
+    uint64_t count = recorded - 1;
+    return count > PM_BRANCH_SKID ? count - PM_BRANCH_SKID : 0;
+}
+
+pm_branch_gate_t pm_branch_gate(uint64_t recorded, bool have, uint64_t counted) {
+    if (recorded == 0 || !have) return PM_BR_CHECK;
+    return counted < recorded - 1 ? PM_BR_EARLY : PM_BR_CHECK;
+}

@@ -33,6 +33,7 @@ typedef struct trap_frame {
 /* Trap vectors the core handles. */
 #define VEC_DIVIDE       0
 #define VEC_DEBUG        1
+#define VEC_NMI          2   /* also the branch counter's overflow (#245) */
 #define VEC_BREAKPOINT   3
 #define VEC_INVALID_OP   6
 #define VEC_GPF          13
