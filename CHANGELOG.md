@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `tools/laplace-gateway` serves the machine's MCP port over HTTPS (Streamable
+  HTTP, mutual TLS, bearer token) for agents on another machine; the serial
+  port itself has no access control. `laplace-run` takes `GDB_HOST`.
+
 - A host fuzz driver talks to Laplace over a shared-memory region on stock QEMU
   (`ivshmem-plain`, #268): a control header with run/done sequence numbers, the
   test case as a **fuzz-case.v1** (payload plus clock, entropy, preemption, and

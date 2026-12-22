@@ -12,6 +12,7 @@
 #     programs/             the user programs, with symbols for gdb
 #     tools/laplace-run     boot it in QEMU
 #     tools/laplace-mcp     the stdio MCP bridge
+#     tools/laplace-gateway MCP over HTTPS, for clients on another machine
 #     README.md LICENSE CHANGELOG.md
 #
 # Needs what `make` and `make iso` need, plus git and network access for the
@@ -48,7 +49,7 @@ cp build/user/*.elf "$STAGE/programs/"
 cp build/ext/lua "$STAGE/programs/lua.elf"
 cp build/ext/sqlite3 "$STAGE/programs/sqlite3.elf"
 cp build/ext/dist/hello_dyn "$STAGE/programs/hello_dyn.elf"
-cp tools/laplace-run tools/laplace-mcp "$STAGE/tools/"
+cp tools/laplace-run tools/laplace-mcp tools/laplace-gateway "$STAGE/tools/"
 cp README.md LICENSE CHANGELOG.md "$STAGE/"
 
 # Reproducible archive: sorted names, fixed owner and time.
