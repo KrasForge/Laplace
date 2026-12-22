@@ -1,0 +1,36 @@
+# Builds the image on pull requests. On main, Oikos' publish workflow also pushes, signs and
+# describes it (SBOM); the cluster admits only images published that way.
+name: Image
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions: {}
+jobs:
+  runner:
+    permissions: {contents: read, packages: write, id-token: write}
+    uses: KrasForge/Oikos/.github/workflows/publish-image.yml@main
+    with:
+      image: laplace-runner
+      target: runner
+      # As the cluster runs it: unprivileged, read-only, under KVM; and once without KVM.
+      test: |
+        run() { docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges "$@"; }
+        run --device /dev/kvm --group-add "$(stat -c %g /dev/kvm)" "$IMAGE" \
+          tools/laplace-run --kvm --no-net --disk /tmp/selftest.img selftest exit
+        run "$IMAGE"
+  disk:
+    permissions: {contents: read, packages: write, id-token: write}
+    uses: KrasForge/Oikos/.github/workflows/publish-image.yml@main
+    with:
+      image: laplace-disk
+      target: disk
+      # Boot the ISO from the image the way KubeVirt attaches it: q35, SATA cdrom.
+      test: |
+        sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends qemu-system-x86 >/dev/null
+        container=$(docker create "$IMAGE" none)
+        docker cp "$container:/disk/laplace.iso" laplace.iso
+        timeout 60 qemu-system-x86_64 -machine q35 -m 512M -display none -no-reboot -serial file:console.log \
+          -drive file=laplace.iso,media=cdrom,if=none,id=boot -device ide-cd,drive=boot,bus=ide.0,bootindex=1 || true
+        head -c 2000 console.log
+        grep -q 'Laplace .*time-traveling debugger' console.log
