@@ -65,9 +65,19 @@ if command -v gdb >/dev/null; then
     done
     stopped=$(tr -d '\r' < "$work/gdb-console.log" | grep -m1 "monitor: stopped" || true)
     check "$stopped" "monitor: stopped \\(break: pid 1 asserted" "the demo stops at the heisenbug's assertion"
+    # The overflow can hit batch_limit more than once before the program's own
+    # check sees it, so go back until the value from startup is there again.
+    cat > "$work/session.gdb" <<'GDB'
+watch -l g.batch_limit
+set $back = 0
+while $back < 8 && g.batch_limit != 48
+  reverse-continue
+  set $back = $back + 1
+end
+print g.batch_limit
+GDB
     g=$(timeout 300 gdb -q -batch "$rel/programs/heisenbug.elf" -ex 'set remotetimeout 120' \
-        -ex "target remote 127.0.0.1:$port" -ex 'watch -l g.batch_limit' -ex 'reverse-continue' \
-        -ex 'print g.batch_limit' 2>&1 || true)
+        -ex "target remote 127.0.0.1:$port" -x "$work/session.gdb" 2>&1 || true)
     pkill -P "$qpid" 2>/dev/null || true      # QEMU, the launcher's child
     wait "$qpid" 2>/dev/null || true
     check "$g" "Hardware watchpoint 1: -location g.batch_limit" "gdb attaches to the stopped machine"
