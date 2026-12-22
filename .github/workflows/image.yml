@@ -9,7 +9,7 @@ permissions: {}
 jobs:
   runner:
     permissions: {contents: read, packages: write, id-token: write}
-    uses: KrasForge/Oikos/.github/workflows/publish-image.yml@roadmap/supply
+    uses: KrasForge/Oikos/.github/workflows/publish-image.yml@main
     with:
       image: laplace-runner
       target: runner
@@ -21,7 +21,7 @@ jobs:
         run "$IMAGE"
   disk:
     permissions: {contents: read, packages: write, id-token: write}
-    uses: KrasForge/Oikos/.github/workflows/publish-image.yml@roadmap/supply
+    uses: KrasForge/Oikos/.github/workflows/publish-image.yml@main
     with:
       image: laplace-disk
       target: disk
