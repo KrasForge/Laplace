@@ -21,7 +21,8 @@
 #   laplace-run selftest exit                     # record, verify, exit
 #
 # The console is this terminal (Ctrl-A X quits QEMU). When the machine
-# stops, gdb attaches on 127.0.0.1:$GDB_PORT (default 1235) and MCP on
+# stops, gdb attaches on $GDB_HOST:$GDB_PORT (default 127.0.0.1:1235; the
+# port has no access control, so open it only behind a firewall) and MCP on
 # 127.0.0.1:$MCP_PORT (default 1236, through tools/laplace-mcp). Guest port
 # 8080 is forwarded to 127.0.0.1:$HTTP_PORT (default 8080).
 #
@@ -54,7 +55,7 @@ while [ $# -gt 0 ]; do
         --cpu)  cpu=$2; shift 2 ;;
         --mem)  mem=$2; shift 2 ;;
         --no-net) net=(); shift ;;
-        -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) break ;;
     esac
 done
@@ -72,7 +73,7 @@ set +e
     -kernel "$kernel" "${initrd[@]}" -append "$*" \
     -drive "file=$disk,format=raw,if=ide,index=0" "${net[@]}" \
     -serial mon:stdio \
-    -serial "tcp:127.0.0.1:${GDB_PORT:-1235},server,nowait" \
+    -serial "tcp:${GDB_HOST:-127.0.0.1}:${GDB_PORT:-1235},server,nowait" \
     -serial "tcp:127.0.0.1:${MCP_PORT:-1236},server,nowait"
 status=$?
 set -e

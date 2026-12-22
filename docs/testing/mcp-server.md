@@ -20,6 +20,17 @@ Or in any client's JSON config:
                                "args": ["--port", "1236"] } } }
 ```
 
+For a client on another machine, `tools/laplace-gateway` serves the same port as MCP
+over Streamable HTTP with mutual TLS and a bearer token:
+
+```
+$ MCP_PORT=2236 tools/laplace-run
+$ tools/laplace-gateway --upstream-port 2236 --listen 0.0.0.0:1236 \
+    --cert tls.crt --key tls.key --client-ca ca.pem --token-file token
+```
+
+All clients debug the one machine; their requests are answered one after another.
+
 A request that arrives while the machine is running live stops it at its next
 kernel entry, then gets answered from the stopped machine.
 
@@ -73,3 +84,4 @@ mcp> verify_replay()
 | Tools bound to the machine | `kernel/mcp_sync.c` |
 | Monitor: serves COM3 while the machine is stopped | `kernel/core/monitor.c` |
 | stdio bridge | `tools/laplace-mcp` |
+| HTTPS gateway | `tools/laplace-gateway` |

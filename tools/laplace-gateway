@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Laplace's MCP server over HTTPS, for debuggers and agents on another machine.
+
+The kernel speaks newline-delimited JSON-RPC on a serial port, without any
+access control; QEMU offers that port on loopback. This serves it as MCP over
+Streamable HTTP (POST /mcp) with mutual TLS and a bearer token. The machine
+answers one request at a time, so requests from several clients queue up: they
+debug the same machine at the same position.
+
+    MCP_PORT=2236 tools/laplace-run ...        # the machine, on loopback
+    tools/laplace-gateway --upstream-port 2236 --listen 0.0.0.0:1236 \\
+        --cert tls.crt --key tls.key --client-ca ca.pem --token-file token
+
+Certificate files that are replaced are used for new connections. No
+dependencies beyond the Python standard library.
+"""
+
+import argparse
+import hmac
+import json
+import os
+import socket
+import ssl
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+MAX_REQUEST = 64 * 1024
+
+
+class Machine:
+    """The serial port: one connection, one request at a time."""
+
+    def __init__(self, port, timeout):
+        self.port, self.timeout = port, timeout
+        self.lock = threading.Lock()
+        self.sock = self.lines = None
+
+    def close(self):
+        if self.sock is not None:
+            self.sock.close()
+        self.sock = self.lines = None
+
+    def ask(self, message):
+        """Forward one message. Returns the reply line, or None for a notification."""
+        line = json.dumps(message, separators=(",", ":")).encode() + b"\n"
+        with self.lock:
+            try:
+                if self.sock is None:
+                    self.sock = socket.create_connection(("127.0.0.1", self.port), 10)
+                    self.sock.settimeout(self.timeout)
+                    self.lines = self.sock.makefile("rb")
+                self.sock.sendall(line)
+                if "id" not in message:
+                    return None
+                while True:
+                    reply = self.lines.readline()
+                    if not reply:
+                        raise ConnectionError("the machine closed its MCP port")
+                    try:
+                        if json.loads(reply).get("id") == message["id"]:
+                            return reply
+                    except (ValueError, AttributeError):
+                        continue        # not a reply: the port is a serial line
+            except OSError:
+                # A late reply must not become the answer to the next request.
+                self.close()
+                raise
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, address, machine, token, context_for):
+        super().__init__(address, Handler)
+        self.machine, self.token, self.context_for = machine, token, context_for
+
+    def finish_request(self, request, client_address):
+        # In the connection's thread, so a stalled handshake holds up nobody else.
+        request.settimeout(30)
+        try:
+            with self.context_for().wrap_socket(request, server_side=True) as tls:
+                super().finish_request(tls, client_address)
+        except OSError:
+            pass                        # no certificate, or gone
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "laplace-gateway"
+    sys_version = ""
+
+    def reply(self, status, body=b"", kind="application/json"):
+        self.send_response(status)
+        if body:
+            self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        if status == 401:
+            self.send_header("WWW-Authenticate", "Bearer")
+        if status >= 400:
+            self.send_header("Connection", "close")
+            self.close_connection = True
+        self.end_headers()
+        self.wfile.write(body)
+
+    def authorized(self):
+        given = self.headers.get("Authorization", "").encode("utf-8", "replace")
+        return hmac.compare_digest(given, b"Bearer " + self.server.token)
+
+    def body(self):
+        # Closing with unread input resets the connection, and the client never sees the answer.
+        size = self.headers.get("Content-Length", "")
+        size = int(size) if size.isdecimal() else 0
+        return size, self.rfile.read(min(size, 16 * MAX_REQUEST))
+
+    def do_GET(self):
+        self.body()
+        # No stream of the server's own, which MCP allows a server to say.
+        self.reply(405 if self.authorized() else 401)
+
+    do_DELETE = do_GET
+
+    def do_POST(self):
+        size, body = self.body()
+        if not self.authorized():
+            return self.reply(401)
+        if self.path != "/mcp":
+            return self.reply(404)
+        if size > MAX_REQUEST:
+            return self.reply(413)
+        try:
+            message = json.loads(body)
+        except ValueError:
+            return self.reply(400)
+        if not isinstance(message, dict) or not isinstance(message.get("method"), str):
+            return self.reply(400)      # batches are not part of MCP any more
+        try:
+            answer = self.server.machine.ask(message)
+        except OSError as err:
+            error = {"jsonrpc": "2.0", "id": message.get("id"),
+                     "error": {"code": -32000, "message": f"the machine does not answer: {err}"}}
+            return self.reply(502, json.dumps(error).encode())
+        if answer is None:
+            return self.reply(202)
+        self.reply(200, answer.strip())
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write(f"{self.client_address[0]} {fmt % args}\n")
+
+
+def tls_contexts(cert, key, client_ca):
+    """A function that returns the context for the files as they are now."""
+    state = {"stamp": None, "context": None}
+    lock = threading.Lock()
+
+    def current():
+        with lock:
+            try:
+                stamp = [os.stat(f).st_mtime_ns for f in (cert, key, client_ca)]
+                if stamp != state["stamp"]:
+                    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                    context.minimum_version = ssl.TLSVersion.TLSv1_2
+                    context.load_cert_chain(cert, key)
+                    context.load_verify_locations(client_ca)
+                    context.verify_mode = ssl.CERT_REQUIRED
+                    state.update(stamp=stamp, context=context)
+            except OSError:
+                if state["context"] is None:
+                    raise               # otherwise keep the last good one
+            return state["context"]
+    return current
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--listen", default="127.0.0.1:1236", metavar="HOST:PORT")
+    ap.add_argument("--upstream-port", type=int, default=2236, help="the VM's COM3 port on 127.0.0.1")
+    ap.add_argument("--timeout", type=float, default=600, help="seconds the machine may take for one request")
+    for name, text in (("cert", "server certificate"), ("key", "its key"), ("client-ca", "CA of the client certificates"),
+                       ("token-file", "file with the bearer token")):
+        ap.add_argument("--" + name, required=True, help=text)
+    args = ap.parse_args()
+    with open(args.token_file, "rb") as f:
+        token = f.read().strip()
+    if len(token) < 32:
+        sys.exit("laplace-gateway: the token needs at least 32 characters")
+    contexts = tls_contexts(args.cert, args.key, args.client_ca)
+    contexts()
+    host, _, port = args.listen.rpartition(":")
+    server = Server((host, int(port)), Machine(args.upstream_port, args.timeout), token, contexts)
+    sys.stderr.write(f"laplace-gateway: MCP on https://{args.listen}/mcp at {time.strftime('%F %T')}\n")
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

@@ -81,6 +81,7 @@ jobs:
           gcc -I../include -Wall -o /tmp/t_insn   test_insn.c                 ../kernel/insn.c && /tmp/t_insn
           gcc -I../include -Wall -o /tmp/t_fzp    test_fuzz_proto.c           ../kernel/fuzz_proto.c && /tmp/t_fzp
           python3 test_fuzz_proto_py.py
+          python3 test_laplace_gateway.py
           gcc -I../include -Wall -o /tmp/t_rd     test_replay_driver.c        ../kernel/replay_driver.c ../kernel/replay_engine.c && /tmp/t_rd
           gcc -I../include -Wall -o /tmp/t_ds     test_divergence_scan.c      ../kernel/divergence_scan.c ../kernel/divergence.c && /tmp/t_ds
           gcc -I../include -Wall -o /tmp/t_gsl    test_gdb_serial.c           ../kernel/gdb_serial.c ../kernel/gdbstub.c ../kernel/gdbstub_sync.c && /tmp/t_gsl
