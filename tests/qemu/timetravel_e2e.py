@@ -211,6 +211,15 @@ def main():
         back, _ = mcp.tool("reverse_stepi")
         check(field(back, "rip") == facts["store"], f"one instruction back is the store ({facts['store']:#x})")
         before, _ = mcp.tool("read_memory", pid=pid, addr=addr, len=4)
+        # The overflow can hit batch_limit more than once before the program's
+        # own check sees it: then an earlier store by the same code is next.
+        for _ in range(8):
+            if field(before, "u32") == 48:
+                break
+            hit, err = mcp.tool("watch_last_write", pid=pid, addr=addr, len=4)
+            check(not err and field(hit, "rip") == facts["after_store"], "an earlier overflow, by the same store")
+            mcp.tool("reverse_stepi")
+            before, _ = mcp.tool("read_memory", pid=pid, addr=addr, len=4)
         check(field(before, "u32") == 48, "before the store, batch_limit was still 48")
         fwd, _ = mcp.tool("stepi")
         check(field(fwd, "rip") == facts["after_store"], "stepi forward re-executes the store")
@@ -229,7 +238,11 @@ file {ELF}
 target remote 127.0.0.1:{gdb_port}
 print g.batch_limit
 watch -l g.batch_limit
-reverse-continue
+set $back = 0
+while $back < 8 && g.batch_limit != 48
+  reverse-continue
+  set $back = $back + 1
+end
 print g.batch_limit
 info registers rax
 delete
