@@ -17,7 +17,7 @@ jobs:
       test: |
         run() { docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges "$@"; }
         run --device /dev/kvm --group-add "$(stat -c %g /dev/kvm)" "$IMAGE" \
-          make selftest QEMU_FLAGS="-m 256M -display none -no-reboot -enable-kvm -cpu host"
+          tools/laplace-run --kvm --no-net --disk /tmp/selftest.img selftest exit
         run "$IMAGE"
   disk:
     permissions: {contents: read, packages: write, id-token: write}
