@@ -24,6 +24,9 @@
   (#282).
 - `watch_last_write` and reverse execution use a counter of instructions where
   the CPU has one, and are much faster over long segments (#284).
+- A replay after the debugger was idle for some seconds is no longer taken for
+  one that left its recording (KVM delivers the timer ticks of that time in one
+  burst). gdb reports a move that failed as an error, not as a plain stop.
 - `laplace-mcp` and `laplace-gateway` open bundles, show call stacks and
   variables, and keep every result under 2 KiB (#285).
 - `laplace-fuzz --program` fuzzes native C++ targets (`fuzz/build`), and writes a

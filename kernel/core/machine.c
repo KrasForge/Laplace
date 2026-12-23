@@ -493,8 +493,21 @@ static bool take_points_at_start(void);
  * replayed wake): the entry path stops there instead. */
 static bool g_diverged;
 
+static uint64_t g_last_tick;           /* TSC */
+
+/* KVM keeps the ticks that came while interrupts were off, seconds of them
+ * after a stop, and then delivers them in a burst. Setting the timer again
+ * drops them. */
+static void drop_held_ticks(void) {
+    uint64_t now = rdtsc();
+    if (now - g_last_tick < clock_base()->tsc_hz / 20) return;
+    pit_init(MACHINE_TIMER_HZ);
+    g_last_tick = now;
+}
+
 static void enter(void) {
     if (!take_points_at_start()) return;
+    drop_held_ticks();
     trap_frame_t* f = frame_slot();
     load_current(f);
     g_cur->state = PROCESS_STATE_RUNNING;
@@ -1200,8 +1213,8 @@ static bool deliver_signals(void) {
 static bool at_armed_point(process_context_t* c) {
     uint64_t rip;
     if (g_mode != MACHINE_REPLAY || !preempt_armed_for(g_cur, &rip) || c->rip != rip) return false;
-    pm_verdict_t v = preempt_check(g_cur, c);
-    if (v == PM_STEP && preempt_rep_forward(g_cur, c)) v = preempt_check(g_cur, c);
+    pm_verdict_t v = preempt_look(g_cur, c);
+    if (v == PM_STEP && preempt_rep_forward(g_cur, c)) v = preempt_look(g_cur, c);
     return v == PM_MATCH;
 }
 
@@ -1449,6 +1462,7 @@ void machine_resume(void) {
 
 static void on_timer(void) {
     g_ticks++;
+    g_last_tick = rdtsc();
     if (g_mode == MACHINE_LIVE) {
         if (!det_on()) {                       /* a seeded run counts its own work (#283) */
             if (++g_slice >= MACHINE_SLICE_TICKS) g_need_resched = true;

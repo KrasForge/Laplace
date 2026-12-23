@@ -31,7 +31,10 @@
  * forward stepping through the recording, and breakpoints. Every pointer after
  * ctx is optional; a NULL operation makes its packet unsupported. Execution
  * operations return 0 on success; the target is reported stopped either way
- * (stop_reply describes where). */
+ * (stop_reply describes where), except after GDBSTUB_FAILED: gdb gets an error,
+ * so that a search that broke off does not look like one that found something. */
+#define GDBSTUB_FAILED (-1000)
+
 typedef struct {
     int (*reverse_step)(void* ctx);
     int (*reverse_continue)(void* ctx);

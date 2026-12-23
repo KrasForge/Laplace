@@ -13,6 +13,9 @@ third corrupts a guard word.
   3. gdb takes debug registers for itself (library events), so its searches may
      need all four, over a recording that is full of preemption points: none is
      left for those, and the replay has to find them by stepping.
+  4. A replay after the debugger was idle for some seconds: KVM delivers the
+     timer ticks of that time in one burst, and they do not count as the program
+     getting nowhere.
 """
 
 import concurrent.futures
@@ -31,7 +34,7 @@ SYMS = tg.symbols(ELF)
 GUARD = SYMS["g_table"][0] + 256
 
 
-def search(rounds, more=""):
+def search(rounds, more="", steps=12):
     """MCP and gdb on one recording: positions, registers, and seconds."""
     m = tg.Machine(None, f'run="musl_corrupt {rounds}" interval=1000 {more}', "256M")
     try:
@@ -43,7 +46,7 @@ def search(rounds, more=""):
         r["mcp_s"] = time.monotonic() - t
         r["pos"] = tuple(field(hit, k) for k in ("epoch", "offset", "insn", "rip"))
         r["back"] = []
-        for _ in range(12):
+        for _ in range(steps):
             at = mcp.tool("reverse_stepi")
             r["back"].append(tuple(field(at, k) for k in ("offset", "insn", "rip")))
         # From the end, back over the last segment's length too.
@@ -71,7 +74,7 @@ def search(rounds, more=""):
 
 def no_register_left():
     """Search back over a recording with preemption points, all four breakpoints in use."""
-    m = tg.Machine(None, 'run="musl_spinner compute A 4000000","musl_spinner compute B 4000000" interval=10', "256M")
+    m = tg.Machine(None, 'run="musl_spinner compute A 4000000","musl_spinner compute B 4000000" interval=10 keyframes=4', "256M")
     try:
         text = m.text()
         places = [f"hbreak *{0x10000 + 64 * i:#x}" for i in range(4)]        # reached by nobody
@@ -85,14 +88,36 @@ def no_register_left():
         m.close()
 
 
+def idle_first(tries=8, idle=6):
+    """Replays that start after a pause; the loop is three instructions, so many
+    start on the very instruction of their next preemption point."""
+    bad = []
+    m = tg.Machine(None, 'run="musl_spinner memloop A 9000000","musl_spinner memloop B 9000000" interval=10 '
+                   "keyframes=8 nopmu", "256M")
+    try:
+        mcp = tg.Mcp(m.mcp_port)
+        last = field(mcp.tool("where"), "epoch")
+        for i in range(tries):
+            time.sleep(idle)
+            epoch = max(1, last - i % 6)
+            at = mcp.tool("rewind_to", epoch=epoch, offset=1)
+            if (field(at, "epoch"), field(at, "offset")) != (epoch, 1):
+                bad.append(at + m.text()[-300:])
+        mcp.close()
+        return bad
+    finally:
+        m.close()
+
+
 def main():
     lo, size = SYMS["put"]
-    with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        full = pool.submit(no_register_left)
-        big = pool.submit(search, 1000000)
+    with concurrent.futures.ThreadPoolExecutor(5) as pool:
+        full, idle = pool.submit(no_register_left), pool.submit(idle_first)
+        big = pool.submit(search, 1000000, steps=2)     # each runs the segment again
         short, stepped = pool.submit(search, 20000, "sched_seed=1"), pool.submit(search, 20000, "sched_seed=1 nopmu")
         big, short, stepped = big.result(), short.result(), stepped.result()
         interleaved, reached, out = full.result()
+        idle = idle.result()
     print(f"  10M+ instructions: {big['pos']}, MCP {big['mcp_s']:.3f} s, gdb {big['gdb_s']} s")
     for name, r in (("the long trace", big), ("a short one", short), ("a short one without counters", stepped)):
         check(r["pos"][3] is not None and lo < r["pos"][3] < lo + size, f"{name}: MCP finds the store in put")
@@ -111,6 +136,8 @@ def main():
     check(reached, "with all four debug registers in use, a search runs back over them to the start")
     if not reached:
         print(out[-600:])
+    check(not idle, "replays after the debugger was idle for seconds do not count that as going nowhere")
+    print(*idle[:2], sep="\n")
     print("FAILED" if tg.FAILS else "PASSED")
     return 1 if tg.FAILS else 0
 

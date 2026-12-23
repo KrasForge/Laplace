@@ -47,6 +47,9 @@ uint64_t      preempt_defer(void);
 
 /* Replay: is p, with registers `c`, at the armed point? */
 pm_verdict_t  preempt_check(process_t* p, const process_context_t* c);
+/* The same where the process may not have run since the last look (after a timer
+ * interrupt, or a fault that restarts the instruction): not a pass of a loop. */
+pm_verdict_t  preempt_look(process_t* p, const process_context_t* c);
 /* Replay, at the matched point: the flags the record has (include/pmatch.h). */
 void          preempt_take_flags(process_context_t* c);
 /* Replay: the checks show the process looping through states it already

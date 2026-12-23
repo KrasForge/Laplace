@@ -10,6 +10,8 @@
 #include "core/files.h"
 #include "core/console.h"
 #include "core/pmu.h"
+#include "core/cpu.h"
+#include "core/clock.h"
 #include "iorec.h"
 #include "crc32_ieee.h"
 
@@ -41,7 +43,7 @@ static struct {
 #define TICKS_SAME     2048              /* this long at one state: an instruction that jumps to itself */
 #define BRANCHES_PAST  (1ULL << 20)
 static struct {
-    uint64_t ticks, saved;
+    uint64_t ticks, saved, tsc;
     bool     have, have_mem, moved;
     uint64_t regs[PM_NREGS], fs, gs;
     uint32_t fpu, mem;
@@ -249,10 +251,8 @@ static void mem_page(void* ctx, uint64_t va, uint64_t phys, pte_t pte) {
  * the process, which runs alone and without an entry until its point,
  * repeats what it did in between forever and never reaches a state it did
  * not already show (a keyframe restored wrongly, say, under a loop that
- * waits for a signal). One execution of the instruction can be checked a
- * few times (at its breakpoint, again after a transparent fault restarts
- * it), so the two compared checks are kept hundreds apart: they are never
- * the same moment. */
+ * waits for a signal). Only checks at the point's breakpoint or after a step
+ * count: each is another execution of the instruction. */
 static void note_miss(process_t* p, const pm_state_t* s) {
     uint64_t n = ++g_cyc.checks;
     if (n < 1024 || (n & (n - 1))) return;
@@ -292,6 +292,11 @@ bool preempt_tick(process_t* p, const process_context_t* c) {
         g_cyc.cycled = branches > g_view.hdr.branches + BRANCHES_PAST;
         return g_cyc.cycled;
     }
+    /* Ticks held back (by a busy host, or while the machine was stopped) come
+     * in a burst, and the process gets nowhere in between. */
+    uint64_t now = rdtsc();
+    if (now - g_tick.tsc < clock_base()->tsc_hz / (2 * MACHINE_TIMER_HZ)) return false;
+    g_tick.tsc = now;
     uint64_t n = ++g_tick.ticks;
     if (n < TICKS_BEFORE) return false;
     uint64_t regs[PM_NREGS];
@@ -326,7 +331,7 @@ bool preempt_tick(process_t* p, const process_context_t* c) {
     return false;
 }
 
-pm_verdict_t preempt_check(process_t* p, const process_context_t* c) {
+static pm_verdict_t check(process_t* p, const process_context_t* c, bool pass) {
     if (!g_armed || (uint32_t)p->pid != g_pid || c->rip != g_view.hdr.regs[PM_RIP]) return PM_NO;
     uint64_t branches = 0;
     bool counted = pmu_segment_count(&branches);
@@ -347,10 +352,13 @@ pm_verdict_t preempt_check(process_t* p, const process_context_t* c) {
     pm_mem_t mem = { read_page, p };
     pm_verdict_t v = pm_check(&g_view, &s, &mem, g_scratch, &g_hint);
     if (v == PM_STEP) g_stepped = true;
-    if (v == PM_NO) note_miss(p, &s);
+    if (v == PM_NO && pass) note_miss(p, &s);
     if (v == PM_MATCH) {
         g_stats.matched++;
         if (g_stepped) g_stats.matched_rep++;
     }
     return v;
 }
+
+pm_verdict_t preempt_check(process_t* p, const process_context_t* c) { return check(p, c, true); }
+pm_verdict_t preempt_look(process_t* p, const process_context_t* c) { return check(p, c, false); }
