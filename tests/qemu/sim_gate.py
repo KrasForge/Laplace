@@ -24,6 +24,9 @@ from aether import campaign, sandbox, transcript  # noqa: E402
 import laplace_fuzz_proto as lfp  # noqa: E402
 
 KVM = os.environ.get("QEMU_ACCEL") == "kvm"
+# How much longer than #288 and #289 ask for a slow computer may take: CI's is a
+# virtual machine itself, where each exit from ours costs several times as much.
+SLOWER = float(os.environ.get("SIM_SLOWER", "1"))
 JOBS = max(1, min(8, (os.cpu_count() or 2) // 2))
 fails = []
 
@@ -54,8 +57,8 @@ def hour(pool):
     check(r.lines[-1][0] == 3600 * 10**9 and not r.violation and led >= 4,
           f"an hour of three nodes: {len(r.lines)} lines, {led} leaders, every rule held")
     check(logs[0] == logs[1], "the same log on two boots")
-    limit = 5 if KVM else 60
-    check(min(walls) < limit, f"in {min(walls):.2f} s of wall time (limit {limit})")
+    limit = 5 * SLOWER if KVM else 60
+    check(min(walls) < limit, f"in {min(walls):.2f} s of wall time (limit {limit:g})")
 
 
 def replay(pool):
@@ -111,7 +114,7 @@ def oracles(pool):
         check(not r["broken"], f"{name}: {r['schedules']} schedules of {faults} faults, {r['virtual_s']:.0f} virtual "
               f"seconds, {len(r['broken'])} violations")
     t = time.time() - t
-    check(t < 120, f"200 schedules in {t:.1f} s (limit 120)")
+    check(t < 120 * SLOWER, f"200 schedules in {t:.1f} s (limit {120 * SLOWER:g})")
 
 
 def main():
