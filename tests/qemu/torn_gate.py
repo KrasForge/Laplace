@@ -158,7 +158,7 @@ def main():
 
         # Six keyframes retained: the ring wraps.
         fail = cuts_of(work, "counter", "run=counter keyframes=6 stop_after=14 interval=5 exit", DISK_SIZE, ncuts, rng, False)
-        fail += cuts_of(work, "small", 'run="musl_bigmem resident 2 100000" keyframes=6 stop_after=30 interval=15 exit',
+        fail += cuts_of(work, "small", 'run="musl_bigmem resident 2 100000" keyframes=6 stop_after=60 interval=40 exit',
                         SMALL_DISK, ncuts, rng, True)
 
         # SIGKILL while it records.
