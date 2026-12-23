@@ -11,6 +11,7 @@ continue_reverse, inspect_backtrace, and others. No result is larger than
     make run                                   # QEMU: MCP on 127.0.0.1:1236
     tools/laplace-mcp --port 1236              # an MCP server for that machine
     tools/laplace-mcp --unix-socket DIR/mcp.sock   # a machine of tools/laplace-session
+    tools/laplace-mcp --workspace DIR          # an agent builds programs in DIR and debugs them
     tools/laplace-mcp --no-machine             # for bundles: load_bundle starts one
     claude mcp add laplace -- /path/to/Laplace/tools/laplace-mcp
 
@@ -45,6 +46,8 @@ def main():
     ap.add_argument("--unix-socket", metavar="PATH", help="its COM3 as a Unix socket, instead of a port. gdb.sock and "
                     "disk.img next to it, if they are there, are used too")
     ap.add_argument("--disk", help="its disk image, for export_replay_receipt")
+    ap.add_argument("--workspace", metavar="DIR", help="for an agent that builds programs in DIR: connect to no machine; "
+                    "open_program records one of DIR's, and only bundles of DIR are opened")
     ap.add_argument("--no-machine", action="store_true", help="connect to none: load_bundle starts one")
     ap.add_argument("--connect-timeout", type=float, default=30.0,
                     help="seconds to wait for the VM to start listening")
@@ -55,7 +58,7 @@ def main():
         sys.stdout.flush()
 
     link = None
-    if not args.no_machine:
+    if not args.no_machine and args.workspace is None:
         where = (args.unix_socket, None) if args.unix_socket else (args.host, args.port)
         try:
             link = host.Link(*where, wait=args.connect_timeout)
@@ -67,7 +70,11 @@ def main():
             path = os.path.join(os.path.dirname(os.path.abspath(args.unix_socket)), name)
             return path if os.path.exists(path) else None
         gdb, disk = beside("gdb.sock"), disk or beside("disk.img")
-    server = host.Host(link, gdb if link else None, notify=send, extra=DST, disk=disk)
+    if args.workspace is not None and not os.path.isdir(args.workspace):
+        sys.exit(f"laplace-mcp: not a directory: {args.workspace}")
+    # The simulator's tools write files and take programs from the image: not for an agent held to a directory.
+    server = host.Host(link, gdb if link else None, bundles=args.workspace, notify=send, extra=DST if args.workspace is None else (),
+                       disk=disk, workspace=args.workspace)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))       # close the machine too
     inbox = queue.Queue()
 

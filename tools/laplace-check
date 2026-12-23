@@ -19,7 +19,6 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import signal
 import sys
 
@@ -27,8 +26,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import laplace_fuzz_proto as lfp  # noqa: E402
 import laplace_mcp_host as host  # noqa: E402
 import laplace_session as ls  # noqa: E402
-
-EXITED = re.compile(r"exit: pid \d+ is the last process and is exiting\Z")
 
 
 def seeds(text):
@@ -43,7 +40,7 @@ def judge(stop, stop_after, verdict):
     """Why a run is not good, or None."""
     if stop is None:
         return "timeout"
-    if not EXITED.match(stop) and not (stop_after and stop.startswith("interrupt: ")):
+    if not ls.good_stop(stop, stop_after):
         return "program_failed"
     return None if verdict["ok"] else "replay_diverged" if verdict["epochs_diverged"] else "replay_failed"
 

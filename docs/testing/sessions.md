@@ -23,6 +23,21 @@ $ gdb -ex 'target remote /tmp/laplace-session-x3k9/gdb.sock'
   200 ms. If the session itself is killed, the machine ends too, but the
   directory stays.
 
+## An agent's workspace
+
+`tools/laplace-mcp --workspace DIR` is for an agent that builds programs in `DIR`:
+
+```
+open_program {"path": "racy", "seeds": [1, 16]}
+recorded racy with schedule seed 1: it failed (signal: pid 1 got SIGABRT with no handler)
+```
+
+With `seeds` the program runs under one schedule after another until one breaks
+it. The other tools then work on that recording, and the next `open_program`
+replaces it. The agent is not trusted with this computer: paths lead only to
+files of `DIR`, links are not followed, `load_bundle` opens only bundles in
+`DIR`, and the simulator's tools are off.
+
 ## Receipts
 
 The MCP tool `export_replay_receipt` replays every retained epoch and returns

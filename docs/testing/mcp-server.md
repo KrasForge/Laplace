@@ -68,6 +68,7 @@ symbols (`tools/laplace_mcp_host.py`, `aether/mcp_tools.py`):
 
 | Tool | Arguments | What it does |
 |------|-----------|--------------|
+| `open_program` | `path`, `args`, `files`, `seeds`, `beside`, `stop_after`, `seconds` | Record a program of the workspace ([sessions.md](sessions.md#an-agents-workspace)). Only with `--workspace` |
 | `load_bundle` | `path` | Open a recording; the other tools then work on it |
 | `verify_bundle_determinism` | `path`?, `times`? | Replay all of it from cold boots and compare every epoch |
 | `continue_reverse` | `break`, or `watch` and `len` | Run backward to a breakpoint or a write (without either, to the start), with source line and frames |

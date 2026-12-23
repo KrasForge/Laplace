@@ -5,6 +5,8 @@
 - `tools/laplace-session` records one program of the host in a machine of its
   own, with gdb and MCP on Unix sockets instead of ports, and leaves nothing
   behind (#265). `tools/laplace-mcp` takes `--unix-socket`.
+- `tools/laplace-mcp --workspace DIR` lets an agent record the programs it
+  builds in `DIR` (`open_program`).
 - `export_replay_receipt` (MCP) gives the state of a recording as JSON (#266).
   `tools/laplace-check` runs a program under several schedule seeds and says
   whether it still fails.

@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import struct
 import subprocess
 import sys
@@ -24,11 +25,41 @@ import laplace_fuzz_proto as lfp  # noqa: E402
 STOP = re.compile(r"monitor: stopped \((.*)\) at epoch (\d+) step (\d+);")
 WORD = re.compile(r"[^\s\",\x00-\x1f\x7f]+\Z")          # an argument on the kernel's command line: run="PROGRAM ARG,NEXT"
 LOADERS = ("ld-linux-x86-64.so.2", "ld-musl-x86_64.so.1")
+EXITED = re.compile(r"exit: pid \d+ is the last process and is exiting\Z")
 SOCKET_MAX = 107                                          # sun_path, without its end
 
 
 class SessionError(Exception):
     pass
+
+
+def good_stop(stop, stop_after):
+    """Whether a program that stopped like this did what it should: it ended with status 0, or it had no end
+    and was still running after `stop_after` keyframes."""
+    return bool(EXITED.match(stop) or (stop_after and stop.startswith("interrupt: ")))
+
+
+def copy_from(workspace, name, to):
+    """Copy a file out of a directory whose content is not trusted: no part of `name` may be a link."""
+    parts = name.split("/") if isinstance(name, str) else []
+    if not parts or "\0" in name or any(p in ("", ".", "..") for p in parts):
+        raise SessionError(f"not a path in the workspace: {name!r}")
+    at = os.open(workspace, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for i, part in enumerate(parts):
+            last = i == len(parts) - 1
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | (0 if last else os.O_DIRECTORY)
+            below = os.open(part, flags, dir_fd=at)
+            os.close(at)
+            at = below
+        if not stat.S_ISREG(os.fstat(at).st_mode):
+            raise SessionError(f"not a file: {name}")
+        with open(at, "rb", closefd=False) as src, open(to, "xb") as dst:
+            shutil.copyfileobj(src, dst)
+    except OSError as e:
+        raise SessionError(f"{name}: {e.strerror}") from None
+    finally:
+        os.close(at)
 
 
 # ---- What a program needs ----

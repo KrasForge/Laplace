@@ -110,6 +110,36 @@ class Refused(unittest.TestCase):
             self.assertEqual(os.listdir(deep), [])
 
 
+class Workspace(unittest.TestCase):
+    def test_only_real_files_below_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            ws = os.path.join(d, "ws")
+            os.makedirs(os.path.join(ws, "bin"))
+            for path in ("secret", "ws/bin/a"):
+                with open(os.path.join(d, path), "w") as f:
+                    f.write(path)
+            os.symlink("../secret", os.path.join(ws, "link"))
+            os.symlink("..", os.path.join(ws, "up"))
+            os.mkfifo(os.path.join(ws, "pipe"))
+            ls.copy_from(ws, "bin/a", os.path.join(d, "ok"))
+            with open(os.path.join(d, "ok")) as f:
+                self.assertEqual(f.read(), "ws/bin/a")
+            for name in ("link", "up/secret", "../secret", "/etc/hostname", "", None, "bin", "pipe", "bin/./a", "missing", "a\0"):
+                with self.assertRaises(ls.SessionError, msg=repr(name)):
+                    ls.copy_from(ws, name, os.path.join(d, "no"))
+                self.assertFalse(os.path.exists(os.path.join(d, "no")))
+
+    def test_the_tool_is_there_only_with_a_workspace(self):
+        for workspace in (None, "/tmp"):
+            h = host.Host(workspace=workspace)
+            self.addCleanup(h.close)
+            tools = [t["name"] for t in h.handle({"id": 1, "method": "tools/list"})["result"]["tools"]]
+            self.assertEqual("open_program" in tools, bool(workspace))
+            answer = h.handle({"id": 2, "method": "tools/call", "params": {"name": "open_program", "arguments": {"path": "../x"}}})
+            self.assertTrue(answer["result"]["isError"])
+            self.assertIn("workspace", answer["result"]["content"][0]["text"])
+
+
 class Verdict(unittest.TestCase):
     EXACT = {"ok": True, "epochs": 3, "epochs_diverged": 0}
 

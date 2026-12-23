@@ -4,6 +4,7 @@
   * two of tools/laplace-session run at the same time; tools/laplace-mcp reaches each over its Unix socket;
   * export_replay_receipt agrees with the machine's own answers and with the disk;
   * SIGTERM ends the machine and removes its files within 200 ms (LAPLACE_SLOWER multiplies that);
+  * open_program of a server held to a directory records the programs in it;
   * tools/laplace-check fails a program with a race and passes it repaired.
 
 Needs a built tree, gcc and QEMU.
@@ -61,8 +62,8 @@ def check(ok, what):
 
 
 class Mcp:
-    def __init__(self, sock):
-        self.p = subprocess.Popen([os.path.join(ROOT, "tools/laplace-mcp"), "--unix-socket", sock],
+    def __init__(self, *options):
+        self.p = subprocess.Popen([os.path.join(ROOT, "tools/laplace-mcp"), *options],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.id = 0
         self.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -107,7 +108,7 @@ def main():
             check("asserted" in ready[1]["stop"], f"the heisenbug stopped: {ready[1]['stop']}")
             check(ready[0]["dir"] != ready[1]["dir"] and all(s.poll() is None for s in started), "both are open at once")
             for r in ready:
-                mcp = Mcp(r["mcp"])
+                mcp = Mcp("--unix-socket", r["mcp"])
                 before, _ = mcp.tool("where")
                 text, err = mcp.tool("export_replay_receipt")
                 check(not err, "export_replay_receipt answers")
@@ -147,6 +148,19 @@ def main():
             receipt = json.loads(r.stdout)
             check(r.returncode == status and receipt["epochs_diverged"] == 0 and receipt["epochs_checked"] >= 1,
                   f"laplace-check, {name}: {receipt['verdict']}, {receipt['runs'][-1]['stop_reason']}")
+        mcp = Mcp("--workspace", work)
+        text, err = mcp.tool("open_program", path="racy", seeds=[1, 8])
+        check(not err and "racy with schedule seed 1: it failed" in text and "SIGABRT" in text, "open_program finds a seed that breaks it")
+        frames, err = mcp.tool("inspect_backtrace", locals=True)
+        check(not err and "main" in frames, "and gdb sees where it gave up")
+        address = re.search(r"0x[0-9a-f]+", mcp.tool("evaluate", expression="&balance")[0])
+        hit, err = mcp.tool("watch_last_write", addr=address[0], len=8)
+        check(not err and "last write at" in hit, "the last write of the variable is found")
+        text, err = mcp.tool("open_program", path="locked", seeds=[1, 2])
+        check(not err and "none of 1 to 2 broke it" in text, "the repaired one ends well under both seeds")
+        text, err = mcp.tool("open_program", path="../../etc/hostname")
+        check(err, "a path outside the workspace is refused")
+        mcp.close()
         check(sorted(os.listdir(work)) == ["locked", "racy"], "nothing is left behind")
     print("session gate:", "FAILED" if failures else "passed")
     return 1 if failures else 0
