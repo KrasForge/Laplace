@@ -180,6 +180,12 @@ void     machine_set_insn_fast(bool on);
 /* The test hook `sabotage=dr6`: at some debug traps the debug registers are as
  * they were before, as under some hypervisors. */
 void     machine_sabotage_dr6(void);
+/* `sabotage=drs`: the breakpoints' addresses vanish now and then. */
+void     machine_sabotage_drs(void);
+/* How often a hypervisor lost the debug registers' contents; and how often
+ * other than at a debug trap, so that a breakpoint may have been passed. */
+uint64_t machine_drs_lost(void);
+uint64_t machine_drs_lost_silently(void);
 /* The last run stopped because it had run past its target. */
 bool     machine_insn_late(void);
 /* The next segment's length, to within a few instructions (0: unknown). */

@@ -226,6 +226,8 @@ static void parse_cmdline(const char* cmd) {
             kio_sabotage(KIO_SABOTAGE_ENTROPY);
         } else if (len == 12 && strncmp(tok, "sabotage=dr6", 12) == 0) {
             machine_sabotage_dr6();
+        } else if (len == 12 && strncmp(tok, "sabotage=drs", 12) == 0) {
+            machine_sabotage_drs();
         }
     }
     if (g_opts.interval == 0) g_opts.interval = 1;
@@ -389,6 +391,7 @@ static bool selftest(void) {
      * corrupted registers with it. Elsewhere the results are reported. */
     bool strict = hb_pid != 0;
     tt_verify_t bad;
+    tt_set_try_again(false);               /* the damage is done once */
     tt_perturb_next_replay(true);
     rc = tt_verify(&bad);
     if (!replay_perturb_applied()) {
@@ -429,6 +432,7 @@ static bool selftest(void) {
      * caught at that call's step. */
     kio_perturb_record_next(true);
     rc = tt_verify(&bad);
+    tt_set_try_again(true);
     who = bad.diverged ? kstate_component_name(bad.first_component) : "-";
     if (!kio_perturb_record_applied()) {
         kprintf("selftest: input record with other arguments: the oldest epoch has no input "

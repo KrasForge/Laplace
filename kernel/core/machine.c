@@ -309,7 +309,7 @@ void machine_clear_hwbps(void) {
  * finds there; at some exits by a debug trap or a page fault that is what they
  * held before. A breakpoint is then at its old address, and a replay runs past
  * its preemption point. So: what they should hold is kept here; every debug
- * trap, and every page fault that is not a step, puts it back; and after an
+ * trap, timer tick, and page fault puts it back; and after an
  * access an exit of our own (CPUID, at which this was never seen) comes before
  * the program runs. */
 static uint64_t g_dr[MACHINE_MAX_HWBP];
@@ -319,15 +319,37 @@ static void set_dr(int slot, uint64_t addr) {
     write_dr(slot, addr);
 }
 
-static void restore_drs(void) {
+/* How often they were not what they should be: at any time, and other than at a
+ * debug trap, when a breakpoint may have been passed without one. What ran
+ * then runs again (core/timetravel.c). */
+static uint64_t g_dr_lost, g_dr_silent;
+uint64_t machine_drs_lost(void) { return g_dr_lost; }
+uint64_t machine_drs_lost_silently(void) { return g_dr_silent; }
+
+static bool restore_drs(void) {
+    bool lost = false;
     for (int i = 0; i < MACHINE_MAX_HWBP; i++) {
-        if (read_dr(i) != g_dr[i]) write_dr(i, g_dr[i]);
+        if (read_dr(i) == g_dr[i]) continue;
+        write_dr(i, g_dr[i]);
+        lost = true;
     }
+    if (lost) g_dr_lost++;
+    return lost;
 }
 
 static void settle_drs(void) {
     uint32_t r[4];
     if (g_dr_settle) cpu_cpuid(0, 0, r);
+}
+
+/* The test of running again: now and then the addresses vanish at once. */
+static bool g_sabotage_drs;
+void machine_sabotage_drs(void) { g_sabotage_drs = true; }
+
+static void sabotage_drs(void) {
+    static uint32_t loads;
+    if (!g_sabotage_drs || ++loads % 53) return;
+    for (int i = 0; i < MACHINE_MAX_HWBP; i++) write_dr(i, 0);
 }
 
 static void enable_slot(int slot, int bp, uint64_t addr, uint64_t* dr7) {
@@ -389,6 +411,7 @@ static void arm_point_now(void) {
     arm_point(g_cur, &dr7);
     write_dr(7, dr7);
     settle_drs();
+    sabotage_drs();
 }
 
 /* Program DR0-3/DR7 for the process about to run (breakpoints are per pid),
@@ -419,7 +442,10 @@ static void load_hwbps(const process_t* p) {
     if (!deferred) arm_point(p, &dr7);
     write_dr(6, 0);
     write_dr(7, dr7);
-    if (dr7) settle_drs();
+    if (dr7) {
+        settle_drs();
+        sabotage_drs();
+    }
     if (deferred && !g_pm_deferred) arm_point_now();   /* the overflow came meanwhile */
 }
 
@@ -1881,6 +1907,13 @@ void trap_dispatch(trap_frame_t* f) {
     }
 }
 
+/* A replay came into the kernel without a debug trap: are its breakpoints still there? */
+static void check_drs(void) {
+    if (g_mode != MACHINE_REPLAY || (g_pm_slot < 0 && !g_dr_enabled)) return;
+    if (restore_drs()) g_dr_silent++;
+    settle_drs();
+}
+
 static void dispatch(trap_frame_t* f) {
     uint64_t entered = rdtsc();
     bool from_user = (f->cs & 3) == 3;
@@ -1923,6 +1956,7 @@ static void dispatch(trap_frame_t* f) {
          * the armed point (no breakpoint is checked on the instruction an
          * IRET returns to, on QEMU 10's TCG). */
         if (!from_user) return;
+        check_drs();
         if (!async_entry_wanted()) {
             bool here = g_mode == MACHINE_REPLAY && preemption_point_here(f);
             if (g_mode == MACHINE_REPLAY && !here) {
@@ -1976,10 +2010,7 @@ static void dispatch(trap_frame_t* f) {
         handled = vm_fault_in(g_cur->address_space, read_cr2(), (f->error & 0x2) != 0);
     }
     if (handled) {
-        if (g_pm_slot >= 0 || g_dr_enabled) {
-            restore_drs();
-            settle_drs();
-        }
+        check_drs();
         /* The faulting instruction runs again, but a recording may have been
          * preempted in between, with the page in place (#245). */
         if (!preemption_point_here(f)) {
@@ -2009,6 +2040,11 @@ static void dispatch(trap_frame_t* f) {
         if (!det_debug(f, &vector)) return;
         if (vector == VEC_TIMER) error = 0;
     }
+
+    /* The end of a segment that should have come to its point, or that a
+     * breakpoint or watchpoint was on. */
+    uint64_t missed;
+    if (g_dr_enabled || (g_mode == MACHINE_REPLAY && !preempted && preempt_armed(&missed))) check_drs();
 
     /* A kernel entry: one step of the machine. */
     if (g_ic_near) g_ic_late = true;       /* no interrupt before the segment's end */

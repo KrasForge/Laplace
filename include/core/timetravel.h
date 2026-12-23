@@ -166,6 +166,9 @@ typedef struct {
  * reconstructed state's checksums with the ones recorded there. Leaves the
  * machine at the end of the recording. */
 int tt_verify(tt_verify_t* out);
+/* Off: what fails after a hypervisor lost a breakpoint is not done again (for
+ * tests that damage one replay). */
+void tt_set_try_again(bool on);
 
 /* Deliberately perturb the next replay (for testing the detector): flip one
  * entropy byte of the loaded journal. */
