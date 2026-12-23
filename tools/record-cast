@@ -6,7 +6,7 @@
 Runs the command under a pseudo-terminal and writes every chunk of output with
 the time it actually arrived, so `asciinema play OUT.cast` replays the real run.
 A minimal stand-in for `asciinema rec` where asciinema is not installed; the
-docs/media recordings are made with it. Exits with the command's status.
+demo recordings are made with it. Exits with the command's status.
 """
 
 import json

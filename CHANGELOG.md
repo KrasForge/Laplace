@@ -194,7 +194,7 @@ backward (#235).
 
 - Recording costs 1.1 to 1.6x under TCG and 1.04 to 1.33x under KVM for the
   benchmark workloads; rewind takes milliseconds (#255,
-  [`docs/benchmarks.md`](docs/benchmarks.md)).
+  [`openwiki/testing/gates-and-ci.md`](openwiki/testing/gates-and-ci.md)).
 
 ### Platforms
 
@@ -204,10 +204,10 @@ backward (#235).
   built on Ubuntu 26.04, which targets x86-64-v3, so they need BMI2 and AVX2:
   `tools/laplace-run` gives a TCG guest QEMU's `max` CPU, and KVM or a
   physical machine needs a Haswell-or-later CPU
-  ([`docs/architecture/hardware.md`](docs/architecture/hardware.md)).
+  ([`openwiki/operations/platforms.md`](openwiki/operations/platforms.md)).
 - Not yet shown: a bare-metal machine, and the branch-counter path on a host
   whose PMU is exposed. No such machine has run Laplace yet
-  ([`docs/architecture/hardware.md`](docs/architecture/hardware.md)).
+  ([`openwiki/operations/platforms.md`](openwiki/operations/platforms.md)).
 
 ### Removed
 

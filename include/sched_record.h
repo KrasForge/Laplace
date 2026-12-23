@@ -1,7 +1,7 @@
 /* IKOS Orthogonal Persistence - Deterministic Preemption (#162, epic #159)
  *
  * Preemption timing is the dominant source of replay divergence (see
- * docs/architecture/time-travel.md, #160): on a live run the scheduler is
+ * openwiki/architecture/record-and-replay.md, #160): on a live run the scheduler is
  * preempted wherever the PIT tick happens to land in the instruction stream,
  * which varies run to run. To make replay deterministic, this module records
  * the logical point of every context switch on the live run, and on replay

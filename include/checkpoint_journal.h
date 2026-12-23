@@ -9,7 +9,7 @@
  * nearest keyframe and re-drive execution forward to any past moment.
  *
  * The nondeterminism sources this journal exists to capture are catalogued in
- * docs/architecture/time-travel.md (#160).
+ * openwiki/architecture/record-and-replay.md (#160).
  *
  * On-disk layout mirrors the snapshot store (snapshot_store.h): a superblock
  * sector plus two double-buffered slots. A new journal is always written to the

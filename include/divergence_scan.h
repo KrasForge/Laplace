@@ -14,7 +14,7 @@
  * kernel adapter (divergence_scan_sync.c) supplies the concrete component
  * sources over the live subsystems and wires the global detector and journal.
  *
- * See docs/architecture/time-travel.md.
+ * See openwiki/architecture/record-and-replay.md.
  */
 
 #ifndef DIVERGENCE_SCAN_H

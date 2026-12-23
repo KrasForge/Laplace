@@ -15,7 +15,7 @@
  * The kernel adapter (rewind_sync.c) binds the global ring and engine and
  * exposes krewind_to() as the command entry point.
  *
- * See docs/architecture/time-travel.md.
+ * See openwiki/architecture/record-and-replay.md.
  */
 
 #ifndef REWIND_H

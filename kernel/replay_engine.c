@@ -1,6 +1,6 @@
 /* IKOS Orthogonal Persistence - Replay Engine (#165, epic #159)
  *
- * See include/replay_engine.h and docs/architecture/time-travel.md.
+ * See include/replay_engine.h and openwiki/architecture/record-and-replay.md.
  *
  * Pure orchestration core: no allocator, no hardware, no I/O. The three steps
  * (restore a keyframe, load an epoch's deltas, re-drive an epoch) are injected,

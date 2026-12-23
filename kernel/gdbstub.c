@@ -1,6 +1,6 @@
 /* IKOS Orthogonal Persistence - GDB Reverse-Debugging Stub (#172, epic #159)
  *
- * See include/gdbstub.h and docs/testing/reverse-debugging.md.
+ * See include/gdbstub.h and openwiki/workflows/reverse-debugging.md.
  *
  * Pure RSP core: framing, checksum, and packet dispatch. No allocator, no
  * hardware; the reverse operations and the transport are injected/wired by the

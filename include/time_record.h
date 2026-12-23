@@ -2,7 +2,7 @@
  *
  * Time and cycle reads (RDTSC, timer counters) return a different value on
  * every run, so any code that branches on them diverges under replay (see the
- * nondeterminism catalog in docs/architecture/time-travel.md, #160). This
+ * nondeterminism catalog in openwiki/architecture/record-and-replay.md, #160). This
  * module wraps such a read: on a live run it reads the real clock and records
  * the value; on replay it returns the recorded value instead of touching
  * hardware, so a program that branches on the clock replays identically.

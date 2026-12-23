@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "laplace.fault-transcript-v1.json",
   "title": "laplace.fault-transcript-v1",
-  "description": "The faults that break a rule in a simulated cluster (docs/testing/simulator.md), each tied to what the programs do or to the virtual clock, so that it still means the same after the programs are rebuilt (LAPLACE-INV-04).",
+  "description": "The faults that break a rule in a simulated cluster (openwiki/workflows/cluster-simulation.md), each tied to what the programs do or to the virtual clock, so that it still means the same after the programs are rebuilt (LAPLACE-INV-04).",
   "type": "object",
   "required": [
     "schema",
