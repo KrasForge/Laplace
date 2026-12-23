@@ -694,17 +694,70 @@ static int goto_once(uint64_t epoch, uint64_t step, uint64_t insn) {
     return TT_OK;
 }
 
+/* Some hypervisors lose the contents of the debug registers (core/machine.c), and
+ * a replay passes a breakpoint. What failed after that is done again, a few
+ * times: a true divergence comes each time. */
+#define LOST_TRIES 8
+static bool g_try_again = true;
+void tt_set_try_again(bool on) { g_try_again = on; }
+
+static bool lost_again(uint64_t* lost, uint64_t now, int* tries) {
+    static bool told;
+    if (!g_try_again || *lost == now || ++*tries >= LOST_TRIES) return false;
+    *lost = now;
+    if (!told) kprintf("timetravel: the hypervisor lost a breakpoint: replaying that part again\n");
+    told = true;
+    return true;
+}
+
+static int goto_found(uint64_t epoch, uint64_t step, uint64_t insn) {
+    uint64_t lost = machine_drs_lost();
+    int tries = 0;
+    for (;;) {
+        int rc = goto_once(epoch, step, insn);
+        bool good = rc == TT_OK && !kio_mismatch()->valid;
+        if (good || !lost_again(&lost, machine_drs_lost(), &tries)) return rc;
+        kio_clear_mismatch();
+    }
+}
+
 int tt_goto(uint64_t epoch, uint64_t step, uint64_t insn) {
-    int rc = goto_once(epoch, step, insn);
+    int rc = goto_found(epoch, step, insn);
     if (rc == TT_OK || !machine_insn_late()) return rc;
     /* The instruction counter's interrupt came too late (#284): step there. */
     machine_set_insn_fast(false);
-    rc = goto_once(epoch, step, insn);
+    rc = goto_found(epoch, step, insn);
     machine_set_insn_fast(true);
     return rc;
 }
 
+/* Each step is visited once, however often the epoch runs. */
+typedef struct {
+    tt_visit_fn visit;
+    void*       ctx;
+    uint64_t    next;
+} once_t;
+
+static void visit_once(void* c, uint64_t step) {
+    once_t* o = (once_t*)c;
+    if (step < o->next) return;
+    o->next = step + 1;
+    o->visit(o->ctx, step);
+}
+
+static int scan_once(uint64_t epoch, uint64_t limit, once_t* o);
+
 int tt_scan_epoch(uint64_t epoch, uint64_t limit, tt_visit_fn visit, void* ctx) {
+    once_t o = { visit, ctx, 0 };
+    uint64_t lost = machine_drs_lost();
+    int rc, tries = 0;
+    do {
+        rc = scan_once(epoch, limit, &o);
+    } while (rc != TT_OK && lost_again(&lost, machine_drs_lost(), &tries));
+    return rc;
+}
+
+static int scan_once(uint64_t epoch, uint64_t limit, once_t* o) {
     if (!g_ready) return TT_ERR_STATE;
     uint64_t len;
     if (!in_window(epoch) || !tt_epoch_len(epoch, &len)) return TT_ERR_RANGE;
@@ -714,17 +767,28 @@ int tt_scan_epoch(uint64_t epoch, uint64_t limit, tt_visit_fn visit, void* ctx) 
     if (tt_restore_keyframe(epoch) != TT_OK) return TT_ERR_RESTORE;
     if (replay_load_epoch(epoch) != 0) return TT_ERR_JOURNAL;
     if (limit == 0) return TT_OK;
-    visit(ctx, 0);
+    visit_once(o, 0);
     if (limit == 1) return TT_OK;
     /* The hook fires at every replayed entry, including the one the drive
      * stops at: driving to limit - 1 visits 1 .. limit - 1. */
-    machine_set_entry_hook(visit, ctx);
+    machine_set_entry_hook(visit_once, o);
     int rc = tt_drive(epoch, limit - 1, 0, len);
     machine_set_entry_hook(0, 0);
     return rc;
 }
 
+static int segment_length(uint64_t epoch, uint64_t step, uint64_t* insns);
+
 int tt_segment_length(uint64_t epoch, uint64_t step, uint64_t* insns) {
+    uint64_t lost = machine_drs_lost();
+    int rc, tries = 0;
+    do {
+        rc = segment_length(epoch, step, insns);
+    } while (rc != TT_OK && lost_again(&lost, machine_drs_lost(), &tries));
+    return rc;
+}
+
+static int segment_length(uint64_t epoch, uint64_t step, uint64_t* insns) {
     uint64_t len;
     if (!tt_epoch_len(epoch, &len) || step >= len) return TT_ERR_RANGE;
     int rc = tt_goto(epoch, step, 0);
@@ -1065,7 +1129,7 @@ static int advance_to(uint64_t epoch, uint64_t step, uint64_t insn) {
         return tt_goto(epoch, step, insn);
     }
     if (!pos_before(&c, &t)) return TT_OK;   /* already there */
-    uint64_t from = machine_step();
+    uint64_t from = machine_step(), lost = machine_drs_lost();
     machine_set_target(step, insn, len);
     machine_resume();
     machine_clear_target();
@@ -1073,7 +1137,7 @@ static int advance_to(uint64_t epoch, uint64_t step, uint64_t insn) {
     const machine_stop_t* st = machine_last_stop();
     kreverse_set_position(machine_epoch(), machine_step());
     if (st->reason == STOP_TARGET) return TT_OK;
-    if (machine_insn_late()) return tt_goto(epoch, step, insn);
+    if (machine_insn_late() || machine_drs_lost() != lost) return tt_goto(epoch, step, insn);
     if (st->reason == STOP_END && machine_at_entry() && insn > 0 && machine_step() == step + 1) {
         return TT_SEGMENT_ENDED;
     }
@@ -1211,7 +1275,22 @@ static int locate_hit(uint64_t epoch, uint64_t segment, uint32_t ordinal, tt_hit
     return rc;
 }
 
-int tt_continue(tt_hit_t* hit) {
+/* A search, again from where it began if a breakpoint may have been passed. */
+static int search(int (*once)(tt_hit_t* hit), tt_hit_t* hit) {
+    tt_pos_t from;
+    tt_position(&from);
+    uint64_t lost = machine_drs_lost_silently();
+    int tries = 0;
+    for (;;) {
+        int rc = once(hit);
+        if (!lost_again(&lost, machine_drs_lost_silently(), &tries) || tt_goto_pos(&from) != TT_OK) return rc;
+    }
+}
+
+static int continue_once(tt_hit_t* hit);
+int tt_continue(tt_hit_t* hit) { return search(continue_once, hit); }
+
+static int continue_once(tt_hit_t* hit) {
     if (hit) hit->hit = false;
     if (machine_mode() != MACHINE_REPLAY || tt_at_end()) return TT_END;
     if (!machine_hwbps_set()) {
@@ -1277,7 +1356,10 @@ static int scan_hits(uint64_t epoch, uint64_t limit, hit_log_t* log) {
     return rc;
 }
 
-int tt_reverse_continue(tt_hit_t* hit) {
+static int reverse_once(tt_hit_t* hit);
+int tt_reverse_continue(tt_hit_t* hit) { return search(reverse_once, hit); }
+
+static int reverse_once(tt_hit_t* hit) {
     if (hit) hit->hit = false;
     tt_pos_t p;
     tt_position(&p);
@@ -1520,7 +1602,13 @@ int tt_last_change(uint32_t pid, uint64_t addr, uint32_t len, tt_pos_t* where) {
     machine_hwbp_t saved[MACHINE_MAX_HWBP];      /* a debugger's own */
     machine_get_hwbps(saved);
     watch_arm(&w, p ? p->tgid : pid);
-    int rc = last_change(&w);
+    tt_pos_t from;
+    tt_position(&from);
+    uint64_t lost = machine_drs_lost_silently();
+    int rc, tries = 0;
+    do {
+        rc = last_change(&w);
+    } while (lost_again(&lost, machine_drs_lost_silently(), &tries) && tt_goto_pos(&from) == TT_OK);
     machine_put_hwbps(saved);
     if (rc != TT_OK) return rc;
     tt_position(where);

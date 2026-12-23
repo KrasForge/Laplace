@@ -358,7 +358,11 @@ the recording and continues live, still recording.
 - KVM inside another hypervisor sometimes brings back an older copy of the debug
   registers on some Intel CPUs (seen on Xeon 8573C and 6973P-C). A breakpoint would
   be at its old address: debug traps and page faults put the addresses back, and on Intel
-  under KVM an exit follows each access (`settle_drs` in `core/machine.c`). DR6
+  under KVM an exit follows each access (`settle_drs` in `core/machine.c`). That makes a
+  loss rare, not impossible: a replay that fails after one, or a search during
+  which a breakpoint may have been passed, runs again, up to 8 times
+  (`lost_again` in `core/timetravel.c`; `sabotage=drs` tests it). A true
+  divergence comes each time. DR6
   is then empty at 20 to 250 debug traps in a million. `debug_cause` in `core/machine.c` works
   out what such a trap was for: a step if the instruction ran, with the
   watchpoints it touched (`kernel/insn_access.c`), else the breakpoint at rip.

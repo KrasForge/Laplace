@@ -121,12 +121,15 @@ def main():
         big = pool.submit(search, 1000000, steps=2)     # each runs the segment again
         short, stepped = pool.submit(search, 20000, "sched_seed=1"), pool.submit(search, 20000, "sched_seed=1 nopmu")
         silent = pool.submit(search, 20000, "sched_seed=1 nopmu sabotage=dr6")
+        lost = pool.submit(search, 20000, "sched_seed=1 nopmu sabotage=drs")
         big, short, stepped, silent = big.result(), short.result(), stepped.result(), silent.result()
+        lost = lost.result()
         interleaved, reached, out = full.result()
         idle = idle.result()
     print(f"  10M+ instructions: {big['pos']}, MCP {big['mcp_s']:.3f} s, gdb {big['gdb_s']} s")
     for name, r in (("the long trace", big), ("a short one", short), ("a short one without counters", stepped),
-                    ("a short one with DR6 empty at times", silent)):
+                    ("a short one with DR6 empty at times", silent),
+                    ("a short one with breakpoints lost at times", lost)):
         check(r["pos"][3] is not None and lo < r["pos"][3] < lo + size, f"{name}: MCP finds the store in put")
         check(r["gdb"] == (r["back"][0][2], r["pos"][3]), f"{name}: gdb finds the same one")
         if r["gdb"] != (r["back"][0][2], r["pos"][3]):
@@ -143,6 +146,10 @@ def main():
     check(same, "and when every 97th debug trap does not say what it is for")
     if not same:
         print(silent, stepped, sep="\n")
+    same = all(lost[k] == stepped[k] for k in ("pos", "back", "last"))
+    check(same, "and when the breakpoints' addresses vanish now and then")
+    if not same:
+        print(lost, stepped, sep="\n")
     check(interleaved, "two loops preempt each other")
     check(reached, "with all four debug registers in use, a search runs back over them to the start")
     if not reached:

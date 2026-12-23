@@ -31,7 +31,8 @@
   an earlier version is not read.**
 - Positions and replays stay right where a hypervisor sometimes brings back an
   older copy of the debug registers (KVM inside another one, seen on Xeon 8573C
-  and 6973P-C): breakpoint addresses are put back, and what a debug trap was for
+  and 6973P-C): breakpoint addresses are put back, a
+  replay that passed one runs again, and what a debug trap was for
   is worked out from the instruction when DR6 is empty. Before, steps went
   uncounted and a replay could run past a preemption point.
 - `sched_seed=` makes a run a function of a seed, and `tools/laplace-seeds`
