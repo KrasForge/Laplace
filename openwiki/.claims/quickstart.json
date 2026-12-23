@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:49769eb2233552ff2a1f8ded6960c7503b5e1ba9cf145de1b56756e1def6d3b4",
+  "pageVersion": "sha256:675092ebc42f9a080260df18f477b826b09224aa42a7ec49ba3878ee9ff34b6e",
   "claims": [
     {
       "id": "claim_af2a15e8daf341918fcff4f529087900",
@@ -63,10 +63,20 @@
           "version": "repo-lines-v1:sha256:695ec01ed548ea7ce8dbb562567e383ee700272d2dcf591fdc302a0ef2a532a4:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmMWMwNDI3NDZkNzc3ZTc0ZmYxZDRlODVjN2I3YTJlZjgyZDdmZTliNmJiN2IwMDkyYTZlYmEyZDZjOGRmMzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU5ZGNhMjBkNDdlNzAzMzQ1OGE5OTg4MjEwMWQ1ZWYxMzYxMTI3NWM2YmNkNWJiMTI5NGIyMDQ5Mzc0NzA1NTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgzODE1YzEwMGZkZDdmNDkwMDg3Y2FkMmM2OGM0NGEzMjFkYzMyYzFlZTJjMzhkNjQ3M2M4MDY4ZGYyMzgwMDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRmM2Y2NDU5MTYzNDlhNjQwY2Q3YzAwZWEyMzlhZWU5MGZhOTlhZWJiODYzYzg3OWVhYmE0YjgxYzNlZWFiZWEifQ"
         }
       ]
+    },
+    {
+      "id": "claim_faf12c11d8c7439abf4367991162f98a",
+      "statement": "laplace-session records a program of the host in a machine of its own.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-session#L2-L9",
+          "version": "repo-lines-v1:sha256:68aa9ba8586a3e8a1b0079acc42087979010fccccbaebc0ad2011c727b1d40d0:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDlkODFhMTY2ZWE0NzY2Njc1NTVhYmNlY2U2NmRiNWFlMDI1YjFiMzc4MjhiNDBiNDk3M2RhZWZiYTE1NDlmZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODI3YmQ0M2FlZDQwYmVhMDExMDMzZDI4M2I2NDhjYzI1OTI2NTgxYzZiNmQ4YTk1YTFlMTlmZTUyZjYwMjQ5YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjEsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDY4MmNiZGI0YzhiMDc1MThiZjQ4NmM1ODk5MGZjMzkxNzgzYWEyMGE5MTZiZmIyN2FkMjExZWIxZDVjMzY0MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGQ3ODRkODQ0NTMzNDEyOTQ0YTAzMDEwMDVlMmNkM2RhZWM3MDkyYzQ5NjY3ZTM4MjYzODRmMWY1YjkxODcxMiJ9"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-23T21:27:38.085Z"
+    "at": "2026-12-23T23:52:45.400Z"
   }
 }

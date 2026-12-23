@@ -5,7 +5,7 @@ description: How agents debug recordings through the Model Context Protocol, whi
 tags: [mcp, agents, json-rpc, tls, security]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-23T21:27:38.085Z
+    at: 2026-12-23T23:52:45.400Z
 sources:
   - id: openwiki-source-17e7ce8a605e66dadb93651f
     resource: repo://kernel/mcp.c
@@ -15,7 +15,7 @@ sources:
     resource: repo://tools/laplace-gateway
   - id: openwiki-source-6f8286562a1b31cc1c51a955
     resource: repo://tools/laplace-mcp
-generated: { by: "claude-code", at: "2026-12-23T21:27:38.085Z" }
+generated: { by: "claude-code", at: "2026-12-23T23:52:45.400Z" }
 ---
 
 # MCP server
@@ -41,6 +41,9 @@ claude mcp add laplace -- /path/to/Laplace/tools/laplace-mcp                # a 
 claude mcp add laplace -- /path/to/Laplace/tools/laplace-mcp --no-machine   # only bundles
 ```
 
+`--unix-socket PATH` connects to a machine of `tools/laplace-session`. `--workspace DIR` is for an agent
+that builds programs in `DIR` and records them. [Sessions](../workflows/sessions.md) explains both.
+
 Without a machine, `load_bundle` starts one from a [bundle](../workflows/bundles.md).
 
 ## Tools
@@ -50,7 +53,8 @@ Without a machine, `load_bundle` starts one from a [bundle](../workflows/bundles
 `watch_last_write`, `verify_replay`, `resume`.
 
 **From the host** (`tools/laplace_mcp_host.py`): `load_bundle`, `verify_bundle_determinism`,
-`continue_reverse`, `inspect_backtrace`, `evaluate`, `read_memory_and_regs`, `read_spill`.
+`continue_reverse`, `inspect_backtrace`, `evaluate`, `read_memory_and_regs`, `export_replay_receipt`,
+`read_spill`. With `--workspace`, also `open_program`.
 
 **From the simulator** (`aether/mcp_tools.py`): `run_dst_scenario`, `replay_fault_transcript`,
 `import_logos_counterexample`.

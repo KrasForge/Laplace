@@ -5,7 +5,7 @@ description: What Laplace is, how to build it and debug a recorded run backward,
 tags: [quickstart, overview, navigation]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-23T21:27:38.085Z
+    at: 2026-12-23T23:52:45.400Z
 sources:
   - id: openwiki-source-521f654a4e07f7e044fb2d0b
     resource: repo://include/core/kio.h
@@ -17,7 +17,9 @@ sources:
     resource: repo://kernel/core/main.c
   - id: openwiki-source-012f2c78e3b1446dfc35803f
     resource: repo://Makefile
-generated: { by: "claude-code", at: "2026-12-23T21:27:38.085Z" }
+  - id: openwiki-source-82bbcafd25c7cdad80f2550b
+    resource: repo://tools/laplace-session
+generated: { by: "claude-code", at: "2026-12-23T23:52:45.400Z" }
 ---
 
 # Laplace quickstart
@@ -39,15 +41,14 @@ make run               # the demo, with gdb on :1235 and MCP on :1236
 `make run` starts a program with a rare bug and stops when it fails. Continue with
 [reverse debugging](workflows/reverse-debugging.md).
 
-To run your own program, pack it into a seed image and name it in `run=`:
+To record your own program:
 
 ```sh
-python3 tools/mkcpio.py rootfs my.cpio --add ./server:/bin/server
-tools/laplace-run --kvm --seed my.cpio fresh 'run="/bin/server"'
+QEMU_ACCEL=kvm tools/laplace-session -- ./server
 ```
 
-The program must be in the seed image, with its libraries if it is dynamically linked. `fresh` ignores
-the recording that an earlier run left on the disk.
+It records the program until it fails or exits, and prints where gdb can attach. See
+[one program in its own machine](workflows/sessions.md).
 
 ## The idea in four sentences
 
@@ -62,6 +63,7 @@ the recording that an earlier run left on the disk.
 | You want to | Read |
 |---|---|
 | find the store that corrupted a value | [Reverse debugging](workflows/reverse-debugging.md) |
+| record a program of your computer, or check a repair | [Sessions](workflows/sessions.md) |
 | let an agent debug | [MCP server](integrations/mcp-server.md) |
 | send a recording to somebody | [Bundles](workflows/bundles.md) |
 | find a race between threads | [Schedule seeds](workflows/schedule-seeds.md) |

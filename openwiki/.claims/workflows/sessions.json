@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:1630cc53747378c3705bb71a6c3476ae1b06b4880273c7ea350c6ed7d152b402",
+  "claims": [
+    {
+      "id": "claim_3b9876ccfbbf4d0d8df722d773b401c8",
+      "statement": "laplace-session records a host program until it faults or exits and reports the stop and the paths of the gdb and MCP Unix sockets as one line of JSON.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-session#L8-L18",
+          "version": "repo-lines-v1:sha256:38a248e3c6c6522dace3f0d3ba16a2f3a9bdbe727a6afa1c31a47261b988d419:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwYWNmZTQ4ZDJhZDUzMTI3YTQwYTQ2MTllZDkwMzE5Y2JjNDIyOGU1NDM5MGQ4Nzc3M2U5ZmM5MjQxOGJmMzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZjZTM1Zjc5MDgwNmI3ZjYxM2YzYWJlNzM3MDVlMjZmYzUyMWQxYmZiZDg1OGEzMzYyZGZmZTdkZTlmZjQ2MDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQzNDQ2NWU0NTg2YjU3NTQyOTI2Nzk3NzY4M2Y0MGYwOTg4MjM3OGY5OTEwOTdiMWVmYWUxYjc0ZjgzOWM2Y2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI2YTdmODA1Y2U4NzFiNmZkNGZiMDIwNjc1ZTEwODljYzY0NTVlMDhiOGIxYWFkYzIzNGEzNWM4ZTBmNzlkNDgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_72ee0d458cfe48b487078d8b434b6fa5",
+      "statement": "The program is only read on the host, and its libraries are found from its ELF headers and ldconfig's list.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_session.py#L4-L5",
+          "version": "repo-lines-v1:sha256:36baef67e9d71967e8812f8e1edd7f99868968fb7f31ff2b08cae7a8f33295de:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWUxMjlkNTBjY2I2MTk2MjljOWQ3M2ZiNTNhYWJmZmNkNTliMjhhM2NmZTUwNmYxZDE3MTYyZGJiMmY0NDVmMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjVjZGI5YmQ1NTZjOTllNDEzNmU1M2ZhNWZjMTM2MzgxYzMwMTQ0YzY4ZjZlYWIyOWExZTE1NDkwYWIwMGE2ZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGY2YThhMTU0Mjk1YzI0N2Q1YWFkOTNmZjliMWFhNTllYTFmOTI5MzBkOTVhY2QxNjkyMTgxMDgyOTIyNWExOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzI4OTJkNTc4M2ZmOTU5YWFhNWUzN2RiZTYwMTRiNjJjNjJkZjI0ZDY4MmVkYTQ5MjMwYTE5NTE4MGI2OTI3YiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_84f1274ce5eb4860b19c88f0b1b1d848",
+      "statement": "A session's machine has no network card, and a killed session takes its machine with it.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_session.py#L134-L136",
+          "version": "repo-lines-v1:sha256:b4327732dca6f93a7e721fdf3f43ad5c51c05aa5d03e0524763878d1125de12c:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTJhZTYyZjRhNjkwNWUyYjU3NTcyMjcxMjJlNjA4MWNiNzdiNGE3YWUwZmE5MWY4ZTk0MTBlYmM2YjIxMTRjOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2E3NDI0ZTBjM2ZiOWY2OGQ5ODcxNTQ3NjJiOTI4ZWEwMjE3MWJmNGZiNzJmYmE4MGZmMTg5YWJjZDNmMWNkNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTM2NzRhMDNhOTk2OWU5YWVjMDJjOTdiYjQ5ZGUyMTM2ODcyZTRmNmM2MjViZmU0ZDg2ZmM3NzViMzg2NTRhOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjdhOTJjMGI5YzYzZGExNDg5YmNlOTYwZjFiMzM1OWY3ZmVjNWVkZTdhNDdjZjU2NmM5MjBkOGRlNjFjNWI4ZCJ9"
+        },
+        {
+          "resource": "repo://tools/laplace_session.py#L178-L185",
+          "version": "repo-lines-v1:sha256:aef6897802b01453cf187fecf530bf24c1c5ad8c7a6967aff07560dfa7549342:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTQ3NzYyYWU0NmE5N2UyMjVkOGExNTBkZTRkYzBjYWQ5OGEzOTQzMzM5YTA3NDY1YjUxMzgzY2UzMWYyYzgyNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWVhY2UyMWEyYjdlMmYxMTk1NDE0OGU5MGExODdlNzM3YTNiOWY5MmE5MWEwZmUyMWNlODcwZTQ2ODRhMjE3MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzJhMmIzMzQ1OGQyMzhiMTcyYTdkZmQ3NThlMjJlMjViNzcxZTMyZTMwYzdkOWI2ZTMwNjY3NmZhMDk3OGMyNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzQ4NzNmNjQwNzNlMDM0YTIwNTUxZTFlZDkwNDdkNmY2NjVhYWE5MTRhMzZjZjUyOTJmY2Q2Yjc3MmFjNDNjNCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_6c8c010820b74d63bed9af98e4667c90",
+      "statement": "A session's arguments cannot hold spaces, commas, or quotes.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_session.py#L146-L148",
+          "version": "repo-lines-v1:sha256:e8798aad82fa988a5b2454e74391efa46de7371200341609312a15f5f763845b:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzBjY2JmMWY0M2U4ZGQwMjcyYzhkNWRiNjYwNmMyNzllMzFlMTY2NGY4NTEyNmEzYWYxNzA4MjNmMjM3Zjg4MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2NhMzk3NDQ0ODc3OTU3MGJmN2FmMGFmN2QxMDE1ZDc5ZWY3MDIyM2RhZDkwN2MyNDdlODgwZjk1NWQ5NDBkZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjlkZTNmODNlMjVlYmExM2I1YTY4YTFjNmQ3MTg3Y2FjM2UzMDhjYzFlZTcwMWFkMzlmMjNlYjU4NDJkZjk4MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjQzZjJmYTJlMGEyOGEzODhlNjA4MWUwMDFiOTM3MTMwNWVhMTZjNDRmZTAzMzE4Mzk1NmNhMGZkZGZlZTgyOCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_930c69b146f94e19a973b380b55b0cbb",
+      "statement": "open_program takes programs only from the workspace, tries at most 64 schedule seeds, and replaces the machine that was open.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L533-L557",
+          "version": "repo-lines-v1:sha256:f9aaabc816078e9ffab0568491d93f0ed7f9bbb909f82d03d024e4ec1aac2221:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1OTEyNzg0NTU5ZDZiZmEzNzU3YWRjNTU3ZmJlMmJkMmZmYzZjMDgxMjZjMjNmYmRhMTkwNmQxMjA0ODY5YjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJhMThjMzAyN2E1OGEwMTdlNzJkNmQ2NDAzZDE0YmJiZmY2YjI2MTk4NTgxMjMyODZlMTE3N2Y2ODdiY2Y3MzkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUzMjIzNzAwMzg0Yzg3NTExNTM5ODRlMDc0NzA3MDVmNzAxOTE1ODc1NjhhNDRkZGNmMTMyMDZmMDAyNjE3ZjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVkZTI1YmRkMTcyOThiNTIyZGNiNzRlMjRkYTI2ZWQ0YTMyMjk4OWI0OWJiNzY1NmFiY2ZkYzc4ZTNkNTJjOWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6044941c88a447188ff5841269ea21b3",
+      "statement": "Paths into the workspace may not contain links or leave the directory.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_session.py#L42-L60",
+          "version": "repo-lines-v1:sha256:c81b4b5e596a05adc64723f87e82d644a03d99549e1d24ac1109b0b6ed8cdf25:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhYzYwZDgwMzA0ZDNmYmM2MTlhNjZiYTNhNjIwZGM3OTM5OWZhOTIwZTllNzNhZTQwYTIwOGI1YWRlODYwYmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcyNGQ5ODY1N2M1ODFlZGU3NzBhMWVmNGUzYzhiNzkxNTU4YzY5NTBkNGQ0OTE5NzYwNzM5YjFjNTBjZjc5ODYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIyZTgwNzM0NjA1NzZhN2I0NmJlYmFiNjlhMGI2MzU1M2JjNGEzZGZkYWZkZjMyY2ViMGM3ODk5MjczODY5OTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY5YzJlNDk0NTExM2RjMDg2ZDFiMWNmNjAwY2MxYzY1OTVkNzAxNTU1Nzk4MzA3MGQ1MmRlNDJiZjc2YjJjOWMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_91135170d2b14657a8e1286cec6008e9",
+      "statement": "With --workspace only the workspace's bundles can be opened and the simulator's tools are off.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-mcp#L73-L77",
+          "version": "repo-lines-v1:sha256:57660b4839b3d2521a542b5f6eb2d9fb3dcd6f7aec791703d8bf588dfb129d6c:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDY3ZjliNzA2YTY4ZDRjMDg2NzQ1Y2NkOWIzZjEwZmRhNDBjODI5Y2E2NDY2MThiMGIwMGE0YTc3MzE3N2ZjYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDNlNGVhYWEwY2I2OTM1ZGM4ZmRhMThiNjViOGRiZWZlYWRhNDg2NDRkYTViZDBjN2RiODI1ODRiZTRmNjI3MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGZlZTdlNWU0OWIyMjlhNmYxN2U2MzE4NWFkOWFhMTFmZTE3ZWNiOTRlZDJjYjZiOGM0Nzk4ZjkzMzE2YjYxNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDk3NjIzODA3NzE1OTk5MzQ3MDlhMTFmMjhiN2RkZjQxOTQ4M2E0YTFjZGQ0ZGUxZmMzY2E1YTE1MjYwNzYwMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_186f5ca411f6417abbe2f4ca391136a0",
+      "statement": "laplace-check runs a program once per seed, replays each recording from a cold boot, and exits with 0, 1, or 2.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-check#L7-L15",
+          "version": "repo-lines-v1:sha256:edd531d3ac5835603e8a748043174e8c5aa26ac940fb65631627e61e74b96b0a:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGM2N2UzZTY4ZTRkMzBjYzExOTgyZjYzMDM4NjkxZDFjZGU3ZmVkY2E4MmE5OWZhNGRkZWU0MGJmMWM1OTdjYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzJjMjMxZDI0NjQ5MDllY2NiNjYzY2FkMDRlY2NlZTA1NzFlNjhmNzA4MTNkOGMwM2U0MWM5Y2M2MGM4NWE2NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGEzNDkxYjY0MzZkOTFkNGU3Y2JmMTgxODc5YzczZGEyM2U4YmU1MjM2ZDJhNzkxMDQ1ZDgyMjAyMmVhZjQ5MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODQ0ODEzMTQ1YWU3MjdkNjBjZTQxY2UyYjM0OTMxMzQ4NGY4MGFhY2VkMWM3MmFlYWE5ZjlmZTBjYWVmZjU4MyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_2ce85b8968124367b37e7becc64aa588",
+      "statement": "export_replay_receipt replays every retained epoch and returns the stop, the position, a hash of the registers, and the number of diverged epochs.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L711-L725",
+          "version": "repo-lines-v1:sha256:e6fe35c564e7185b78cb722e4a15ec26b7668002e86ad6d3386bb722e9edeedd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJiMWE4MGM3Mjk5MGVhODEyMzJmNWE2Zjc4NGUzYmNjZWZlZjkyYjE0NzY3ZGFjNzBkMjM3Yzk1YmRhMGU3NzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdjMDRmZmU4ZGU5Zjk2YTkyYmY5ZWJiMzUyNGU1ZDcwOWU2NTkxMDgwNjI2YWNkZTZmNDAzNjI3ZGM4MzJiMTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg0ZTY0OTFkOTQ1YTdiMTQ2NjBkNDk1ZmZlN2NkZjg5YWI2MGQ4NGVhMDk4YjdmMzY4NTI5MTJmOWZhYjg2ODYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ2ZDhhNzlmNDg0ZWM2ZTM4NDEzNzhjZGQwNzk3YTgwNWFiZDRiYWRkN2Q5YTEzOGRiODM1MTQ4YmMwNWI0NDYifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-23T23:52:45.400Z"
+  }
+}
