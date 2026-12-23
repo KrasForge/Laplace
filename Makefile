@@ -75,7 +75,7 @@ USER_ELFS  := $(patsubst %,$(UBUILD)/%.elf,$(USER_PROGS))
 
 # Linux programs (#238): plain C built against musl, unmodified.
 MUSL_CC     ?= musl-gcc
-LINUX_PROGS := hello sysprobe vmprobe bigmem fileprobe inputprobe sleeper forkexec sigprobe spinner threads benchcpu benchalloc pipeline httpd netloop wiped antidebug loaders fuzzhttp fuzzmaze aba corrupt ledger lease
+LINUX_PROGS := hello sysprobe vmprobe bigmem fileprobe inputprobe sleeper forkexec sigprobe spinner threads benchcpu benchalloc pipeline httpd netloop wiped antidebug loaders fuzzhttp fuzzmaze aba corrupt ledger lease fuzztlv fuzzrace
 LINUX_ELFS  := $(patsubst %,$(UBUILD)/musl_%.elf,$(LINUX_PROGS))
 UCFLAGS := -m64 $(ISA) -std=gnu11 -O2 -g -ffreestanding -fno-pic -fno-pie \
            -fno-stack-protector -fno-omit-frame-pointer \
@@ -84,7 +84,7 @@ UCFLAGS := -m64 $(ISA) -std=gnu11 -O2 -g -ffreestanding -fno-pic -fno-pie \
 ULDFLAGS := -nostdlib -static -z max-page-size=0x1000 -z noexecstack --build-id=sha1 \
             -T user/laplace/user.ld
 
-.PHONY: all kernel user run selftest test iso dist dist-test clean
+.PHONY: all kernel user run selftest test iso dist dist-test clean afl-proxy
 
 all: kernel $(BUILD)/rootfs.cpio
 
@@ -132,6 +132,23 @@ $(UBUILD)/musl_fuzzmaze.elf: user/linux/fuzzmaze.c $(UBUILD)/musl_laplace_cov.o
 	@mkdir -p $(dir $@)
 	$(MUSL_CC) $(ISA) -static -O2 -g $(COV_FLAGS) -c $< -o $(UBUILD)/musl_fuzzmaze.o
 	$(MUSL_CC) $(ISA) -static -Wl,--build-id=sha1 -o $@ $(UBUILD)/musl_fuzzmaze.o $(UBUILD)/musl_laplace_cov.o
+
+$(UBUILD)/musl_fuzztlv.elf: user/linux/fuzztlv.c $(UBUILD)/musl_laplace_cov.o
+	@mkdir -p $(dir $@)
+	$(MUSL_CC) $(ISA) -static -O2 -g $(COV_FLAGS) -c $< -o $(UBUILD)/musl_fuzztlv.o
+	$(MUSL_CC) $(ISA) -static -o $@ $(UBUILD)/musl_fuzztlv.o $(UBUILD)/musl_laplace_cov.o
+
+$(UBUILD)/musl_fuzzrace.elf: user/linux/fuzzrace.c $(UBUILD)/musl_laplace_cov.o
+	@mkdir -p $(dir $@)
+	$(MUSL_CC) $(ISA) -static -O2 -g $(COV_FLAGS) -c $< -o $(UBUILD)/musl_fuzzrace.o
+	$(MUSL_CC) $(ISA) -static -o $@ $(UBUILD)/musl_fuzzrace.o $(UBUILD)/musl_laplace_cov.o -lpthread
+
+# The AFL++ proxy (#270), a host program.
+$(BUILD)/laplace-afl-proxy: tools/laplace-afl-proxy/laplace-afl-proxy.c kernel/fuzz_proto.c include/fuzz_proto.h
+	@mkdir -p $(dir $@)
+	gcc -O2 -Wall -Wextra -iquote include -o $@ tools/laplace-afl-proxy/laplace-afl-proxy.c kernel/fuzz_proto.c
+
+afl-proxy: $(BUILD)/laplace-afl-proxy
 
 $(UBUILD)/musl_%.elf: user/linux/%.c
 	@mkdir -p $(dir $@)
@@ -211,6 +228,7 @@ test: all selftest
 	bash tests/qemu/fuzz_gate.sh
 	python3 tests/qemu/fuzz_shm_gate.py
 	python3 tests/qemu/fuzz_driver_gate.py
+	bash tests/qemu/fuzz_backends_gate.sh
 	python3 tests/qemu/console_gate.py
 	python3 tests/qemu/net_gate.py
 	python3 tests/qemu/targets_gate.py

@@ -406,6 +406,29 @@ class CrashStore:
         for d in ("raw_crashes", "verified_crashes", "quarantine"):
             os.makedirs(os.path.join(root, d), exist_ok=True)
 
+    def promote(self, raw):
+        """Verify a crash another tool saved in raw_crashes/NAME/ (case.fc1,
+        disk.img, meta.json): move it to verified_crashes/ or quarantine/."""
+        import json
+        name = os.path.basename(raw.rstrip("/"))
+        meta = {}
+        if os.path.exists(os.path.join(raw, "meta.json")):
+            with open(os.path.join(raw, "meta.json")) as f:
+                meta = json.load(f)
+        v = self.verify(os.path.join(raw, "disk.img")) if os.path.exists(os.path.join(raw, "disk.img")) \
+            else {"ok": False}
+        receipt = {"name": name, "meta": meta, "verify_replay": {k: v.get(k) for k in
+                                                                ("ok", "rc", "epochs", "epochs_diverged", "end")},
+                   "status": "verified" if v.get("ok") else "non_reproducible_fuzz_case"}
+        with open(os.path.join(raw, "replay_receipt.json"), "w") as f:
+            json.dump(receipt, f, indent=2, sort_keys=True)
+        dest = os.path.join(self.root, "verified_crashes" if v.get("ok") else "quarantine", name)
+        if os.path.exists(dest):
+            shutil.rmtree(dest)
+        shutil.move(raw, dest)
+        receipt["path"] = dest
+        return receipt
+
     def submit(self, name, case, disk, meta):
         import json
         raw = os.path.join(self.root, "raw_crashes", name)

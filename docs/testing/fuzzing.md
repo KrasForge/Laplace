@@ -174,6 +174,50 @@ end. AddressSanitizer does not run in Laplace: its shadow needs terabytes of
 address space. A heap overflow that no check stops is found when it breaks
 something; the recording then leads back to the store.
 
+## External fuzzers: AFL++ and LibAFL (#270)
+
+Industrial fuzzers plug into the same transport (#268). QEMU stays stock, and
+Laplace's kernel does not change.
+
+**AFL++: `tools/laplace-afl-proxy`** (`make afl-proxy` builds
+`build/laplace-afl-proxy`). This is a C proxy on the pattern of AFL++'s
+`utils/afl_proxy/afl-proxy.c`. `__afl_map_shm()` attaches AFL++'s map, and
+`__afl_start_forkserver()` answers the fork-server handshake.
+`__afl_next_testcase()` / `__afl_end_testcase()` bracket each test case. Nothing
+forks: the proxy boots one Laplace machine, which resets in RAM between test
+cases. Each test case becomes a fuzz-case.v1 payload, and Laplace's coverage map
+is copied into AFL++'s. A crash or an assertion is reported as its signal
+(SIGABRT for an assertion). Its disk image and case go to `OUT/raw_crashes/`.
+QEMU dies with the proxy (`PR_SET_PDEATHSIG`), and the work files are unlinked
+once the machine is up, so a SIGKILL from afl-fuzz leaves nothing behind.
+
+```sh
+AFL_SKIP_BIN_CHECK=1 afl-fuzz -i tests/qemu/seeds/fuzztlv -o afl -t 30000 -- \
+    build/laplace-afl-proxy --run musl_fuzztlv --out crashes
+tools/laplace-triage crashes        # raw_crashes/ -> verified_crashes/ or quarantine/
+```
+
+**LibAFL: `tools/laplace-libafl`** (Rust, `cargo build --release`) is a custom
+LibAFL `Executor` over the transport. Its coverage map lives in a
+`StdShMemProvider` segment watched by a `HitcountsMapObserver`. It uses
+`MaxMapFeedback`, `CrashFeedback`, `QueueScheduler`, and `StdFuzzer` with a
+structured mutator over fuzz-case.v1 that changes payload bytes, preemption
+countdowns, entropy and injected system call faults together.
+
+```sh
+tools/laplace-libafl/target/release/laplace-libafl --run musl_fuzzrace --out out --time 600 --stop-on-crash
+```
+
+**Fail closed.** Neither backend can mark a crash verified. Both write it to
+`raw_crashes/` when Laplace raises `flush_disk_flag`, and a cold-boot
+`verify_replay()` of its image (tools/laplace-triage, or the LibAFL tool at the
+end of a campaign) promotes it to `verified_crashes/` or quarantines it.
+
+Fixtures: `user/linux/fuzztlv.c`, a record parser with an unchecked name copy
+one bit flip from its seed. `user/linux/fuzzrace.c` is a transfer whose debit
+and credit straddle a kernel entry, with an auditor thread: it needs payload
+bytes and a preemption together. Gate: `tests/qemu/fuzz_backends_gate.sh`.
+
 ### Limits
 
 - A reset rebuilds the process table and remaps every resident page, so it costs
