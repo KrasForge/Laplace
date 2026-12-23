@@ -47,12 +47,20 @@ uint64_t      preempt_defer(void);
 
 /* Replay: is p, with registers `c`, at the armed point? */
 pm_verdict_t  preempt_check(process_t* p, const process_context_t* c);
+/* The same where the process may not have run since the last look (after a timer
+ * interrupt, or a fault that restarts the instruction): not a pass of a loop. */
+pm_verdict_t  preempt_look(process_t* p, const process_context_t* c);
 /* Replay, at the matched point: the flags the record has (include/pmatch.h). */
 void          preempt_take_flags(process_context_t* c);
 /* Replay: the checks show the process looping through states it already
  * had, so it can never reach the point. Journals the divergence (reported
  * in "inputs"); the caller stops the replay. */
 bool          preempt_cycled(void);
+/* Replay, at a timer tick in p's user code: has the replay left the recording
+ * and gone past the point for good? preempt_check sees only the point's own
+ * instruction, and a loop need not come by there again. Then call
+ * preempt_cycled. */
+bool          preempt_tick(process_t* p, const process_context_t* c);
 /* Replay, PM_STEP at a `rep movs`/`rep stos` (forward, 64-bit addressing):
  * run its iterations up to the recorded count here, element by element as
  * the CPU would, advancing rcx/rsi/rdi in *c (also when it stops early).

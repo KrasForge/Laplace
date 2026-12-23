@@ -1,0 +1,130 @@
+# Laplace's nightly cluster sweep (#293) for Oikos: add it to apps/laplace next to the self-test, whose
+# pod it is shaped like (OIKOS-020: /dev/kvm from the device plugin, nothing privileged).
+#
+# The runner image of this repository's Dockerfile has all it runs, once built from a version with
+# aether/ in it. The rest of Oikos needs a small change of its own (not in this repository): a bucket
+# and a key in Garage, and the network policy that lets the sweep reach Garage. A night that finds
+# something ends as a failed job; its log names the files in the bucket. LAPLACE_INBOX_URL and
+# LAPLACE_INBOX_SECRET would also post each finding to a webhook (aether/nightly.py).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: laplace-sweep
+  namespace: laplace
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: laplace-sweep
+  data:
+  - secretKey: LAPLACE_S3_KEY_ID
+    remoteRef: {key: infra/oikos/garage-laplace, property: access_key}
+  - secretKey: LAPLACE_S3_SECRET
+    remoteRef: {key: infra/oikos/garage-laplace, property: secret_key}
+
+---
+# Every night: thousands of fault schedules against the oracles, and a search from deep states. What
+# breaks a rule lies in Garage as a handful of faults with a recording, and the job fails.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: laplace-sweep
+  namespace: laplace
+spec:
+  schedule: 10 3 * * *
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app: laplace-sweep
+        spec:
+          restartPolicy: Never
+          nodeSelector:
+            oikos.io/kvm: 'true'
+          enableServiceLinks: false
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: sweep
+            image: ghcr.io/krasforge/laplace-runner
+            command:
+            - /opt/laplace/tools/laplace-sim
+            - nightly
+            - /opt/laplace/deploy/nightly.json
+            - --out=/tmp/found
+            - --jobs=2
+            env:
+            - name: QEMU_ACCEL
+              value: kvm
+            - name: PYTHONDONTWRITEBYTECODE
+              value: '1'
+            - name: LAPLACE_S3_ENDPOINT
+              value: http://garage.garage.svc:3900
+            - name: LAPLACE_S3_REGION
+              value: us-east-1
+            - name: LAPLACE_S3_BUCKET
+              value: laplace-failures
+            envFrom:
+            - secretRef:
+                name: laplace-sweep
+            resources:
+              requests:
+                cpu: '2'
+                memory: 3Gi
+                devices.kubevirt.io/kvm: '1'
+              limits:
+                memory: 3Gi
+                devices.kubevirt.io/kvm: '1'
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              capabilities:
+                drop:
+                - ALL
+              seccompProfile:
+                type: RuntimeDefault
+            volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          volumes:
+          - name: tmp
+            emptyDir: {}
+
+---
+# The namespace denies everything else. Only the sweep may reach Garage.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: laplace-sweep
+  namespace: laplace
+  annotations:
+    oikos.io/why: 'the nightly sweep delivers what it finds to Garage'
+spec:
+  endpointSelector:
+    matchLabels:
+      app: laplace-sweep
+  egress:
+  - toEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: garage
+        k8s:app.kubernetes.io/name: garage
+    toPorts:
+    - ports:
+      - port: '3900'
+        protocol: TCP

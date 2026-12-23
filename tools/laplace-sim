@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""laplace-sim: real programs as a cluster, under seeded faults (#288-#292).
+
+  tools/laplace-sim run lease --seed 7 --faults 20        one run, its log
+  tools/laplace-sim sweep ledger --seeds 1-200 --out DIR  many; what breaks is
+                          shrunk, recorded, and kept in DIR
+  tools/laplace-sim replay FILE.transcript.json           the kept faults again,
+                          on the programs as they are now
+  tools/laplace-sim shrink FILE.transcript.json --out NEW.json
+  tools/laplace-sim record FILE.transcript.json --out NAME.laplace
+  tools/laplace-sim import COUNTEREXAMPLE.json            a Logos model's run,
+                          on the real programs
+  tools/laplace-sim explore lease --minutes 1 --out DIR   branch from deep states
+  tools/laplace-sim nightly deploy/nightly.json --out DIR sweeps, and what they
+                          find sent on (aether/nightly.py)
+
+A scenario is a name in aether/scenarios or a .json file (aether/sandbox.py).
+--run replaces its commands (';' between nodes), and --image PATH=FILE puts
+another file in the machine. Every node is a real program on a simulated
+network and disk; a run is a function of the seed and the faults.
+
+Exit status: 0 the rules held, 1 a rule was broken, 2 an error.
+QEMU and QEMU_ACCEL=kvm are taken from the environment.
+"""
+
+import argparse
+import concurrent.futures
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from aether import campaign, logos, nightly, sandbox, transcript  # noqa: E402
+from aether.sandbox import SimError  # noqa: E402
+import laplace_bundle as lb  # noqa: E402
+
+
+def images(a):
+    return dict(x.split("=", 1) for x in a.image or [] if "=" in x)
+
+
+def scenario(a, scn=None):
+    scn = scn or sandbox.Scenario.load(a.scenario)
+    change = {}
+    if a.run:
+        change["run"] = [r.strip() for r in a.run.split(";")]
+    if a.image:
+        change["image"] = {**scn.image, **{k: os.path.abspath(v) for k, v in (x.split("=", 1) for x in a.image)}}
+    return scn.variant(**change) if change else scn
+
+
+def tell(v):
+    return f"{v['oracle']}: node {v['node']} at {v['at_ns'] / 1e9:.6f}s: {v['text']}" if v else "every rule held"
+
+
+def read_steps(path):
+    """Faults from a plan file: lines "when: do"."""
+    out = []
+    with open(path) as f:
+        for x in f:
+            x = x.split("#")[0].strip()
+            if x:
+                when, _, do = x.rpartition(": ")
+                out.append({"when": when, "do": do})
+    return out
+
+
+def cmd_run(a, pool):
+    scn = scenario(a)
+    steps = read_steps(a.plan) if a.plan else transcript.draw(scn, a.seed, a.faults) if a.faults else []
+    r = sandbox.run(scn, a.seed, steps, kernel=a.kernel, timeout=a.timeout)
+    print(r.log())
+    print(f"seed {a.seed}, {len(steps)} faults: {tell(r.violation)}")
+    return 1 if r.violation else 0
+
+
+def show(t):
+    print(f"  {tell(t['violation'])}\n  {t['shrunk']['from']} faults, shrunk to {len(t['steps'])} in "
+          f"{t['shrunk']['runs']} runs; {t['other_seeds']['broken']} of {t['other_seeds']['tried']} other seeds break it too:")
+    for s in t["steps"]:
+        print(f"    {s['when']}: {s['do']}")
+
+
+def cmd_sweep(a, pool):
+    scn = scenario(a)
+    r = campaign.sweep(scn, campaign.seeds(a.seeds), a.faults, pool, kernel=a.kernel, timeout=a.timeout,
+                       found=lambda seed, v: print(f"seed {seed}: {tell(v)}", flush=True))
+    print(f"{scn.name}: {r['schedules']} schedules of {a.faults} faults, {r['virtual_s']:.0f} virtual seconds in "
+          f"{r['wall_s']:.1f}s: {len(r['broken'])} broke a rule")
+    if a.out:
+        for seed, steps, v in campaign.one_of_each(r["broken"]):
+            t, path = campaign.keep(scn, seed, steps, v, a.out, pool, bundle=not a.no_bundle, kernel=a.kernel, timeout=a.timeout)
+            show(t)
+            print(f"  {path}")
+    return 1 if r["broken"] else 0
+
+
+def cmd_explore(a, pool):
+    scn = scenario(a)
+    r = campaign.explore(scn, a.seed, a.minutes * 60, a.jobs, kernel=a.kernel)
+    print(f"{scn.name}: {r['runs']} runs from {r['states']} states in {r['wall_s']:.1f}s on {a.jobs} machines: "
+          + (tell(r["broken"][0][2]) if r["broken"] else "every rule held"))
+    if r["broken"] and a.out:
+        t, path = campaign.keep(scn, *r["broken"][0], a.out, pool, bundle=not a.no_bundle, kernel=a.kernel, timeout=a.timeout)
+        show(t)
+        print(f"  {path}")
+    return 1 if r["broken"] else 0
+
+
+def cmd_nightly(a, pool):
+    failed = nightly.run(a.scenario, a.out or "nightly-out", pool, a.jobs, kernel=a.kernel, log=lambda x: print(x, flush=True))
+    return 1 if failed else 0
+
+
+def cmd_replay(a, pool):
+    t = transcript.load(a.scenario)
+    a_scn = scenario(a, transcript.scenario(t, image=images(a)))
+    now = {p["path"]: p["sha256"] for p in transcript.programs(a_scn)}
+    for p in t["programs"]:
+        if now.get(p["path"]) != p["sha256"]:
+            print(f"{p['path']} is not the build the transcript was made with")
+    r, others = transcript.replay(t, a_scn, a.other_seeds, pool, kernel=a.kernel, timeout=a.timeout)
+    if a.verbose:
+        print(r.log())
+    print(f"was:  {tell(t['violation'])}\nnow:  {tell(r.violation)}")
+    if a.other_seeds:
+        print(f"{others} of {a.other_seeds} other seeds break it too")
+    return 1 if r.violation else 0
+
+
+def cmd_shrink(a, pool):
+    t = transcript.load(a.scenario)
+    a.out = a.out or os.path.splitext(a.scenario)[0] + ".min"
+    scn = scenario(a, transcript.scenario(t, image=images(a)))
+    r = sandbox.run(scn, t["seed"], t["steps"], kernel=a.kernel, timeout=a.timeout)
+    if not r.violation:
+        print("its faults break nothing now")
+        return 0
+    new, path = campaign.keep(scn, t["seed"], t["steps"], r.violation, a.out, pool, bundle=not a.no_bundle,
+                              kernel=a.kernel, timeout=a.timeout)
+    show(new)
+    print(f"  {path}")
+    return 1
+
+
+def cmd_record(a, pool):
+    t = transcript.load(a.scenario)
+    out = a.out or os.path.splitext(a.scenario)[0] + ".laplace"
+    r, man = transcript.record(t, scenario(a, transcript.scenario(t, image=images(a))), out, kernel=a.kernel, timeout=a.timeout)
+    print(f"{tell(r.violation)}\n{out}: {man['verify']['epochs']} epochs, 0 diverged")
+    return 0
+
+
+def cmd_import(a, pool):
+    run = logos.load(a.scenario)
+    commands = [r.strip() for r in a.run.split(";")] if a.run else None
+    a.run = None
+    scn, t = logos.as_transcript(run, a.seed, commands=commands)
+    scn = scenario(a, scn)
+    print(f"{run['model']} breaks {run['property']}: " + " -> ".join(s["action"] for s in run["steps"] if s["action"]))
+    for s in t["steps"]:
+        print(f"    {s['when']}: {s['do']}")
+    r, others = transcript.replay(t, scn, 8, pool, kernel=a.kernel, timeout=a.timeout)
+    if a.verbose:
+        print(r.log())
+    if a.out:
+        t["violation"] = r.violation or t["violation"]
+        t["digest"] = transcript.digest(t)
+        transcript.save(t, a.out)
+        print(a.out)
+    broken = transcript.same(r.violation, t["violation"])
+    print(f"the real programs ({'; '.join(scn.run)}): " + (tell(r.violation) if broken or r.violation else "they hold"))
+    print(f"{others} of 8 other seeds break the rule")
+    return 1 if r.violation or others else 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    cmds = {"run": cmd_run, "sweep": cmd_sweep, "replay": cmd_replay, "shrink": cmd_shrink, "record": cmd_record,
+            "import": cmd_import, "explore": cmd_explore, "nightly": cmd_nightly}
+    ap.add_argument("command", choices=cmds)
+    ap.add_argument("scenario", metavar="SCENARIO|FILE")
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--seeds", default="1-50", help="A-B")
+    ap.add_argument("--faults", type=int, default=8, help="how many to draw for each seed")
+    ap.add_argument("--plan", help="run: the faults, one a line, instead")
+    ap.add_argument("--run", help="the nodes' commands, ';' between them")
+    ap.add_argument("--image", action="append", default=[], metavar="PATH=FILE")
+    ap.add_argument("--out")
+    ap.add_argument("--no-bundle", action="store_true", help="keep no recording of what broke")
+    ap.add_argument("--minutes", type=float, default=1, help="explore: at most so long")
+    ap.add_argument("--other-seeds", type=int, default=0, help="replay: try so many more")
+    ap.add_argument("--jobs", type=int, default=max(1, min(8, (os.cpu_count() or 4) // 2)))
+    ap.add_argument("--timeout", type=float, default=60, help="seconds for one run")
+    ap.add_argument("--kernel")
+    ap.add_argument("-v", "--verbose", action="store_true")
+    a = ap.parse_args()
+    try:
+        with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
+            return cmds[a.command](a, pool)
+    except (SimError, lb.BundleError, OSError, ValueError) as e:
+        print(f"laplace-sim: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

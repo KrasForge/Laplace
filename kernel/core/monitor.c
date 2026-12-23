@@ -10,6 +10,7 @@
 #include "core/cpu.h"
 #include "core/console.h"
 #include "core/fuzz.h"
+#include "core/branch.h"
 #include "laplace/fuzz.h"
 #include "gdb_serial.h"
 #include "gdbstub.h"
@@ -27,6 +28,7 @@ static bool g_fuzz_halted;
 bool monitor_fuzz_halted(void) { return g_fuzz_halted; }
 
 bool monitor_fuzz_loop(void) {
+    while (branch_on() && branch_after_stop()) machine_resume();
     while (fuzz_pinned()) {
         bool halt = false;
         if (!fuzz_after_stop(machine_last_stop(), &halt)) {

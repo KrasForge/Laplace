@@ -2,6 +2,7 @@
  * exit, kill. See include/core/pctl.h. */
 
 #include "core/pctl.h"
+#include "core/sim.h"
 #include "core/linux.h"
 #include "core/machine.h"
 #include "core/proc.h"
@@ -89,6 +90,7 @@ static process_t* do_fork(process_t* p, int64_t* err_out) {
     c->stack_end = p->stack_end;
     memcpy(c->exe_path, p->exe_path, sizeof(c->exe_path));
     c->exe_crc = p->exe_crc;
+    c->node = p->node;
     files_fork(p, c);
     ksig_fork(p, c);
     c->state = PROCESS_STATE_READY;
@@ -120,6 +122,7 @@ static process_t* do_thread(process_t* p, int64_t* err_out) {
     c->stack_end = p->stack_end;
     memcpy(c->exe_path, p->exe_path, sizeof(c->exe_path));
     c->exe_crc = p->exe_crc;
+    c->node = p->node;
     files_share(p, c);
     ksig_thread(p, c);
     c->state = PROCESS_STATE_READY;
@@ -515,7 +518,7 @@ static lx_after_t sys_futex(process_t* p, uint64_t uaddr, uint64_t op, uint64_t 
             if (cmd == FUTEX_WAIT) {
                 deadline = now + ns;                         /* relative */
             } else if (op & FUTEX_CLOCK_REALTIME) {
-                uint64_t wall = clock_realtime_ns();
+                uint64_t wall = (clock_realtime_ns() + (uint64_t)sim_skew(p));
                 deadline = ns > wall ? now + (ns - wall) : now;
             } else {
                 deadline = ns;                               /* absolute, monotonic */

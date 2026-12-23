@@ -1,0 +1,489 @@
+#!/usr/bin/env python3
+"""laplace-fuzz: a coverage-guided fuzz driver for Laplace, with no dependency
+beyond python3, gcc, and qemu (#269).
+
+It boots a Laplace machine with the fuzzing transport attached (#268) and runs
+test cases (fuzz-case.v1) on a target pinned in RAM (#267):
+
+  corpus queue    test cases that reached new coverage, oldest first, newest
+                  favoured
+  mutations       payload bytes (bit flips, interesting values, arithmetic,
+                  block delete/insert/clone, splicing: havoc), the schedule
+                  (preemption countdowns, clock deltas), and entropy overrides
+  novelty         AFL-style: a test case is kept when it sets a coverage byte
+                  never seen, or puts one in a hit-count bucket never seen
+  crashes         grouped by (exit reason, rip); each new one is minimized
+                  (payload bytes, then every override, then countdown values)
+                  while it still reproduces, run once more to put its recording
+                  on the disk, and verified by a cold boot of that image
+                  (verify_replay). Only a crash that replays byte-exact becomes
+                  a bundle in OUT/verified_crashes/; one that does not goes to
+                  OUT/quarantine/ as non_reproducible_fuzz_case. A verified one
+                  has input.bin (the minimized payload), NAME.laplace (the
+                  recording, for laplace-bundle and laplace-mcp), and
+                  receipt.json (laplace.fuzz-receipt-v1), which is written last
+                  and names both by SHA-256.
+
+Usage:
+  tools/laplace-fuzz --run musl_fuzzhttp --out out/ --execs 2000
+  tools/laplace-fuzz --run heisenbug,noise,noise --mutate schedule,entropy --time 600 --stop-on-crash
+Options:
+  --run LIST        the machine's run list (as `run=`), the first is the target
+  --program FILE    fuzz a program of this computer instead: it is put into the
+                    seed image with the libraries it needs (fuzz/build makes one
+                    from any LLVMFuzzerTestOneInput). --args "..." for arguments
+  --mem SIZE        guest memory (default 256M)
+  --out DIR         corpus/, verified_crashes/, quarantine/, stats.json
+  --execs N         stop after N test cases          (one of the budgets: a
+  --time S          stop after S seconds of fuzzing   campaign needs one)
+  --mutate KINDS    bytes,schedule,entropy (default: all three)
+  --seeds DIR       initial payloads, one per file (default: one empty case)
+  --seed N          the mutation RNG's seed (default: from the clock)
+  --stop-on-crash   end at the first verified crash
+  --no-minimize     keep crashes as found
+  --stats-jsonl F   a line of usage every second: execs_total, execs_per_sec,
+                    edges_covered, unique_crashes, wall_ms (EXEC-01's events)
+  --append ARGS     more kernel command line
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import random
+import re
+import shutil
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import laplace_bundle  # noqa: E402
+import laplace_fuzz_proto as lfp  # noqa: E402
+
+CRASHY = (lfp.EXIT_CRASH, lfp.EXIT_ASSERT, lfp.EXIT_TIMEOUT)
+INTERESTING8 = [0, 1, 0x7F, 0x80, 0xFF, 0x20, 0x0A, 0x0D, 0x2F, 0x3A, ord("A"), ord("0")]
+INTERESTING64 = [0, 1, 0xFFFFFFFFFFFFFFFF, 0x8000000000000000, 0x7FFFFFFFFFFFFFFF, 0xFFFF, 0x10000]
+
+
+NUMBER = re.compile(rb"\d{1,18}")
+EDGE_NUMBERS = (127, 128, 255, 256, 32767, 65535, 65536, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF, 1 << 63)
+
+
+def bucket(c):
+    """AFL's hit-count classes, as one bit each."""
+    if c == 0:
+        return 0
+    if c <= 3:
+        return 1 << (c - 1)
+    for i, hi in enumerate((7, 15, 31, 127), start=3):
+        if c <= hi:
+            return 1 << i
+    return 1 << 7
+
+
+BUCKETS = bytes(bucket(c) for c in range(256))
+
+
+class Fuzzer:
+    def __init__(self, machine, rng, kinds, payload_max, log):
+        self.m = machine
+        self.rng = rng
+        self.kinds = kinds
+        self.payload_max = payload_max
+        self.log = log
+        self.virgin = bytearray(lfp.FZ_COV_SIZE)
+        self.unseen = (1 << 8 * lfp.FZ_COV_SIZE) - 1        # the bits virgin does not have yet
+        self.corpus = []
+        self.crashes = {}
+        self.execs = 0
+        self.edges_history = []
+        self.t0 = time.time()
+
+    # ---- coverage ----
+    def novel(self, cov):
+        v = self.virgin
+        cls = cov.translate(BUCKETS)
+        # Nearly every map has nothing new, which one big AND tells.
+        if not int.from_bytes(cls, "little") & self.unseen:
+            return 0
+        new = 0
+        for i in range(len(cls)):
+            b = cls[i]
+            if b and (b & ~v[i]) & 0xFF:
+                new += 1
+                v[i] |= b
+        self.unseen = ~int.from_bytes(v, "little") & ((1 << 8 * len(v)) - 1)
+        return new
+
+    def edges(self):
+        return sum(1 for b in self.virgin if b)
+
+    # ---- running ----
+    def run(self, case):
+        r = self.m.run(case)
+        self.execs += 1
+        return r
+
+    # ---- mutations ----
+    def mutate_bytes(self, data):
+        d = bytearray(data)
+        for _ in range(1 << self.rng.randrange(0, 4)):
+            op = self.rng.randrange(9)
+            if op == 0 and d:
+                i = self.rng.randrange(len(d))
+                d[i] ^= 1 << self.rng.randrange(8)
+            elif op == 1 and d:
+                d[self.rng.randrange(len(d))] = self.rng.choice(INTERESTING8)
+            elif op == 2 and d:
+                i = self.rng.randrange(len(d))
+                d[i] = (d[i] + self.rng.randrange(-35, 36)) & 0xFF
+            elif op == 3 and d:
+                d[self.rng.randrange(len(d))] = self.rng.randrange(256)
+            elif op == 4 and len(d) > 1:
+                i = self.rng.randrange(len(d))
+                del d[i:i + self.rng.randrange(1, min(32, len(d) - i) + 1)]
+            elif op == 5 and len(d) < self.payload_max:
+                i = self.rng.randrange(len(d) + 1)
+                d[i:i] = bytes(self.rng.randrange(256) for _ in range(self.rng.randrange(1, 9)))
+            elif op == 6 and d:
+                i = self.rng.randrange(len(d))
+                n = self.rng.randrange(1, min(32, len(d) - i) + 1)
+                j = self.rng.randrange(len(d) + 1)
+                d[j:j] = d[i:i + n]
+            elif op == 7 and self.corpus:
+                other = self.rng.choice(self.corpus)["case"].payload
+                if other:
+                    i = self.rng.randrange(len(d) + 1)
+                    j = self.rng.randrange(len(other))
+                    d = d[:i] + other[j:j + self.rng.randrange(1, 65)]
+            elif op == 8:
+                # A number written in digits: another one, near it or an edge.
+                nums = [m.span() for m in NUMBER.finditer(d)]
+                if nums:
+                    b, e = self.rng.choice(nums)
+                    n = int(d[b:e])
+                    n = self.rng.choice((n + 1, n - 1, n + 2, n * 2, 0, 1, self.rng.randrange(10),
+                                         self.rng.choice(EDGE_NUMBERS)))
+                    d[b:e] = b"%d" % n
+            else:
+                d.append(self.rng.randrange(256))
+        return bytes(d[:self.payload_max])
+
+    def mutate_schedule(self, pre, clk):
+        pre, clk = list(pre), list(clk)
+        op = self.rng.randrange(6)
+        if op == 0 or not pre:
+            pre.insert(self.rng.randrange(len(pre) + 1), self.rng.choice((1, 2, 3, 5, 8, 16, 32, 64, 128, 256))
+                       + self.rng.randrange(8))
+        elif op == 1:
+            del pre[self.rng.randrange(len(pre))]
+        elif op == 2:
+            i = self.rng.randrange(len(pre))
+            pre[i] = max(0, pre[i] + self.rng.randrange(-8, 9))
+        elif op == 3 or not clk:
+            mag = self.rng.choice((0, 1 << self.rng.randrange(4, 40)))
+            clk.insert(self.rng.randrange(len(clk) + 1), mag if self.rng.random() < 0.8 else -mag)
+        elif op == 4:
+            del clk[self.rng.randrange(len(clk))]
+        else:
+            i = self.rng.randrange(len(clk))
+            clk[i] = clk[i] * self.rng.choice((2, 0)) // 1 if clk[i] else 1 << self.rng.randrange(4, 40)
+        return pre[:lfp.CASE_MAX_OVERRIDES], clk[:lfp.CASE_MAX_OVERRIDES]
+
+    def mutate_entropy(self, ent):
+        ent = list(ent)
+        op = self.rng.randrange(4)
+        if op == 0 or not ent:
+            for _ in range(self.rng.randrange(1, 9)):
+                v = self.rng.choice(INTERESTING64) if self.rng.random() < 0.2 else self.rng.getrandbits(64)
+                ent.append(v)
+        elif op == 1:
+            del ent[self.rng.randrange(len(ent))]
+        elif op == 2:
+            i = self.rng.randrange(len(ent))
+            ent[i] ^= 1 << self.rng.randrange(64)
+        else:
+            ent[self.rng.randrange(len(ent))] = self.rng.getrandbits(64)
+        return ent[:lfp.CASE_MAX_OVERRIDES]
+
+    def mutate(self, case):
+        payload, pre, clk, ent = case.payload, case.preempt, case.clock, case.entropy
+        kinds = list(self.kinds)
+        for k in self.rng.sample(kinds, self.rng.randrange(1, len(kinds) + 1)):
+            if k == "bytes":
+                payload = self.mutate_bytes(payload)
+            elif k == "schedule":
+                pre, clk = self.mutate_schedule(pre, clk)
+            elif k == "entropy":
+                ent = self.mutate_entropy(ent)
+        return lfp.FuzzCase(payload, pre, clk, ent, case.faults)
+
+    # ---- crashes ----
+    def signature(self, r):
+        c = r.get("crash", {})
+        return (r["exit_reason"], c.get("rip", 0))
+
+    def reproduces(self, case, sig, tries):
+        for _ in range(tries):
+            r = self.run(case)
+            if r["exit_reason"] in CRASHY and self.signature(r) == sig:
+                return r
+        return None
+
+    def minimize(self, case, sig, tries=3):
+        """Shrink the payload, then drop overrides one at a time, then shrink
+        countdowns, keeping every step that still reproduces `sig`."""
+        best = case
+        payload = bytearray(best.payload)
+        chunk = max(1, len(payload) // 2)
+        while chunk >= 1 and payload:
+            i = 0
+            while i < len(payload):
+                cand = payload[:i] + payload[i + chunk:]
+                c = lfp.FuzzCase(bytes(cand), best.preempt, best.clock, best.entropy, best.faults)
+                if self.reproduces(c, sig, tries):
+                    payload, best = cand, c
+                else:
+                    i += chunk
+            chunk //= 2
+        for field in ("preempt", "clock", "entropy", "faults"):
+            i = 0
+            while i < len(getattr(best, field)):
+                vals = list(getattr(best, field))
+                del vals[i]
+                kw = {f: getattr(best, f) for f in ("preempt", "clock", "entropy", "faults")}
+                kw[field] = vals
+                c = lfp.FuzzCase(best.payload, **kw)
+                if self.reproduces(c, sig, tries):
+                    best = c
+                else:
+                    i += 1
+        for i in range(len(best.preempt)):
+            while best.preempt[i] > 1:
+                pre = list(best.preempt)
+                pre[i] //= 2
+                c = lfp.FuzzCase(best.payload, pre, best.clock, best.entropy, best.faults)
+                if not self.reproduces(c, sig, tries):
+                    break
+                best = c
+        return best
+
+    # ---- one campaign ----
+    def add(self, case, r, new):
+        self.corpus.append({"case": case, "new": new, "picked": 0})
+        self.edges_history.append((self.execs, self.edges()))
+
+    def pick(self):
+        # Newer entries first, then round robin.
+        e = min(self.corpus[-16:], key=lambda e: e["picked"]) if self.rng.random() < 0.6 else \
+            self.rng.choice(self.corpus)
+        e["picked"] += 1
+        return e["case"]
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def issue_receipt(receipt, best, original, campaign, machine):
+    """A verified crash's bundle, its input, and, once both are on the disk,
+    the laplace.fuzz-receipt-v1 that names them (LAPLACE-INV-03)."""
+    d, meta = receipt["path"], receipt["meta"]
+    case = best if meta["recording"] == "minimized" else original
+    bundle = os.path.join(d, receipt["name"] + ".laplace")
+    man = laplace_bundle.pack(bundle, os.path.join(d, "disk.img"), kernel=machine["kernel"], seed=machine["seed"],
+                              memory=machine["memory"], append=machine["append"],
+                              extra={"tool": "laplace-fuzz", "crash": receipt["name"]})
+    with open(os.path.join(d, "input.bin"), "wb") as f:
+        f.write(case.payload)
+    crash = meta["crash"]
+    r = {
+        "schema": "laplace.fuzz-receipt-v1",
+        "name": receipt["name"],
+        "target": campaign["target"],
+        "campaign": {"seed": campaign["seed"], "found_at_exec": meta["found_at_exec"]},
+        "crash": {"exit": meta["exit"], "signal": crash.get("signal", 0), "pid": crash.get("pid", 0),
+                  "rip": f"{crash.get('rip', 0):#x}", "addr": f"{crash.get('addr', 0):#x}"},
+        "input": {"file": "input.bin", "sha256": sha256(case.payload), "size": len(case.payload),
+                  "original_size": len(original.payload), "minimized": meta["recording"] == "minimized",
+                  "case": {"file": "case.fc1", "sha256": sha256(case.encode()), "preemptions": len(case.preempt),
+                           "clock": len(case.clock), "entropy": len(case.entropy), "faults": len(case.faults)}},
+        "replay": {"accel": man["verify"]["accel"], "epochs": man["verify"]["epochs"],
+                   "epochs_diverged": man["verify"]["epochs_diverged"], "end": man["verify"]["end"]},
+        "bundle": {"file": os.path.basename(bundle), "sha256": laplace_bundle.sha256_file(bundle),
+                   "size": os.path.getsize(bundle)},
+    }
+    tmp = os.path.join(d, ".receipt.json")
+    with open(tmp, "w") as f:
+        json.dump(r, f, indent=2, sort_keys=True)
+        f.write("\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, os.path.join(d, "receipt.json"))
+    return r
+
+
+def emit_usage(f, fz, t_start, last):
+    now = time.time()
+    rate = (fz.execs - last[1]) / max(now - last[0], 1e-6)
+    rec = {"execs_total": fz.execs, "execs_per_sec": round(rate, 2), "edges_covered": fz.edges(),
+           "unique_crashes": len(fz.crashes), "wall_ms": int((now - t_start) * 1000)}
+    if f:
+        f.write(json.dumps(rec) + "\n")
+        f.flush()
+    return (now, fz.execs), rec
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--run", default="musl_fuzzhttp")
+    ap.add_argument("--program")
+    ap.add_argument("--args", default="")
+    ap.add_argument("--mem", default="256M")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--execs", type=int, default=0)
+    ap.add_argument("--time", type=float, default=0)
+    ap.add_argument("--mutate", default="bytes,schedule,entropy")
+    ap.add_argument("--seeds")
+    ap.add_argument("--seed", type=int)
+    ap.add_argument("--payload-max", type=int, default=4096)
+    ap.add_argument("--stop-on-crash", action="store_true")
+    ap.add_argument("--no-minimize", action="store_true")
+    ap.add_argument("--stats-jsonl")
+    ap.add_argument("--append", default="")
+    ap.add_argument("--kernel")
+    a = ap.parse_args()
+    if not a.execs and not a.time:
+        sys.exit("laplace-fuzz: unbounded_fuzz_spec: give --execs or --time")
+    kinds = [k for k in a.mutate.split(",") if k]
+    if not kinds or any(k not in ("bytes", "schedule", "entropy") for k in kinds):
+        sys.exit("laplace-fuzz: --mutate takes bytes, schedule, entropy")
+    seed = a.seed if a.seed is not None else int(time.time() * 1000) & 0xFFFFFFFF
+    rng = random.Random(seed)
+    os.makedirs(os.path.join(a.out, "corpus"), exist_ok=True)
+    work = tempfile.mkdtemp(prefix="laplace-fuzz-")
+    target, initrd = {"run": a.run}, None
+    if a.program:
+        inside = "/bin/" + os.path.basename(a.program)
+        if '"' in a.args or not laplace_bundle.PROGRAM_NAME.match(os.path.basename(a.program)):
+            sys.exit("laplace-fuzz: --program: that name or those arguments do not fit on the kernel command line")
+        initrd = lfp.program_seed(a.program, inside, os.path.join(work, "seed.cpio"))
+        cmd = f"{inside} {a.args}".strip()
+        a.run = f'"{cmd}"'
+        with open(a.program, "rb") as f:
+            data = f.read()
+        target = {"run": cmd, "program": os.path.basename(a.program), "sha256": sha256(data)}
+        build_id = laplace_bundle.elf_info(data).get("build_id")
+        if build_id:
+            target["build_id"] = build_id
+    machine = {"kernel": a.kernel, "seed": initrd, "memory": a.mem, "append": f"run={a.run} {a.append}".strip()}
+    campaign = {"seed": seed, "target": target}
+    store = lfp.CrashStore(a.out, verify=lambda img: lfp.verify_replay(img, kernel=a.kernel, initrd=initrd,
+                                                                       memory=a.mem))
+    log = print
+    log(f"laplace-fuzz: run={a.run} mutate={','.join(kinds)} seed={seed} budget: "
+        f"{a.execs or '-'} execs, {a.time or '-'} s")
+    m = lfp.Machine(a.run, workdir=work, append=a.append, kernel=a.kernel, initrd=initrd, memory=a.mem)
+    stats_f = open(a.stats_jsonl, "w") if a.stats_jsonl else None
+    verified = []
+    try:
+        m.wait_ready()
+        fz = Fuzzer(m, rng, kinds, a.payload_max, log)
+        seeds = []
+        if a.seeds and os.path.isdir(a.seeds):
+            for name in sorted(os.listdir(a.seeds)):
+                with open(os.path.join(a.seeds, name), "rb") as f:
+                    seeds.append(lfp.FuzzCase(f.read()[:a.payload_max]))
+        seeds = seeds or [lfp.FuzzCase(b"")]
+        t_start = time.time()
+        last = (t_start, 0)
+        next_stat = t_start + 1
+        queue = list(seeds)
+        while True:
+            if a.execs and fz.execs >= a.execs:
+                break
+            if a.time and time.time() - t_start >= a.time:
+                break
+            case = queue.pop(0) if queue else fz.mutate(fz.pick())
+            r = fz.run(case)
+            if r["exit_reason"] == lfp.EXIT_DIVERGENCE:
+                log("laplace-fuzz: the machine failed its reset check (snapshot_reset_divergence); stopping")
+                break
+            if r["exit_reason"] in CRASHY:
+                sig = fz.signature(r)
+                known = fz.crashes.get(sig)
+                if (not known or (known.get("status") != "verified" and known["tries"] < 5)) and \
+                        r["flush_disk_flag"]:
+                    if not known:
+                        known = fz.crashes[sig] = {"case": case, "found_at": fz.execs, "tries": 0}
+                    known["tries"] += 1
+                    name = f"{lfp.EXIT_NAMES[sig[0]]}-{sig[1]:x}"
+                    log(f"laplace-fuzz: crash {name} after {fz.execs} execs: {case}")
+                    # This iteration's own recording is on the disk now: keep it.
+                    found_disk = m.snapshot_disk(os.path.join(work, "found.img"))
+                    found_meta = r.get("crash", {})
+                    receipt = None
+                    best = case if a.no_minimize else fz.minimize(case, sig)
+                    if best is not case:
+                        log(f"laplace-fuzz: minimized to {best}")
+                        final = fz.reproduces(best, sig, 8)
+                        if final and final["flush_disk_flag"]:
+                            disk = m.snapshot_disk(os.path.join(work, "crash.img"))
+                            meta = {"exit": lfp.EXIT_NAMES[sig[0]], "crash": final.get("crash", {}),
+                                    "found_at_exec": known["found_at"], "seed": seed, "run": a.run,
+                                    "original": repr(case), "minimized": repr(best), "recording": "minimized"}
+                            receipt = store.submit(name, best, disk, meta)
+                        else:
+                            log("laplace-fuzz: the minimized case does not reproduce on its own; "
+                                "keeping the recording of the run that found it")
+                    if not receipt or receipt["status"] != "verified":
+                        meta = {"exit": lfp.EXIT_NAMES[sig[0]], "crash": found_meta,
+                                "found_at_exec": known["found_at"], "seed": seed, "run": a.run,
+                                "original": repr(case), "minimized": repr(case), "recording": "found"}
+                        receipt = store.submit(name, case, found_disk, meta)
+                    v = receipt["verify_replay"]
+                    log(f"laplace-fuzz: verify_replay: {v['epochs']} epochs, {v['epochs_diverged']} diverged "
+                        f"-> {receipt['status']} ({receipt['path']})")
+                    known["status"] = receipt["status"]
+                    if receipt["status"] == "verified":
+                        r1 = issue_receipt(receipt, best, case, campaign, machine)
+                        log(f"laplace-fuzz: receipt {receipt['path']}/receipt.json: {r1['input']['original_size']} -> "
+                            f"{r1['input']['size']} bytes, bundle {r1['bundle']['file']} "
+                            f"({r1['bundle']['size'] >> 10} KiB)")
+                        verified.append(receipt)
+                        if a.stop_on_crash:
+                            break
+                if fz.novel(r["coverage"]):
+                    fz.add(case, r, 1)
+            else:
+                new = fz.novel(r["coverage"])
+                if new or not fz.corpus:
+                    fz.add(case, r, new)
+                    with open(os.path.join(a.out, "corpus", f"{len(fz.corpus):05d}.fc1"), "wb") as f:
+                        f.write(case.encode())
+            if time.time() >= next_stat:
+                last, rec = emit_usage(stats_f, fz, t_start, last)
+                next_stat = time.time() + 1
+        last, rec = emit_usage(stats_f, fz, t_start, last)
+        summary = {"execs": fz.execs, "wall_s": round(time.time() - t_start, 2), "edges": fz.edges(),
+                   "corpus": len(fz.corpus), "unique_crashes": len(fz.crashes),
+                   "verified_crashes": [v["name"] for v in verified],
+                   "edges_history": fz.edges_history, "seed": seed}
+        with open(os.path.join(a.out, "stats.json"), "w") as f:
+            json.dump(summary, f, indent=2)
+        log(f"laplace-fuzz: {fz.execs} execs in {summary['wall_s']} s, {fz.edges()} edges, corpus "
+            f"{len(fz.corpus)}, {len(fz.crashes)} unique crashes, {len(verified)} verified")
+    finally:
+        if stats_f:
+            stats_f.close()
+        try:
+            m.stop(30)
+        finally:
+            m.close()
+            shutil.rmtree(work, ignore_errors=True)
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

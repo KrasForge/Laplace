@@ -77,8 +77,9 @@ def elf_facts():
            for m in re.finditer(r"^([0-9a-f]+) \w (\w+)$", nm, re.M)}
     dis = subprocess.run(["objdump", "-d", "--no-show-raw-insn", ELF],
                          capture_output=True, text=True, check=True).stdout
-    # The store into the ring: mov %edi,0x<g>(,%rax,4) inside produce().
-    store = nxt = None
+    # The store into the ring: mov %<src>,0x<g>(,%<index>,4) inside produce()
+    # (the registers depend on the compiler and the coverage instrumentation).
+    store = nxt = index = None
     in_produce = False
     lines = dis.splitlines()
     for i, line in enumerate(lines):
@@ -86,12 +87,13 @@ def elf_facts():
             in_produce = True
         elif in_produce and re.match(r"^[0-9a-f]+ <", line):
             break
-        elif in_produce and re.search(r"mov\s+%edi," + "0x%x" % sym["g"] + r"\(,%rax,4\)", line):
+        elif in_produce and re.search(r"mov\s+%[a-z0-9]+d?," + "0x%x" % sym["g"] + r"\(,%r[a-z0-9]+,4\)", line):
+            index = re.search(r"\(,%(r[a-z0-9]+),4\)", line).group(1)
             store = int(line.split(":")[0].strip(), 16)
             nxt = int(lines[i + 1].split(":")[0].strip(), 16)
     assert store is not None and nxt is not None, "store instruction not found in produce()"
     return {"g": sym["g"], "batch_limit": sym["g"] + 64 * 4, "produce": sym["produce"],
-            "store": store, "after_store": nxt}
+            "store": store, "after_store": nxt, "index": index}
 
 
 class Mcp:
@@ -161,8 +163,8 @@ def main():
         [QEMU, *ACCEL, "-m", "256M", "-display", "none", "-no-reboot", "-kernel", KERNEL,
          "-drive", f"file={disk},format=raw,if=ide,index=0",
          "-serial", f"file:{console}",
-         "-serial", f"tcp:127.0.0.1:{gdb_port},server,nowait",
-         "-serial", f"tcp:127.0.0.1:{mcp_port},server,nowait"],
+         "-serial", f"tcp:127.0.0.1:{gdb_port},server,nowait,nodelay",
+         "-serial", f"tcp:127.0.0.1:{mcp_port},server,nowait,nodelay"],
         stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     try:
         deadline = time.monotonic() + 90
@@ -187,7 +189,9 @@ def main():
         mcp.send("notifications/initialized", notify=True)
         check(init["result"]["serverInfo"]["name"] == "laplace", "initialize handshake")
         tools = [t["name"] for t in mcp.call("tools/list")["result"]["tools"]]
-        check(len(tools) == 13 and all("inputSchema" in t for t in mcp.call("tools/list")["result"]["tools"]),
+        kernel = {"where", "list_checkpoints", "list_processes", "rewind_to", "reverse_step", "step_forward",
+                  "reverse_stepi", "stepi", "read_memory", "get_registers", "watch_last_write", "verify_replay", "resume"}
+        check(kernel | {"load_bundle", "run_dst_scenario"} <= set(tools) and len(set(tools)) == len(tools) and all("inputSchema" in t for t in mcp.call("tools/list")["result"]["tools"]),
               f"tools/list: {len(tools)} tools with input schemas")
 
         where, _ = mcp.tool("where")
@@ -205,7 +209,8 @@ def main():
         check(field(hit, "rip") == facts["after_store"],
               f"landed right after the store in produce() ({facts['after_store']:#x})")
         regs, _ = mcp.tool("get_registers", pid=pid)
-        check(field(regs, "rax") == 64, "rax (the slot index) is 64: one past a 64-slot ring")
+        check(field(regs, facts["index"]) == 64,
+              f"{facts['index']} (the slot index) is 64: one past a 64-slot ring")
         at, _ = mcp.tool("read_memory", pid=pid, addr=addr, len=4)
         check(field(at, "u32") == clobbered, "the value there is the clobbered one")
         back, _ = mcp.tool("reverse_stepi")
@@ -244,7 +249,7 @@ while $back < 8 && g.batch_limit != 48
   set $back = $back + 1
 end
 print g.batch_limit
-info registers rax
+info registers {facts["index"]}
 delete
 break produce
 reverse-continue
@@ -261,10 +266,10 @@ detach
         check(f"$1 = {clobbered}" in out, "gdb reads the clobbered value")
         check("Hardware watchpoint 1" in out and "New value = 48" in out,
               "watch + reverse-continue: stopped where batch_limit was about to change from 48")
-        check(re.search(r"in produce \(payload=payload@entry=%d, burst=burst@entry=1\)" % clobbered, out) is not None,
+        check(re.search(r"in produce \(payload=(payload@entry=)?%d, burst=(burst@entry=)?1\)" % clobbered, out) is not None,
               "  ...inside produce(), during a burst, with the clobbering payload")
-        check("$2 = 48" in out and re.search(r"rax\s+0x40\s+64", out) is not None,
-              "  ...with batch_limit still 48 and slot index rax = 64")
+        check("$2 = 48" in out and re.search(facts["index"] + r"\s+0x40\s+64", out) is not None,
+              f"  ...with batch_limit still 48 and slot index {facts['index']} = 64")
         check("Breakpoint 2, produce" in out, "break produce + reverse-continue stops in produce()")
         check("byte-exact" in out, "monitor verify: byte-exact")
 

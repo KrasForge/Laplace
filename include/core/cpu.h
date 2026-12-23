@@ -98,6 +98,17 @@ static inline void write_dr(int n, uint64_t v) {
     default: break;
     }
 }
+static inline uint64_t read_dr(int n) {
+    uint64_t v = 0;
+    switch (n) {
+    case 0: __asm__ volatile("mov %%dr0, %0" : "=r"(v)); break;
+    case 1: __asm__ volatile("mov %%dr1, %0" : "=r"(v)); break;
+    case 2: __asm__ volatile("mov %%dr2, %0" : "=r"(v)); break;
+    case 3: __asm__ volatile("mov %%dr3, %0" : "=r"(v)); break;
+    default: break;
+    }
+    return v;
+}
 static inline uint64_t read_dr6(void) {
     uint64_t v; __asm__ volatile("mov %%dr6, %0" : "=r"(v)); return v;
 }

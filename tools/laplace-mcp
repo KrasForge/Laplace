@@ -1,69 +1,96 @@
 #!/usr/bin/env python3
-"""Laplace MCP bridge (#229).
+"""Laplace's MCP server on stdio (#229, #285).
 
-A stdio MCP server that relays to the MCP server inside the Laplace kernel.
-The kernel speaks newline-delimited JSON-RPC on its third serial port (COM3);
-`make run` exposes that port as a TCP socket. MCP clients launch stdio
-servers, so this relays each line from stdin to the socket and each line from
-the socket to stdout, nothing more: the protocol (initialize, tools/list,
-tools/call, ...) is implemented by the kernel.
+The kernel is an MCP server on its third serial port (COM3); `make run`
+exposes that port as a TCP socket on 127.0.0.1. MCP clients launch stdio
+servers, so this one relays the kernel's tools and adds those that need files
+or symbols on this side (tools/laplace_mcp_host.py): load_bundle,
+continue_reverse, inspect_backtrace, and others. No result is larger than
+2 KiB: longer ones are kept in a file and read in pages.
 
     make run                                   # QEMU: MCP on 127.0.0.1:1236
-    tools/laplace-mcp --port 1236              # a stdio MCP server
+    tools/laplace-mcp --port 1236              # an MCP server for that machine
+    tools/laplace-mcp --no-machine             # for bundles: load_bundle starts one
     claude mcp add laplace -- /path/to/Laplace/tools/laplace-mcp
 
 A request that reaches a machine running live stops it at its next kernel
-entry, then gets answered from the stopped machine.
+entry, then gets answered from the stopped machine. For clients on another
+machine there is tools/laplace-gateway, with TLS and a token.
 """
 
 import argparse
-import socket
+import json
+import os
+import queue
+import signal
 import sys
 import threading
-import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import laplace_mcp_host as host  # noqa: E402
 
-def connect(host, port, timeout):
-    deadline = time.monotonic() + timeout
-    while True:
-        try:
-            return socket.create_connection((host, port))
-        except OSError as err:
-            if time.monotonic() >= deadline:
-                sys.stderr.write(f"laplace-mcp: cannot reach {host}:{port}: {err}\n")
-                sys.exit(1)
-            time.sleep(0.25)
+try:                                      # the cluster simulator, where it is installed
+    sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    from aether.mcp_tools import TOOLS as DST
+except ImportError:
+    DST = ()
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=1236, help="the VM's COM3 TCP port")
+    ap.add_argument("--gdb-port", type=int, default=1235, help="its COM2 TCP port, for the tools that need symbols")
+    ap.add_argument("--no-machine", action="store_true", help="connect to none: load_bundle starts one")
     ap.add_argument("--connect-timeout", type=float, default=30.0,
                     help="seconds to wait for the VM to start listening")
     args = ap.parse_args()
 
-    sock = connect(args.host, args.port, args.connect_timeout)
-    from_vm = sock.makefile("rb")
+    def send(message):
+        sys.stdout.write(json.dumps(message, separators=(",", ":")) + "\n")
+        sys.stdout.flush()
 
-    def vm_to_stdout():
-        for line in from_vm:
-            sys.stdout.buffer.write(line)
-            sys.stdout.buffer.flush()
-        # The VM closed the port: end the session.
-        sys.stdout.close()
+    link = None
+    if not args.no_machine:
+        try:
+            link = host.Link(args.host, args.port, wait=args.connect_timeout)
+        except OSError as err:
+            sys.exit(f"laplace-mcp: cannot reach {args.host}:{args.port}: {err}")
+    server = host.Host(link, args.gdb_port if link else None, notify=send, extra=DST)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))       # close the machine too
+    inbox = queue.Queue()
 
-    threading.Thread(target=vm_to_stdout, daemon=True).start()
-
-    for line in sys.stdin.buffer:
-        if not line.strip():
-            continue
-        if not line.endswith(b"\n"):
-            line += b"\n"
-        sock.sendall(line)
-    # The client closed stdin: give the last reply a moment to arrive.
-    time.sleep(0.2)
-    sock.close()
+    def read():
+        for line in sys.stdin:
+            if not line.strip():
+                continue
+            try:
+                message = json.loads(line)
+            except ValueError:
+                message = None
+            if isinstance(message, dict):
+                server.arrived(message)     # a machine that runs live stops for it
+            inbox.put(message)
+        server.arrived({"id": None})        # ... and when the client is gone
+        inbox.put(END)
+    END = object()
+    threading.Thread(target=read, daemon=True).start()
+    try:
+        while True:
+            message = inbox.get()
+            if message is END:
+                break
+            if not isinstance(message, dict):
+                send({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}})
+                continue
+            server.started(message)
+            reply = server.handle(message)
+            if reply is not None:
+                send(reply)
+    except BrokenPipeError:
+        pass
+    finally:
+        server.close()
 
 
 if __name__ == "__main__":

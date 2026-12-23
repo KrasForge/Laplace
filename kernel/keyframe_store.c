@@ -78,6 +78,19 @@ static int read_index(keyframe_store_t* ks) {
     return KEYFRAME_STORE_OK;
 }
 
+/* The index is written after a region commits, so a crash between the two
+ * leaves an intact index that names an epoch the region no longer holds. */
+static bool index_current(keyframe_store_t* ks) {
+    for (uint32_t i = 0; i < ks->capacity; i++) {
+        uint64_t epoch = 0;
+        if (region_open(ks, i) != KEYFRAME_STORE_OK) return false;
+        bool have = snapshot_store_epoch(&ks->region, &epoch) == SNAPSHOT_OK;
+        if (have != (ks->ring.slots[i].valid != 0)) return false;
+        if (have && epoch != ks->ring.slots[i].epoch) return false;
+    }
+    return true;
+}
+
 /* Rebuild the ring by probing each region's superblock (self-describing with
  * its epoch), then persist the rebuilt cache. */
 static int rebuild_ring(keyframe_store_t* ks) {
@@ -113,7 +126,7 @@ static int rebuild_ring(keyframe_store_t* ks) {
 
 uint32_t keyframe_store_total_sectors(uint32_t index_sectors, uint32_t capacity,
                                       uint32_t region_slot_sectors) {
-    uint32_t region_sectors = 1 + 2 * region_slot_sectors;
+    uint32_t region_sectors = SNAPSHOT_SB_SECTORS + 2 * region_slot_sectors;
     return index_sectors + capacity * region_sectors;
 }
 
@@ -138,7 +151,7 @@ int keyframe_store_init(keyframe_store_t* ks, fat_block_device_t* dev,
     ks->index_sectors = index_sectors;
     ks->capacity = capacity;
     ks->region_slot_sectors = region_slot_sectors;
-    ks->region_sectors = 1 + 2 * region_slot_sectors;
+    ks->region_sectors = SNAPSHOT_SB_SECTORS + 2 * region_slot_sectors;
     ks->kernel_version = 0;
     keyframe_ring_init(&ks->ring, capacity);
     ks->initialized = true;
@@ -161,7 +174,7 @@ int keyframe_store_format(keyframe_store_t* ks) {
 
 int keyframe_store_load_index(keyframe_store_t* ks) {
     if (!ks || !ks->initialized) return KEYFRAME_STORE_ERR_STATE;
-    if (read_index(ks) == KEYFRAME_STORE_OK) return KEYFRAME_STORE_OK;
+    if (read_index(ks) == KEYFRAME_STORE_OK && index_current(ks)) return KEYFRAME_STORE_OK;
     return rebuild_ring(ks);
 }
 
@@ -215,6 +228,27 @@ int keyframe_store_load_latest(keyframe_store_t* ks, snapshot_reader_t* reader,
         return KEYFRAME_STORE_ERR_NO_KEYFRAME;
     }
     return keyframe_store_load_epoch(ks, newest, reader, epoch_out);
+}
+
+void keyframe_store_forget(keyframe_store_t* ks, uint64_t epoch) {
+    if (!ks || !ks->initialized) return;
+    for (uint32_t i = 0; i < ks->capacity; i++) {
+        if (!ks->ring.slots[i].valid || ks->ring.slots[i].epoch != epoch) continue;
+        ks->ring.slots[i].valid = 0;
+        ks->ring.count--;
+    }
+}
+
+int keyframe_store_drop(keyframe_store_t* ks, uint64_t epoch) {
+    if (!ks || !ks->initialized) return KEYFRAME_STORE_ERR_PARAM;
+    for (uint32_t i = 0; i < ks->capacity; i++) {
+        if (!ks->ring.slots[i].valid || ks->ring.slots[i].epoch != epoch) continue;
+        if (region_open(ks, i) != KEYFRAME_STORE_OK) return KEYFRAME_STORE_ERR_PARAM;
+        if (snapshot_store_clear(&ks->region) != SNAPSHOT_OK) return KEYFRAME_STORE_ERR_IO;
+        keyframe_store_forget(ks, epoch);
+        return write_index(ks);
+    }
+    return KEYFRAME_STORE_ERR_NO_KEYFRAME;
 }
 
 const keyframe_ring_t* keyframe_store_ring(const keyframe_store_t* ks) {

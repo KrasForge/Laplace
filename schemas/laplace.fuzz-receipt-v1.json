@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "laplace.fuzz-receipt-v1.json",
+  "title": "laplace.fuzz-receipt-v1",
+  "description": "A fuzzing crash with its minimized input and its verified recording (docs/testing/fuzzing.md). Written last, and only when the recording replayed byte-exact from a cold boot (LAPLACE-INV-03): epochs_diverged can be nothing but 0.",
+  "type": "object",
+  "required": ["schema", "name", "target", "campaign", "crash", "input", "replay", "bundle"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "laplace.fuzz-receipt-v1"},
+    "name": {"type": "string", "pattern": "^[a-z_]+-[0-9a-f]+$"},
+    "target": {
+      "type": "object",
+      "required": ["run"],
+      "additionalProperties": false,
+      "properties": {
+        "run": {"type": "string", "description": "the machine's run= value"},
+        "program": {"type": "string", "description": "with --program: the file's name"},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "build_id": {"type": "string", "pattern": "^[0-9a-f]+$"}
+      }
+    },
+    "campaign": {
+      "type": "object",
+      "required": ["seed", "found_at_exec"],
+      "additionalProperties": false,
+      "properties": {"seed": {"type": "integer"}, "found_at_exec": {"type": "integer", "minimum": 0}}
+    },
+    "crash": {
+      "type": "object",
+      "required": ["exit", "signal", "pid", "rip", "addr"],
+      "additionalProperties": false,
+      "properties": {
+        "exit": {"enum": ["crash", "assert", "timeout"]},
+        "signal": {"type": "integer", "minimum": 0},
+        "pid": {"type": "integer", "minimum": 0},
+        "rip": {"$ref": "#/$defs/hex"},
+        "addr": {"$ref": "#/$defs/hex"}
+      }
+    },
+    "input": {
+      "type": "object",
+      "required": ["file", "sha256", "size", "original_size", "minimized", "case"],
+      "additionalProperties": false,
+      "properties": {
+        "file": {"const": "input.bin"},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "size": {"type": "integer", "minimum": 0},
+        "original_size": {"type": "integer", "minimum": 0},
+        "minimized": {"type": "boolean", "description": "false: the smaller case did not crash on its own (a race), and this is the one that was found"},
+        "case": {
+          "type": "object",
+          "description": "the fuzz-case.v1: the payload with its journal overrides, by number of each",
+          "required": ["file", "sha256", "preemptions", "clock", "entropy", "faults"],
+          "additionalProperties": false,
+          "properties": {
+            "file": {"const": "case.fc1"},
+            "sha256": {"$ref": "#/$defs/sha256"},
+            "preemptions": {"type": "integer", "minimum": 0},
+            "clock": {"type": "integer", "minimum": 0},
+            "entropy": {"type": "integer", "minimum": 0},
+            "faults": {"type": "integer", "minimum": 0}
+          }
+        }
+      }
+    },
+    "replay": {
+      "type": "object",
+      "required": ["accel", "epochs", "epochs_diverged", "end"],
+      "additionalProperties": false,
+      "properties": {
+        "accel": {"enum": ["kvm", "tcg"]},
+        "epochs": {"type": "integer", "minimum": 1},
+        "epochs_diverged": {"const": 0},
+        "end": {
+          "type": "object",
+          "required": ["epoch", "step"],
+          "properties": {"epoch": {"type": "integer", "minimum": 0}, "step": {"type": "integer", "minimum": 0}}
+        }
+      }
+    },
+    "bundle": {
+      "type": "object",
+      "required": ["file", "sha256", "size"],
+      "additionalProperties": false,
+      "properties": {
+        "file": {"type": "string", "pattern": "\\.laplace$"},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "size": {"type": "integer", "minimum": 1}
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "hex": {"type": "string", "pattern": "^0x[0-9a-f]+$"}
+  }
+}

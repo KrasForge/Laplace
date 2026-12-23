@@ -299,6 +299,7 @@ static int64_t regset(process_t* p, process_t* t, uint64_t type, uint64_t uiov, 
         } else {
             machine_fpu_forget(t);
             memcpy(proc_arch(t)->fpu, fp, sizeof(fp));
+            fpu_mark_used(proc_arch(t)->fpu);
             fpu_sanitize(proc_arch(t)->fpu);
         }
     }
@@ -387,6 +388,7 @@ int64_t ptrace_syscall(process_t* p, uint64_t req, int64_t pid, uint64_t addr, u
         if (!uaccess_read(p->address_space, data, fp, sizeof(fp))) return err(LX_EFAULT);
         machine_fpu_forget(t);
         memcpy(proc_arch(t)->fpu, fp, sizeof(fp));
+        fpu_mark_used(proc_arch(t)->fpu);
         fpu_sanitize(proc_arch(t)->fpu);
         return 0;
     }

@@ -1,11 +1,13 @@
 /* Laplace core: user pages in keyframes, incrementally (#244). See include/core/kfpages.h. */
 
 #include "core/kfpages.h"
+#include "core/timetravel.h"   /* tt_ram_discard */
 #include "page_store.h"
 #include "core/mm.h"
 #include "core/vm.h"
 #include "core/proc.h"
 #include "core/machine.h"
+#include "core/branch.h"
 #include "core/console.h"
 #include "checkpoint.h"
 #include "keyframe_store.h"
@@ -15,11 +17,12 @@ void* memset(void* dst, int c, size_t n);
 void* memcpy(void* dst, const void* src, size_t n);
 int   memcmp(const void* a, const void* b, size_t n);
 
-#define MAX_MF 72                       /* retained keyframes (<= 64) + the open one */
+#define MAX_MF 1100                     /* retained keyframes (<= 64), the open one, and branches (#292) */
 
 typedef struct {
     bool          used;
     bool          committed;
+    bool          branch;        /* kept to branch from, not in the ring (#292) */
     ps_manifest_t m;
     uint32_t*     pay;           /* the epoch's input payload slots (#242) */
     uint32_t      npay, paycap;
@@ -75,6 +78,10 @@ static uint32_t pow2_at_least(uint64_t n) {
 
 /* ---- Setup ---- */
 
+/* Slots are handed out in turn, so without this a RAM disk would in time hold a
+ * frame for every slot it has, and leave none to replay with. */
+static void slot_freed(uint32_t id) { tt_ram_discard(g_base + id * 8, 8); }
+
 int kfp_init(fat_block_device_t* dev, uint32_t base, uint32_t nslots) {
     for (int i = 0; i < MAX_MF; i++) {
         if (g_mf[i].m.runs) kfree(g_mf[i].m.runs);
@@ -86,6 +93,7 @@ int kfp_init(fat_block_device_t* dev, uint32_t base, uint32_t nslots) {
     g_pool_mem = kmalloc(ps_pool_bytes(nslots));
     if (!g_pool_mem) return -1;
     ps_pool_init(&g_pool, nslots, g_pool_mem);
+    g_pool.on_free = slot_freed;
     g_dev = dev;
     g_base = base;
     if (!g_extra.cap) {
@@ -135,7 +143,7 @@ static void drop_mf(int i) {
     for (uint32_t k = 0; k < g_mf[i].npay; k++) ps_unref(&g_pool, g_mf[i].pay[k]);
     g_mf[i].npay = 0;
     g_mf[i].used = false;
-    g_mf[i].committed = false;
+    g_mf[i].committed = g_mf[i].branch = false;
     if (g_ref == i) g_ref = -1;
 }
 
@@ -152,9 +160,43 @@ static bool read_slot(uint32_t id, void* data) {
     return g_dev->read_sectors(g_dev->private_data, g_base + id * 8, 8, data) == 0;
 }
 
+/* The pool is full: a slow computer takes more keyframes of the same program,
+ * each with pages of its own. Give up the oldest one, on the disk before its
+ * slots are used again (#281); the recording goes on with a shorter window. The
+ * newest one written stays: until the next is, it is what a power cut leaves. */
+static bool make_room(void) {
+    keyframe_store_t* ks = keyframe_store_get();
+    if (!ks || machine_mode() != MACHINE_LIVE || branch_on()) return false;
+    int oldest = -1;
+    uint32_t held = 0;
+    for (int i = 0; i < MAX_MF; i++) {
+        const mf_slot_t* m = &g_mf[i];
+        if (!m->used || !m->committed || m->branch) continue;
+        held++;
+        if (oldest < 0 || m->m.epoch < g_mf[oldest].m.epoch) oldest = i;
+    }
+    if (held < 2 || oldest == g_ref) return false;
+    uint64_t epoch = g_mf[oldest].m.epoch;
+    if (keyframe_store_drop(ks, epoch) != KEYFRAME_STORE_OK) {
+        panic("timetravel: cannot give up keyframe %lu", epoch);
+    }
+    drop_mf(oldest);
+    if (!g_st.given_up++) {
+        kprintf("timetravel: the page store (%u slots) is full: older keyframes are given up early; "
+                "a larger disk or pool= keeps more\n", g_pool.nslots);
+    }
+    return true;
+}
+
+static uint32_t alloc_slot(void) {
+    uint32_t id;
+    while ((id = ps_alloc(&g_pool)) == PS_NONE && make_room()) { }
+    return id;
+}
+
 /* ---- Input payloads (#242) ---- */
 
-uint32_t kfp_payload_alloc(void) { return ps_alloc(&g_pool); }
+uint32_t kfp_payload_alloc(void) { return alloc_slot(); }
 
 int kfp_payload_write(uint32_t id, const void* page) {
     write_slot(id, page);
@@ -265,7 +307,7 @@ static void add_page(ps_manifest_t* m, uint32_t pid, uint64_t va, bool known, ui
         ps_ref(&g_pool, id);
         g_st.pages_reused++;
     } else {
-        id = ps_alloc(&g_pool);
+        id = alloc_slot();
         if (id == PS_NONE) {
             panic("timetravel: the page store is full (%u slots); give the recording a larger disk",
                   g_pool.nslots);
@@ -415,6 +457,37 @@ static bool in_ring(keyframe_store_t* ks, uint64_t epoch) {
     return keyframe_ring_find(keyframe_store_ring(ks), epoch, &slot, &found) && found == epoch;
 }
 
+static void write_new_pages(void) {
+    for (uint32_t i = 0; i < g_nnew; i++) {
+        newpage_t* e = &g_new[i];
+        if (e->done) continue;
+        if (e->frame) {
+            write_slot(e->id, P2V(e->frame));
+            e->done = true;
+            continue;
+        }
+        process_t* p = proc_by_pid(e->pid);
+        uint64_t phys = p ? vmm_get_physical_addr(p->address_space, e->va) : 0;
+        if (!phys) panic("timetravel: keyframe page %lx of pid %u vanished", e->va, e->pid);
+        write_slot(e->id, P2V(phys & ~0xFFFULL));
+        e->done = true;
+    }
+}
+
+/* A branch's keyframe (#292): in the pool, not in the ring. */
+void kfp_branch_commit(void) {
+    if (g_open < 0) return;
+    write_new_pages();
+    g_mf[g_open].branch = g_mf[g_open].committed = true;
+    g_open = -1;
+    g_nnew = 0;
+}
+
+void kfp_branch_drop(uint64_t epoch) {
+    int i = find_mf(epoch);
+    if (i >= 0) drop_mf(i);
+}
+
 int kfp_writeback(void) {
     keyframe_store_t* ks = keyframe_store_get();
     if (!ks || g_open < 0) return CHECKPOINT_ERR_PARAM;
@@ -437,20 +510,7 @@ int kfp_writeback(void) {
             e->done = true;
         }
     }
-    for (uint32_t i = 0; i < g_nnew; i++) {
-        newpage_t* e = &g_new[i];
-        if (e->done) continue;
-        if (e->frame) {
-            write_slot(e->id, P2V(e->frame));
-            e->done = true;
-            continue;
-        }
-        process_t* p = proc_by_pid(e->pid);
-        uint64_t phys = p ? vmm_get_physical_addr(p->address_space, e->va) : 0;
-        if (!phys) panic("timetravel: keyframe page %lx of pid %u vanished", e->va, e->pid);
-        write_slot(e->id, P2V(phys & ~0xFFFULL));
-        e->done = true;
-    }
+    write_new_pages();
     if (keyframe_store_commit(ks, &w, epoch) != KEYFRAME_STORE_OK) return CHECKPOINT_ERR_IO;
     checkpoint_after_commit(epoch);
     g_mf[g_open].committed = true;
@@ -458,7 +518,7 @@ int kfp_writeback(void) {
     g_nnew = 0;
     /* Keyframes the ring no longer holds release their slots. */
     for (int i = 0; i < MAX_MF; i++) {
-        if (g_mf[i].used && g_mf[i].committed && !in_ring(ks, g_mf[i].m.epoch)) drop_mf(i);
+        if (g_mf[i].used && g_mf[i].committed && !g_mf[i].branch && !in_ring(ks, g_mf[i].m.epoch)) drop_mf(i);
     }
     return CHECKPOINT_OK;
 }

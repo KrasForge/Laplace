@@ -27,6 +27,7 @@ int   memcmp(const void* a, const void* b, size_t n);
 #define ST_BSY       0x80
 
 #define ATA_READ_DMA_EXT   0x25
+#define ATA_FLUSH_EXT      0xEA
 #define ATA_WRITE_DMA_EXT  0x35
 
 /* Bus-master registers of the primary channel, from BAR4. */
@@ -105,6 +106,14 @@ static bool transfer(bmide_t* b, uint32_t lba, uint32_t n, bool write) {
     ok = ok && wait_idle() && !(inb(ATA_CMD) & ST_DRQ);
     outb(b->bm + BM_STATUS, BMS_ERROR | BMS_IRQ);
     return ok;
+}
+
+int bmide_flush(void) {
+    outb(ATA_DRIVE, 0x40 | (uint8_t)(g_bm.drive << 4));
+    if (!wait_idle()) return -1;
+    outb(ATA_CMD, ATA_FLUSH_EXT);
+    for (int i = 0; i < 4; i++) (void)inb(ATA_ALTST);   /* the status is not valid for 400 ns */
+    return wait_idle() ? 0 : -1;
 }
 
 static int dev_read(void* d, uint32_t sector, uint32_t count, void* buffer) {

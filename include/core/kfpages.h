@@ -36,6 +36,7 @@ typedef struct {
     uint64_t restore_kept;      /* frames a restore kept */
     uint64_t restore_cached;    /* copied from the cache */
     uint64_t restore_read;      /* read from the pool */
+    uint64_t given_up;          /* keyframes dropped early: the pool was full */
     uint32_t slots_used;
     uint32_t slots_total;
 } kfp_stats_t;
@@ -57,6 +58,11 @@ void kfp_end_take(uint64_t epoch, uint32_t tag);
 /* Write the open keyframe: its kernel records and manifest to a slot, its new
  * pages to the pool; commit; release keyframes the ring evicted. */
 int  kfp_writeback(void);
+
+/* The same for a state kept to branch from (#292): its pages go to the pool, and
+ * it stays until it is dropped. */
+void kfp_branch_commit(void);
+void kfp_branch_drop(uint64_t epoch);
 
 /* Restoring keyframe E: harvest reusable frames from the live machine (before
  * it is torn down), then map E's pages into the rebuilt one. */

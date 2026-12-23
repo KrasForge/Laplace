@@ -3,6 +3,7 @@
 
 #include "core/timetravel.h"
 #include "core/machine.h"
+#include "core/preempt.h"
 #include "core/proc.h"
 #include "core/files.h"
 #include "core/mm.h"
@@ -24,9 +25,11 @@
 #include "core/clock.h"
 #include "core/vm.h"
 #include "core/kstate.h"
+#include "core/det.h"
 #include "core/kfpages.h"
 #include "core/kio.h"
 #include "core/fuzz.h"
+#include "core/branch.h"
 
 void* memset(void* dst, int c, size_t n);
 void* memcpy(void* dst, const void* src, size_t n);
@@ -45,9 +48,9 @@ void* memcpy(void* dst, const void* src, size_t n);
  * share per keyframe (512..4096 sectors), the pool the rest.
  */
 #define LABEL_MAGIC       0x3145434150414C4CULL   /* "LLAPACE1" */
-#define LABEL_VERSION     7   /* 2: CPUID (#241); 3: clock (#238); 4: executables (#240);
+#define LABEL_VERSION     8   /* 2: CPUID (#241); 3: clock (#238); 4: executables (#240);
                                  5: region list (#239); 6: sectioned kernel state (#243);
-                                 7: page pool (#244) */
+                                 7: page pool (#244); 8: A/B superblocks (#281) */
 #define KF_BASE           8
 #define KF_INDEX_SECTORS  4
 #define KF_SLOT_MIN       512    /* per keyframe region (x2, double-buffered) */
@@ -181,6 +184,14 @@ static int ram_write(void* d, uint32_t s, uint32_t n, const void* buf) {
     return 0;
 }
 
+void tt_ram_discard(uint32_t sector, uint32_t n) {
+    if (!g_ram_frames || sector % 8) return;
+    for (; n >= 8 && sector < g_ram_sectors; n -= 8, sector += 8) {
+        if (g_ram_frames[sector / 8]) pmm_free(g_ram_frames[sector / 8]);
+        g_ram_frames[sector / 8] = 0;
+    }
+}
+
 fat_block_device_t* tt_ram_device(uint32_t sectors) {
     uint32_t pages = (sectors + 7) / 8;
     g_ram_frames = (uint64_t*)kzalloc((uint64_t)pages * sizeof(uint64_t));
@@ -214,6 +225,17 @@ int tt_init(fat_block_device_t* dev, const tt_config_t* cfg, bool* had_keyframe)
     g_cfg = *cfg;
     uint32_t capacity = cfg->keyframes;
     geom_t g;
+    static uint8_t sector[512];
+    tt_label_t have;
+    memset(&have, 0, sizeof(have));
+    if (dev->read_sectors(dev->private_data, 0, 1, sector) == 0) memcpy(&have, sector, sizeof(have));
+    bool labelled = have.magic == LABEL_MAGIC && have.version == LABEL_VERSION && have.crc == label_crc(&have);
+    if (labelled && cfg->keep_geometry && have.capacity && have.capacity <= KEYFRAME_RING_MAX &&
+        have.capacity != capacity && geometry(dev->total_sectors, have.capacity, &g)) {
+        kprintf("timetravel: the disk holds a recording of %u keyframes: keeping that many, not %u\n",
+                have.capacity, capacity);
+        capacity = have.capacity;
+    }
     while (capacity > 2 && !geometry(dev->total_sectors, capacity, &g)) capacity--;
     if (!geometry(dev->total_sectors, capacity, &g)) {
         kprintf("timetravel: disk too small (%u sectors)\n", dev->total_sectors);
@@ -234,17 +256,10 @@ int tt_init(fat_block_device_t* dev, const tt_config_t* cfg, bool* had_keyframe)
     want.pool_slots = g.pool_slots;
     want.crc = label_crc(&want);
 
-    static uint8_t sector[512];
-    bool reuse = false;
-    if (dev->read_sectors(dev->private_data, 0, 1, sector) == 0) {
-        tt_label_t have;
-        memcpy(&have, sector, sizeof(have));
-        reuse = have.crc == label_crc(&have) && have.magic == want.magic &&
-                have.version == want.version && have.capacity == want.capacity &&
-                have.kf_slot_sectors == want.kf_slot_sectors &&
-                have.j_slot_sectors == want.j_slot_sectors && have.pool_base == want.pool_base &&
-                have.pool_slots == want.pool_slots;
-    }
+    bool reuse = labelled && have.capacity == want.capacity && have.kf_slot_sectors == want.kf_slot_sectors &&
+                 have.j_slot_sectors == want.j_slot_sectors && have.pool_base == want.pool_base &&
+                 have.pool_slots == want.pool_slots;
+    if (!reuse && cfg->no_format) return 0;
 
     if (!reuse) {
         /* A blank or foreign disk: invalidate any stale keyframe index first,
@@ -284,23 +299,28 @@ int tt_init(fat_block_device_t* dev, const tt_config_t* cfg, bool* had_keyframe)
     if (reuse && keyframe_ring_count(ring) > 0) {
         /* The retained keyframes' manifests say which pool slots are in use. */
         tt_window_t w;
-        bool all = tt_window(&w);
-        for (uint64_t e = w.oldest; all && e <= w.newest; e++) {
+        bool have = tt_window(&w);
+        for (uint64_t e = w.oldest; have && e <= w.newest; e++) {
             uint32_t slot;
             uint64_t found;
             if (!keyframe_ring_find(ring, e, &slot, &found) || found != e) continue;
             uint32_t len = 0;
             uint8_t* blob = load_blob(e, KFP_TAG, &len);
-            if (!blob || kfp_adopt(e, blob, len) != 0) all = false;
+            bool ok = blob && kfp_adopt(e, blob, len) == 0;
             if (blob) kfree(blob);
+            if (!ok) {
+                /* Only this one is lost: the others stand on their own (#281). */
+                kprintf("timetravel: keyframe %lu's page manifest is unreadable; dropped\n", e);
+                keyframe_store_forget(keyframe_store_get(), e);
+                continue;
+            }
             kio_adopt_journal(e);         /* its input payload pages (#242) */
         }
-        if (!all) kprintf("timetravel: a retained keyframe's page manifest is unreadable\n");
-        *had_keyframe = all;
+        *had_keyframe = keyframe_ring_count(ring) > 0;
     }
     kprintf("timetravel: store %s: %u keyframes x %u sectors, journal ring at %u (%u-sector "
             "slots), page pool of %u slots (%u MiB) at %u\n",
-            reuse ? "reused" : "formatted", capacity, 1 + 2 * g.slot, want.j_base, g.jslot,
+            reuse ? "reused" : "formatted", capacity, SNAPSHOT_SB_SECTORS + 2 * g.slot, want.j_base, g.jslot,
             g.pool_slots, g.pool_slots / 256, g.pool_base);
     return 0;
 }
@@ -383,13 +403,17 @@ void tt_on_tick(void) {
 }
 
 bool tt_entry_wanted(void) {
-    if (!g_ready || machine_norecord() || fuzz_pinned()) return false;
+    if (!g_ready || machine_norecord() || fuzz_pinned() || branch_on()) return false;
     return (g_wb_pending && g_ticks != g_wb_tick) || g_ticks_since_kf >= g_cfg.interval_ticks ||
            g_force_keyframe;
 }
 
 void tt_on_live_entry(void) {
     if (!g_ready || machine_norecord()) return;
+    if (branch_on()) {
+        branch_on_entry();
+        return;
+    }
     /* In-RAM fuzzing (#267): the base keyframe is taken at the first
      * fuzz_snapshot entry and written at once; after that, no keyframe is
      * taken and nothing is written until an iteration is kept. */
@@ -425,12 +449,13 @@ void tt_before_mapping_change(void) {
 }
 
 int tt_seal(void) {
-    if (!g_ready || !machine_started() || machine_mode() != MACHINE_LIVE || machine_norecord()) {
+    if (!g_ready || !machine_started() || machine_mode() != MACHINE_LIVE || machine_norecord() || branch_on()) {
         return TT_ERR_STATE;
     }
     do_writeback();
     close_epoch(machine_epoch(), machine_step());
     g_sealed = true;
+    det_seal();
     g_end_epoch = machine_epoch();
     g_end_step = machine_step();
     return TT_OK;
@@ -525,10 +550,12 @@ int tt_restore_keyframe(uint64_t epoch) {
             /* Test hook: flip a bit of XMM15, which programs rarely touch. */
             g_perturb_xmm = false;
             proc_arch(p)->fpu[FPU_XMM_OFFSET + 15 * 16] ^= 0x01;
+            fpu_mark_used(proc_arch(p)->fpu);
         }
     }
     if (kfp_map(epoch) != 0) {
-        kprintf("timetravel: keyframe %lu: its pages did not restore\n", epoch);
+        kprintf("timetravel: keyframe %lu: its pages did not restore%s\n", epoch,
+                pmm_free_frames() ? "" : " (out of memory: give the machine more, or fewer keyframes=)");
         return TT_ERR_RESTORE;
     }
 
@@ -555,7 +582,8 @@ int tt_fuzz_restore(uint64_t epoch, const uint8_t* blob, uint32_t len,
     }
     load_ctx(ctx);
     if (kfp_map(epoch) != 0) {
-        kprintf("fuzz: keyframe %lu: its pages did not restore\n", epoch);
+        kprintf("fuzz: keyframe %lu: its pages did not restore%s\n", epoch,
+                pmm_free_frames() ? "" : " (out of memory: give the machine more, or fewer keyframes=)");
         return TT_ERR_RESTORE;
     }
     machine_set_position(epoch, 0);
@@ -572,6 +600,26 @@ int tt_fuzz_restore(uint64_t epoch, const uint8_t* blob, uint32_t len,
     return TT_OK;
 }
 
+uint64_t tt_branch_take(void) {
+    static uint64_t newest;              /* epochs are never used twice */
+    kfp_begin_take();
+    checkpoint_set_epoch(newest);
+    uint64_t e = checkpoint_take();
+    if (e == 0) panic("explore: checkpoint_take failed");
+    newest = e;
+    kfp_end_take(e, KFP_TAG);
+    kfp_branch_commit();
+    checkpoint_clear_captures();
+    machine_set_position(e, 0);
+    sched_record_begin_epoch(machine_sched_record(), e);
+    ktime_begin_epoch(e);
+    kentropy_begin_epoch(e);
+    kj_begin_epoch(e);
+    kio_begin_epoch(e);
+    if (newest == 1) kfp_fuzz_track(true, 4096);
+    return e;
+}
+
 int tt_fuzz_flush(void) {
     if (!g_ready || machine_mode() != MACHINE_LIVE) return TT_ERR_STATE;
     machine_fpu_flush();
@@ -579,11 +627,20 @@ int tt_fuzz_flush(void) {
     return TT_OK;
 }
 
+static bool in_window(uint64_t epoch);
+
 int tt_adopt_end(void) {
     tt_window_t w;
     if (!tt_window(&w)) return TT_ERR_STATE;
-    g_end_epoch = w.newest;
-    g_end_step = w.end_step;
+    /* A power cut leaves the newest epoch without a journal: the recording
+     * ends where the last closed epoch does (#281). */
+    uint64_t e = w.newest, len = 0;
+    while (!in_window(e) || !tt_epoch_len(e, &len)) {
+        if (e == w.oldest) return TT_ERR_JOURNAL;
+        e--;
+    }
+    g_end_epoch = e;
+    g_end_step = len;
     g_sealed = true;
     return tt_goto(g_end_epoch, g_end_step, 0);
 }
@@ -616,7 +673,7 @@ static bool in_window(uint64_t epoch) {
     return keyframe_ring_find(keyframe_store_ring(ks), epoch, &slot, &found) && found == epoch;
 }
 
-int tt_goto(uint64_t epoch, uint64_t step, uint64_t insn) {
+static int goto_once(uint64_t epoch, uint64_t step, uint64_t insn) {
     if (!g_ready) return TT_ERR_STATE;
     if (machine_mode() == MACHINE_LIVE && !g_sealed) return TT_ERR_STATE;
     if (!in_window(epoch)) return TT_ERR_RANGE;
@@ -637,7 +694,70 @@ int tt_goto(uint64_t epoch, uint64_t step, uint64_t insn) {
     return TT_OK;
 }
 
+/* Some hypervisors lose the contents of the debug registers (core/machine.c), and
+ * a replay passes a breakpoint. What failed after that is done again, a few
+ * times: a true divergence comes each time. */
+#define LOST_TRIES 8
+static bool g_try_again = true;
+void tt_set_try_again(bool on) { g_try_again = on; }
+
+static bool lost_again(uint64_t* lost, uint64_t now, int* tries) {
+    static bool told;
+    if (!g_try_again || *lost == now || ++*tries >= LOST_TRIES) return false;
+    *lost = now;
+    if (!told) kprintf("timetravel: the hypervisor lost a breakpoint: replaying that part again\n");
+    told = true;
+    return true;
+}
+
+static int goto_found(uint64_t epoch, uint64_t step, uint64_t insn) {
+    uint64_t lost = machine_drs_lost();
+    int tries = 0;
+    for (;;) {
+        int rc = goto_once(epoch, step, insn);
+        bool good = rc == TT_OK && !kio_mismatch()->valid;
+        if (good || !lost_again(&lost, machine_drs_lost(), &tries)) return rc;
+        kio_clear_mismatch();
+    }
+}
+
+int tt_goto(uint64_t epoch, uint64_t step, uint64_t insn) {
+    int rc = goto_found(epoch, step, insn);
+    if (rc == TT_OK || !machine_insn_late()) return rc;
+    /* The instruction counter's interrupt came too late (#284): step there. */
+    machine_set_insn_fast(false);
+    rc = goto_found(epoch, step, insn);
+    machine_set_insn_fast(true);
+    return rc;
+}
+
+/* Each step is visited once, however often the epoch runs. */
+typedef struct {
+    tt_visit_fn visit;
+    void*       ctx;
+    uint64_t    next;
+} once_t;
+
+static void visit_once(void* c, uint64_t step) {
+    once_t* o = (once_t*)c;
+    if (step < o->next) return;
+    o->next = step + 1;
+    o->visit(o->ctx, step);
+}
+
+static int scan_once(uint64_t epoch, uint64_t limit, once_t* o);
+
 int tt_scan_epoch(uint64_t epoch, uint64_t limit, tt_visit_fn visit, void* ctx) {
+    once_t o = { visit, ctx, 0 };
+    uint64_t lost = machine_drs_lost();
+    int rc, tries = 0;
+    do {
+        rc = scan_once(epoch, limit, &o);
+    } while (rc != TT_OK && lost_again(&lost, machine_drs_lost(), &tries));
+    return rc;
+}
+
+static int scan_once(uint64_t epoch, uint64_t limit, once_t* o) {
     if (!g_ready) return TT_ERR_STATE;
     uint64_t len;
     if (!in_window(epoch) || !tt_epoch_len(epoch, &len)) return TT_ERR_RANGE;
@@ -647,24 +767,47 @@ int tt_scan_epoch(uint64_t epoch, uint64_t limit, tt_visit_fn visit, void* ctx) 
     if (tt_restore_keyframe(epoch) != TT_OK) return TT_ERR_RESTORE;
     if (replay_load_epoch(epoch) != 0) return TT_ERR_JOURNAL;
     if (limit == 0) return TT_OK;
-    visit(ctx, 0);
+    visit_once(o, 0);
     if (limit == 1) return TT_OK;
     /* The hook fires at every replayed entry, including the one the drive
      * stops at: driving to limit - 1 visits 1 .. limit - 1. */
-    machine_set_entry_hook(visit, ctx);
+    machine_set_entry_hook(visit_once, o);
     int rc = tt_drive(epoch, limit - 1, 0, len);
     machine_set_entry_hook(0, 0);
     return rc;
 }
 
+static int segment_length(uint64_t epoch, uint64_t step, uint64_t* insns);
+
 int tt_segment_length(uint64_t epoch, uint64_t step, uint64_t* insns) {
+    uint64_t lost = machine_drs_lost();
+    int rc, tries = 0;
+    do {
+        rc = segment_length(epoch, step, insns);
+    } while (rc != TT_OK && lost_again(&lost, machine_drs_lost(), &tries));
+    return rc;
+}
+
+static int segment_length(uint64_t epoch, uint64_t step, uint64_t* insns) {
     uint64_t len;
     if (!tt_epoch_len(epoch, &len) || step >= len) return TT_ERR_RANGE;
     int rc = tt_goto(epoch, step, 0);
     if (rc != TT_OK) return rc;
+    uint64_t skipped = 0;
+    if (machine_insn_fast()) {
+        /* At full speed first, for the rough length; then only its end is
+         * stepped (#284). */
+        machine_set_measure(true);
+        rc = tt_drive(epoch, step + 1, 0, len);
+        machine_set_measure(false);
+        if (rc != TT_OK) return rc;
+        uint64_t rough = machine_measured();
+        if (rough > 1024 && tt_goto(epoch, step, rough - 64) == TT_OK) skipped = rough - 65;
+        else if ((rc = tt_goto(epoch, step, 0)) != TT_OK) return rc;
+    }
     machine_set_count_insns(true);
     rc = tt_drive(epoch, step + 1, 0, len);
-    *insns = machine_counted_insns();
+    *insns = skipped + machine_counted_insns();
     machine_set_count_insns(false);
     if (rc == TT_OK) kreverse_set_position(epoch, step + 1);
     return rc;
@@ -679,6 +822,7 @@ int tt_resume_live(void) {
      * consumed; switching to RECORD appends the continuation after it. */
     checkpoint_set_epoch(g_end_epoch);
     machine_set_mode(MACHINE_LIVE);
+    det_unseal();
     kio_continue();
     g_sealed = false;
     return TT_OK;
@@ -720,12 +864,15 @@ static const char* leak_at(process_t* p, uint64_t rip) {
 typedef struct {
     tt_verify_t* out;
     uint64_t     budget;
+    uint64_t     since;        /* TSC: under KVM a step can take 15 us */
 } leak_scan_t;
+#define LEAK_SCAN_NS 5000000000ULL
 
 static void leak_visit(void* c, process_t* p, uint64_t rip) {
     leak_scan_t* ls = (leak_scan_t*)c;
     if (ls->out->leak_found) return;
-    if (ls->budget == 0) {
+    if (ls->budget == 0 ||
+        ((ls->budget & 1023) == 0 && clock_tsc_to_ns(clock_tsc() - ls->since) > LEAK_SCAN_NS)) {
         machine_stop_counting();   /* the window is too long to search: run the rest */
         return;
     }
@@ -753,7 +900,7 @@ static void diagnose(uint64_t epoch, uint64_t len, tt_verify_t* out) {
     out->diag_step_lo = lo;
     out->diag_step_hi = hi;
     if (tt_goto(epoch, lo, 0) != TT_OK) return;
-    leak_scan_t ls = { out, 2000000 };
+    leak_scan_t ls = { out, 2000000, clock_tsc() };
     machine_set_insn_hook(leak_visit, &ls);
     machine_set_count_insns(true);
     tt_drive(epoch, hi, 0, len);
@@ -982,7 +1129,7 @@ static int advance_to(uint64_t epoch, uint64_t step, uint64_t insn) {
         return tt_goto(epoch, step, insn);
     }
     if (!pos_before(&c, &t)) return TT_OK;   /* already there */
-    uint64_t from = machine_step();
+    uint64_t from = machine_step(), lost = machine_drs_lost();
     machine_set_target(step, insn, len);
     machine_resume();
     machine_clear_target();
@@ -990,6 +1137,7 @@ static int advance_to(uint64_t epoch, uint64_t step, uint64_t insn) {
     const machine_stop_t* st = machine_last_stop();
     kreverse_set_position(machine_epoch(), machine_step());
     if (st->reason == STOP_TARGET) return TT_OK;
+    if (machine_insn_late() || machine_drs_lost() != lost) return tt_goto(epoch, step, insn);
     if (st->reason == STOP_END && machine_at_entry() && insn > 0 && machine_step() == step + 1) {
         return TT_SEGMENT_ENDED;
     }
@@ -1047,17 +1195,29 @@ typedef struct {
     uint32_t ordinal;
     uint64_t insn;
     uint64_t dr6;
-    uint64_t insn_limit;   /* partial segment: only hits before this position */
+    uint64_t sig, rip;     /* the registers there */
+    uint64_t insn_limit;   /* partial segment: up to this position */
 } hit_log_t;
 
 static void log_hit(void* c, uint64_t segment, uint32_t ordinal, uint64_t insn, uint64_t dr6) {
     hit_log_t* h = (hit_log_t*)c;
-    if (h->insn_limit && insn >= h->insn_limit) return;
+    if (h->insn_limit && insn >= h->insn_limit) {
+        /* The breakpoint at the position itself is where we are. A store that
+         * ends there is behind us, and counts. */
+        if (insn > h->insn_limit) return;
+        machine_hwbp_t bps[MACHINE_MAX_HWBP];
+        machine_get_hwbps(bps);
+        for (int i = 0; i < MACHINE_MAX_HWBP; i++) {
+            if (bps[i].kind == 0) dr6 &= ~(1ULL << i);
+        }
+        if (!(dr6 & 0xF)) return;
+    }
     h->found = true;
     h->segment = segment;
     h->ordinal = ordinal;
     h->insn = insn;
     h->dr6 = dr6;
+    h->sig = machine_hit_sig(&h->rip);
 }
 
 static void report_hit(tt_hit_t* hit, uint64_t dr6) {
@@ -1070,9 +1230,21 @@ static void report_hit(tt_hit_t* hit, uint64_t dr6) {
     }
 }
 
+/* Go to a hit at a known position (#284), and see that it is the place: the
+ * registers are the hit's. A hit inside a string instruction belongs to the
+ * whole of it: just past it, then. */
+static bool land(uint64_t epoch, uint64_t segment, uint64_t insn, uint64_t sig, uint64_t rip) {
+    if (!insn || tt_goto(epoch, segment, insn) != TT_OK) return false;
+    const process_t* p = machine_current();
+    if (!p || p->context.rip != rip) return false;
+    if (machine_context_sig(&p->context) == sig) return true;
+    return preempt_rep_len(machine_current(), rip) && tt_stepi() == TT_OK && !machine_at_entry();
+}
+
 /* Land exactly on the `ordinal`-th hit of the segment after entry `segment`,
  * single-stepping it so the instruction position is exact. */
 static int locate_hit(uint64_t epoch, uint64_t segment, uint32_t ordinal, tt_hit_t* hit) {
+    uint64_t at = 0, sig = 0, rip = 0;
     int rc = tt_goto(epoch, segment, 0);
     if (rc != TT_OK) return rc;
     machine_set_hwbp_active(true);
@@ -1087,6 +1259,8 @@ static int locate_hit(uint64_t epoch, uint64_t segment, uint32_t ordinal, tt_hit
         }
         if (st->code >= ordinal) {
             report_hit(hit, st->dr6);
+            at = st->insn;
+            sig = machine_hit_sig(&rip);
             rc = TT_OK;
             break;
         }
@@ -1094,11 +1268,29 @@ static int locate_hit(uint64_t epoch, uint64_t segment, uint32_t ordinal, tt_hit
     machine_clear_target();
     machine_set_count_insns(false);
     machine_set_hwbp_active(false);
+    if (rc == TT_OK && preempt_rep_len(machine_current(), rip) && !land(epoch, segment, at, sig, rip)) {
+        return TT_ERR_REPLAY;
+    }
     kreverse_set_position(machine_epoch(), machine_step());
     return rc;
 }
 
-int tt_continue(tt_hit_t* hit) {
+/* A search, again from where it began if a breakpoint may have been passed. */
+static int search(int (*once)(tt_hit_t* hit), tt_hit_t* hit) {
+    tt_pos_t from;
+    tt_position(&from);
+    uint64_t lost = machine_drs_lost_silently();
+    int tries = 0;
+    for (;;) {
+        int rc = once(hit);
+        if (!lost_again(&lost, machine_drs_lost_silently(), &tries) || tt_goto_pos(&from) != TT_OK) return rc;
+    }
+}
+
+static int continue_once(tt_hit_t* hit);
+int tt_continue(tt_hit_t* hit) { return search(continue_once, hit); }
+
+static int continue_once(tt_hit_t* hit) {
     if (hit) hit->hit = false;
     if (machine_mode() != MACHINE_REPLAY || tt_at_end()) return TT_END;
     if (!machine_hwbps_set()) {
@@ -1128,9 +1320,20 @@ int tt_continue(tt_hit_t* hit) {
         g_stats.replayed_steps += machine_step() - from;
         const machine_stop_t* st = machine_last_stop();
         if (st->reason == STOP_BREAKPOINT) {
-            /* Stopped right at the hit; re-run its segment to learn the
-             * exact instruction position. */
-            return locate_hit(p.epoch, machine_step(), (uint32_t)st->code, hit);
+            /* Stopped right at the hit. Its exact position is known from the
+             * instruction counter, or from running its segment again. */
+            uint64_t rip, at = st->insn, dr6 = st->dr6, sig = machine_hit_sig(&rip), seg = machine_step();
+            uint32_t ordinal = (uint32_t)st->code;
+            if (at && !preempt_rep_len(machine_current(), rip)) {
+                report_hit(hit, dr6);
+                kreverse_set_position(p.epoch, seg);
+                return TT_OK;
+            }
+            if (land(p.epoch, seg, at, sig, rip)) {
+                report_hit(hit, dr6);
+                return TT_OK;
+            }
+            return locate_hit(p.epoch, seg, ordinal, hit);
         }
         if (st->reason != STOP_TARGET) return TT_ERR_REPLAY;
         kreverse_set_position(machine_epoch(), machine_step());
@@ -1153,7 +1356,10 @@ static int scan_hits(uint64_t epoch, uint64_t limit, hit_log_t* log) {
     return rc;
 }
 
-int tt_reverse_continue(tt_hit_t* hit) {
+static int reverse_once(tt_hit_t* hit);
+int tt_reverse_continue(tt_hit_t* hit) { return search(reverse_once, hit); }
+
+static int reverse_once(tt_hit_t* hit) {
     if (hit) hit->hit = false;
     tt_pos_t p;
     tt_position(&p);
@@ -1171,7 +1377,7 @@ int tt_reverse_continue(tt_hit_t* hit) {
         log.insn_limit = p.insn;
         int rc = tt_goto(p.epoch, p.step, 0);
         if (rc != TT_OK) return rc;
-        machine_set_count_insns(true);
+        machine_set_count_insns(!machine_insn_fast());
         machine_set_hit_hook(log_hit, &log);
         machine_set_hwbp_active(true);
         rc = advance_to(p.epoch, p.step, p.insn);
@@ -1180,7 +1386,7 @@ int tt_reverse_continue(tt_hit_t* hit) {
         machine_set_count_insns(false);
         if (rc != TT_OK) return rc;
         if (log.found) {
-            rc = tt_goto(p.epoch, p.step, log.insn);
+            rc = land(p.epoch, p.step, log.insn, log.sig, log.rip) ? TT_OK : TT_ERR_REPLAY;
             report_hit(hit, log.dr6);
             return rc;
         }
@@ -1192,7 +1398,13 @@ int tt_reverse_continue(tt_hit_t* hit) {
         hit_log_t log = { 0 };
         int rc = scan_hits(epoch, limit, &log);
         if (rc != TT_OK) return rc;
-        if (log.found) return locate_hit(epoch, log.segment, log.ordinal, hit);
+        if (log.found) {
+            if (land(epoch, log.segment, log.insn, log.sig, log.rip)) {
+                report_hit(hit, log.dr6);
+                return TT_OK;
+            }
+            return locate_hit(epoch, log.segment, log.ordinal, hit);
+        }
         if (!neighbour_epoch(epoch, false, &epoch)) break;
         if (!tt_epoch_len(epoch, &limit)) return TT_ERR_JOURNAL;
     }
@@ -1221,7 +1433,8 @@ typedef struct {
     bool        found;
     uint64_t    segment;   /* the latest change: in the segment after this entry, */
     uint32_t    ordinal;   /*   at its ordinal-th hit; 0: the entry's handling */
-    uint64_t    insn;      /*   and where in it, when it was single-stepped */
+    uint64_t    insn;      /*   and where in it, when that is known */
+    uint64_t    sig, rip;  /*   with these registers */
     watch_val_t to;        /*   and what it left */
 } watch_t;
 
@@ -1252,7 +1465,10 @@ static void watch_hit(void* c, uint64_t segment, uint32_t ordinal, uint64_t insn
     bool before = w->found;
     w->found = false;
     watch_look(w, segment, ordinal);
-    if (w->found) w->insn = insn;
+    if (w->found) {
+        w->insn = insn;
+        w->sig = machine_hit_sig(&w->rip);
+    }
     w->found |= before;
 }
 
@@ -1325,7 +1541,7 @@ static int part_change(watch_t* w, uint64_t epoch, uint64_t seg, uint64_t limit)
     }
     w->found = false;
     w->v = watch_probe(w);
-    machine_set_count_insns(true);
+    machine_set_count_insns(!machine_insn_fast());
     machine_set_segment_hook(watch_segment, w);
     machine_set_hit_hook(watch_hit, w);
     machine_set_hwbp_active(true);
@@ -1336,7 +1552,8 @@ static int part_change(watch_t* w, uint64_t epoch, uint64_t seg, uint64_t limit)
     machine_set_count_insns(false);
     if (rc != TT_OK) return rc;
     if (!w->found) return TT_BEGIN;
-    rc = tt_goto(epoch, seg, w->ordinal ? w->insn : 1);
+    if (!w->ordinal) rc = tt_goto(epoch, seg, 1);
+    else rc = land(epoch, seg, w->insn, w->sig, w->rip) ? TT_OK : TT_ERR_REPLAY;
     if (rc == TT_OK && watch_same(watch_probe(w), w->to)) return TT_OK;
     return step_to_change(w, epoch, seg, limit);
 }
@@ -1365,6 +1582,7 @@ static int last_change(watch_t* w) {
         if (!tt_epoch_len(epoch, &limit)) return TT_ERR_JOURNAL;
     }
     if (w->ordinal == 0) return tt_goto(epoch, w->segment, 1);
+    if (land(epoch, w->segment, w->insn, w->sig, w->rip) && watch_same(watch_probe(w), w->to)) return TT_OK;
     rc = locate_hit(epoch, w->segment, w->ordinal, 0);
     if (rc == TT_OK && watch_same(watch_probe(w), w->to)) return TT_OK;
     /* A CPU may report a string instruction's stores in groups, and other
@@ -1384,7 +1602,13 @@ int tt_last_change(uint32_t pid, uint64_t addr, uint32_t len, tt_pos_t* where) {
     machine_hwbp_t saved[MACHINE_MAX_HWBP];      /* a debugger's own */
     machine_get_hwbps(saved);
     watch_arm(&w, p ? p->tgid : pid);
-    int rc = last_change(&w);
+    tt_pos_t from;
+    tt_position(&from);
+    uint64_t lost = machine_drs_lost_silently();
+    int rc, tries = 0;
+    do {
+        rc = last_change(&w);
+    } while (lost_again(&lost, machine_drs_lost_silently(), &tries) && tt_goto_pos(&from) == TT_OK);
     machine_put_hwbps(saved);
     if (rc != TT_OK) return rc;
     tt_position(where);

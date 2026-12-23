@@ -49,11 +49,33 @@ int serial_getc(uint16_t port) {
 
 /* ---- Console ---- */
 
-void console_write(const char* s, uint32_t len) {
-    for (uint32_t i = 0; i < len; i++) {
-        if (s[i] == '\n') serial_putc(PORT_CONSOLE, '\r');
-        serial_putc(PORT_CONSOLE, s[i]);
+/* The transmitter's FIFO is filled whole when it is empty, with one string
+ * instruction: under a hypervisor every port access is an exit, and a
+ * talkative cluster (#288) spent most of its time in them. */
+#define UART_FIFO 16
+
+static void console_flush(const char* b, uint32_t n) {
+    while (n) {
+        uint32_t k = n < UART_FIFO ? n : UART_FIFO;
+        uint64_t count = k;
+        while ((inb(PORT_CONSOLE + UART_LSR) & LSR_THR_EMPTY) == 0) { }
+        n -= k;
+        __asm__ volatile("rep outsb" : "+S"(b), "+c"(count) : "d"((uint16_t)(PORT_CONSOLE + UART_DATA)) : "memory");
     }
+}
+
+void console_write(const char* s, uint32_t len) {
+    char b[128];
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < len; i++) {
+        if (n > sizeof(b) - 2) {
+            console_flush(b, n);
+            n = 0;
+        }
+        if (s[i] == '\n') b[n++] = '\r';
+        b[n++] = s[i];
+    }
+    console_flush(b, n);
 }
 
 void kputs(const char* s) {

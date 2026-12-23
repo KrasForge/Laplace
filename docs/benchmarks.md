@@ -15,8 +15,10 @@ Each workload boots twice with the `bench` kernel option:
 - once recording, with the default cadence of a keyframe every 100 ms and 64
   keyframes retained, so the window holds the whole run.
 
-After the run the kernel prints `bench:` lines. Times are the guest's TSC,
-from the start of the first program, so boot is not counted. Run times are
+After the run the kernel prints `bench:` lines. Times are the host's, from
+the start of the first program, so boot is not counted. (The two tables of CI
+and the TCG host are older: they used the guest's clock, which leaves out part of
+what traps cost. SQLite's baseline reads about a third longer in host time.) Run times are
 the fastest of three boots, because QEMU on a shared host is noisy. The
 navigation columns come from one recording.
 
@@ -79,6 +81,37 @@ breakpoint check is a #DB that KVM intercepts (a VM exit), so the cpu and
 threads rows replay 74 to 1182 times slower than they ran, and Lua, whose
 interpreter loop is preempted too, 39 times.
 
+### With a branch counter
+
+The same under KVM on a computer whose CPU gives the guest a PMU (Xeon W-1370,
+QEMU 10.2.2, fastest of 5):
+
+| workload | run ms | recorded ms | replay, as a multiple of the recorded run | before (#283, #284) |
+|---|---|---|---|---|
+| lua | 9.5 | 10.0 (1.05x) | 0.9x | 0.8x |
+| sqlite | 46.0 | 48.3 (1.05x) | 0.9x | 1.0x |
+| threads | 3.0 | 3.4 (1.14x) | 0.5x | 228x |
+| cpu | 20.0 | 20.8 (1.04x) | 0.9x | 32x |
+| alloc | 157 | 235 (1.50x) | 0.8x | 0.7x |
+
+The kernel before had a counter in its code but did not recognize this CPU's
+event. Using it costs an exit per kernel entry: timed from outside, runs are
+0 to 5% longer than with that kernel.
+
+### Finding a write in a long segment (#284)
+
+`user/linux/corrupt.c`, over ten million instructions without a system call, on
+the same computer (KVM). The store is 4.7 million instructions into its segment:
+
+| | `watch_last_write` | then `reverse_stepi` |
+|---|---|---|
+| with an instruction counter | 0.08 s | 0.05 s |
+| without (`nopmu`) | 13 s | 12 s |
+
+Both land on the same instruction. Without a counter the segment is stepped one
+instruction at a time to say where in it the store is. GitHub's runners expose no
+counter, so CI checks the positions there and not the time.
+
 ## What the numbers say
 
 - **Recording is affordable.** Real programs (Lua, SQLite) run 1.1 to 1.2x
@@ -102,8 +135,7 @@ interpreter loop is preempted too, 39 times.
   - Under TCG each such check costs two traps (RF, plus a single step,
     because TCG applies RF to a whole translated block). Elsewhere RF alone
     is used, one trap per check.
-  - A branch counter, on bare metal or a host with a vPMU (#236), would
-    remove the cost. No CI machine has one.
+  - A branch counter removes the cost (above). No CI machine has one.
 
 ## Keyframes at scale (#244)
 
@@ -123,6 +155,43 @@ interpreter loop is preempted too, 39 times.
 A keyframe's writeback follows the pages its epoch dirtied, not the resident
 size, and the retained keyframes restore and replay without the one that
 wrote most of their pages.
+
+## What a power-safe commit costs (#281)
+
+The tables above record to a RAM disk. On a real one, each keyframe waits for the
+disk to have written it, twice per superblock, or a power cut could keep the
+superblock and lose what it names. `musl_benchcpu 60` records 8 keyframes in
+about a second (KVM; btrfs on an NVMe disk; a computer busy with other work;
+fastest of 6, timed from outside):
+
+| | before #281, no flush | now |
+|---|---|---|
+| QEMU passes flushes on (`cache=writeback`, the default) | 947 ms | 1496 ms |
+| QEMU ignores them (`cache=unsafe`) | 1085 ms | 1117 ms |
+
+So the flushes cost some 70 ms a keyframe on that disk, and the rest of the change
+nothing that shows. The simulator records with `cache=unsafe`: its disks are
+thrown away if the computer goes down.
+
+## Searching for a bug of several faults (#292)
+
+`tests/qemu/multiverse_gate.py`, KVM, Xeon W-1370. The planted bug: three nodes
+with a lease, where a promise is written without fsync. It breaks the rule only
+when a leader's messages are late, it falls silent, the others elect a new one,
+and a voter loses its power at the right moment. Seeds not used while the search
+was written, on a computer busy with other work:
+
+| | searches that found it in 30 s | runs | CPU seconds for each find |
+|---|---|---|---|
+| branching from kept states | 40 of 40 | 7422 | 2.1 |
+| schedules of 4 random faults, each restarted from RAM | 19 of 24 | 17065 | 12.0 |
+
+That is 5.8 times faster, and more in truth, since the searches that gave up count
+only for the time they had. On the gate's own seeds and an idle computer it was
+5.5 to 7.7 times. The factor depends on what it is compared with: schedules of 8
+faults find this bug sooner than schedules of 4, and branching was then only 2.6
+times faster. Restarting by booting instead costs about 0.27 CPU seconds a run,
+some 35 times what a restart from RAM does.
 
 ## Budgets
 

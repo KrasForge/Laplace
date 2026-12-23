@@ -319,13 +319,15 @@ int gdbstub_handle_session(const gdbstub_ops_t* ops, gdbstub_session_t* s,
 
     /* Reverse single-step. */
     if (eq_lit(packet, plen, "bs")) {
-        if (ops && ops->reverse_step) ops->reverse_step(ops->ctx);
+        if (ops && ops->reverse_step && ops->reverse_step(ops->ctx) == GDBSTUB_FAILED)
+            return emit(out, outcap, "E01");
         return stop_reply(ops, out, outcap);
     }
 
     /* Reverse continue. */
     if (eq_lit(packet, plen, "bc")) {
-        if (ops && ops->reverse_continue) ops->reverse_continue(ops->ctx);
+        if (ops && ops->reverse_continue && ops->reverse_continue(ops->ctx) == GDBSTUB_FAILED)
+            return emit(out, outcap, "E01");
         return stop_reply(ops, out, outcap);
     }
 
@@ -333,11 +335,11 @@ int gdbstub_handle_session(const gdbstub_ops_t* ops, gdbstub_session_t* s,
 
     /* Forward execution through the recording (and live past its end). */
     if (ops->step && (eq_lit(packet, plen, "s") || has_prefix(packet, plen, "vCont;s"))) {
-        ops->step(ops->ctx);
+        if (ops->step(ops->ctx) == GDBSTUB_FAILED) return emit(out, outcap, "E01");
         return stop_reply(ops, out, outcap);
     }
     if (ops->cont && (eq_lit(packet, plen, "c") || has_prefix(packet, plen, "vCont;c"))) {
-        ops->cont(ops->ctx);
+        if (ops->cont(ops->ctx) == GDBSTUB_FAILED) return emit(out, outcap, "E01");
         return stop_reply(ops, out, outcap);
     }
     if (ops->cont && eq_lit(packet, plen, "vCont?"))

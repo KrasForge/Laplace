@@ -32,6 +32,10 @@ SECTIONS
         *(.rodata .rodata.*)
     } :image
 
+    .note.gnu.build-id : AT(ADDR(.note.gnu.build-id) - KERNEL_VMA) {
+        *(.note.gnu.build-id)
+    } :image
+
     .data ALIGN(4096) : AT(ADDR(.data) - KERNEL_VMA) {
         *(.data .data.*)
     } :image

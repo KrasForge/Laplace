@@ -2,6 +2,7 @@
  * See include/core/linux.h. */
 
 #include "core/fuzz.h"
+#include "core/sim.h"
 #include "laplace/fuzz.h"
 #include "core/linux.h"
 #include "core/machine.h"
@@ -42,6 +43,10 @@ static int64_t sys_uname(process_t* p, uint64_t buf) {
     memset(u, 0, sizeof(u));
     for (int f = 0; f < 6; f++) {
         for (int i = 0; g_uname[f][i] && i < 64; i++) u[f * 65 + i] = g_uname[f][i];
+    }
+    if (p->node) {
+        memset(u + 65, 0, 65);
+        ksnprintf(u + 65, 65, "node%u", p->node);
     }
     return put_user(p, buf, u, sizeof(u)) ? 0 : err(LX_EFAULT);
 }
@@ -127,11 +132,14 @@ static int64_t sys_arch_prctl(process_t* p, uint64_t code, uint64_t addr) {
 
 /* ---- Time and randomness (journaled) ---- */
 
+/* The wall clock of p's machine. */
+static uint64_t wall_ns(const process_t* p) { return clock_realtime_ns() + (uint64_t)sim_skew(p); }
+
 static int64_t sys_clock_gettime(process_t* p, uint64_t clk, uint64_t ts) {
     uint64_t ns;
     switch (clk) {
     case 0: case 5: case 8:       /* REALTIME, REALTIME_COARSE, REALTIME_ALARM */
-        ns = clock_realtime_ns();
+        ns = wall_ns(p);
         files_note_time(ns);
         break;
     case 1: case 4: case 6: case 7: case 9:   /* MONOTONIC*, BOOTTIME* */
@@ -145,9 +153,15 @@ static int64_t sys_clock_gettime(process_t* p, uint64_t clk, uint64_t ts) {
     return put_user(p, ts, t, sizeof(t)) ? 0 : err(LX_EFAULT);
 }
 
+static int64_t sys_clock_getres(process_t* p, uint64_t clk, uint64_t ts) {
+    if (clk > 9) return err(LX_EINVAL);
+    uint64_t t[2] = { 0, clk == 5 || clk == 6 ? 1000000 : 1 };       /* the *_COARSE ones: a tick */
+    return !ts || put_user(p, ts, t, sizeof(t)) ? 0 : err(LX_EFAULT);
+}
+
 static int64_t sys_gettimeofday(process_t* p, uint64_t tv, uint64_t tz) {
     if (tv) {
-        uint64_t ns = clock_realtime_ns();
+        uint64_t ns = wall_ns(p);
         files_note_time(ns);
         uint64_t t[2] = { ns / 1000000000ULL, (ns % 1000000000ULL) / 1000 };
         if (!put_user(p, tv, t, sizeof(t))) return err(LX_EFAULT);
@@ -160,7 +174,7 @@ static int64_t sys_gettimeofday(process_t* p, uint64_t tv, uint64_t tz) {
 }
 
 static int64_t sys_time(process_t* p, uint64_t tloc) {
-    uint64_t ns = clock_realtime_ns();
+    uint64_t ns = wall_ns(p);
     files_note_time(ns);
     int64_t s = (int64_t)(ns / 1000000000ULL);
     if (tloc && !put_user(p, tloc, &s, 8)) return err(LX_EFAULT);
@@ -209,7 +223,7 @@ static lx_after_t sys_clock_nanosleep(process_t* p, uint64_t clk, uint64_t flags
     if (realtime) {
         /* An absolute wall time: the same distance from now on the
          * monotonic clock. */
-        uint64_t wall = clock_realtime_ns();
+        uint64_t wall = wall_ns(p);
         files_note_time(wall);
         return sleep_until(p, ns > wall ? now + (ns - wall) : now);
     }
@@ -281,6 +295,7 @@ lx_after_t linux_syscall(process_t* p) {
     case LX_prlimit64:       r = sys_prlimit(p, a1, a3); break;
     case LX_getrlimit:       r = sys_prlimit(p, a0, a1); break;
     case LX_clock_gettime:   r = sys_clock_gettime(p, a0, a1); break;
+    case 229:                r = sys_clock_getres(p, a0, a1); break;
     case LX_gettimeofday:    r = sys_gettimeofday(p, a0, a1); break;
     case LX_time:            r = sys_time(p, a0); break;
     case LX_getrandom:       r = sys_getrandom(p, a0, a1); break;

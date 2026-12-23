@@ -355,16 +355,32 @@ the recording and continues live, still recording.
   them, and executing them anyway is a divergence that `verify` names. Without
   CPUID faulting (QEMU TCG), user `cpuid` runs natively: deterministic on one
   host, but a recording moved to another CPU may diverge (#241).
+- KVM inside another hypervisor sometimes brings back an older copy of the debug
+  registers on some Intel CPUs (seen on Xeon 8573C and 6973P-C). A breakpoint would
+  be at its old address: debug traps and page faults put the addresses back, and on Intel
+  under KVM an exit follows each access (`settle_drs` in `core/machine.c`). That makes a
+  loss rare, not impossible: a replay that fails after one, or a search during
+  which a breakpoint may have been passed, runs again, up to 8 times
+  (`lost_again` in `core/timetravel.c`; `sabotage=drs` tests it). A true
+  divergence comes each time. DR6
+  is then empty at 20 to 250 debug traps in a million. `debug_cause` in `core/machine.c` works
+  out what such a trap was for: a step if the instruction ran, with the
+  watchpoints it touched (`kernel/insn_access.c`), else the breakpoint at rip.
+  With several watchpoints and no single-stepping, it cannot tell which one was
+  hit, and reports them all. `sabotage=dr6`
+  empties DR6 and clears the addresses at every 97th trap.
 - The page pool must hold every distinct page the retained keyframes need:
   resident memory plus what the window's epochs dirtied. A full pool stops the
   recording with a message naming its size; give it a larger disk (or `pool=`
-  for the RAM disk).
+  for the RAM disk). The RAM disk uses the machine's own memory, for as many
+  pages as the retained keyframes hold; when that runs out, a replay says so.
 - An epoch that maps a lot of new memory (a program filling its heap) has a
   keyframe at each end that differ in most pages, so replaying across it
   rereads those pages from the pool.
 - x87, SSE, and AVX are saved (XSAVE with XCR0 = x87|SSE|AVX, or FXSAVE);
   AVX-512 and the XSAVE optimizations (XSAVEOPT, XSAVEC, XGETBV1) are not
-  offered to programs.
+  offered to programs. XSAVE also stores which registers are in use
+  (XSTATE_BV), so programs can see that, and keyframes and replays keep it.
 - Recorded history is read-only: gdb memory and register writes are refused.
 - The workloads are the embedded programs in `user/laplace/` (Laplace ABI) and
   `user/linux/` (unmodified static musl programs, Linux ABI).

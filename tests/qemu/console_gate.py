@@ -149,15 +149,24 @@ def lua_session():
         os.unlink(seed)
 
 
-def pipeline():
+def pipeline_run(ms):
     r = subprocess.run(
         [QEMU, "-m", "512M", "-display", "none", "-no-reboot",
          "-kernel", os.path.join(ROOT, "build", "laplace.elf"),
-         "-append", "run=musl_pipeline interval=3 keyframes=64 selftest exit",
+         "-append", f"run=musl_pipeline interval={ms} keyframes=64 selftest exit",
          "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
          "-serial", "stdio", "-serial", "null", "-serial", "null"],
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900, cwd=ROOT)
-    text = r.stdout.decode(errors="replace").replace("\r", "")
+    return r.stdout.decode(errors="replace").replace("\r", "")
+
+
+def pipeline():
+    # The interval is in real time and the work is not: a busy computer takes more keyframes than are kept.
+    for ms in (3, 9, 27):
+        text = pipeline_run(ms)
+        if re.search(r"selftest: window epochs 1\.\.", text):
+            break
+        print(f"  [pipeline] too slow here to keep every keyframe at {ms} ms", flush=True)
     for line in text.splitlines():
         if re.search(r"^(consumer|pipeline):|selftest: (window|verify|PASSED|FAILED)", line):
             print("  [pipeline] " + line.strip()[:150], flush=True)

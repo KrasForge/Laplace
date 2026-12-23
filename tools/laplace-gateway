@@ -19,54 +19,54 @@ import argparse
 import hmac
 import json
 import os
-import socket
 import ssl
 import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import laplace_mcp_host as host  # noqa: E402
+
+try:                                      # the cluster simulator, where it is installed
+    sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    from aether.mcp_tools import TOOLS as DST
+except ImportError:
+    DST = ()
+
 MAX_REQUEST = 64 * 1024
 
 
 class Machine:
-    """The serial port: one connection, one request at a time."""
+    """The MCP server behind the gateway, one request at a time."""
 
-    def __init__(self, port, timeout):
+    def __init__(self, port, gdb_port, timeout, bundles):
         self.port, self.timeout = port, timeout
+        self.host = host.Host(None, gdb_port, bundles=bundles or "", extra=DST if bundles else ())
         self.lock = threading.Lock()
-        self.sock = self.lines = None
-
-    def close(self):
-        if self.sock is not None:
-            self.sock.close()
-        self.sock = self.lines = None
 
     def ask(self, message):
-        """Forward one message. Returns the reply line, or None for a notification."""
-        line = json.dumps(message, separators=(",", ":")).encode() + b"\n"
+        """Answer one message. Returns the reply, or None for a notification."""
+        self.host.arrived(message)
         with self.lock:
+            self.host.started(message)
+            if self.port and self.host.link is None:
+                self.host.link = host.Link("127.0.0.1", self.port, self.timeout, wait=0)
             try:
-                if self.sock is None:
-                    self.sock = socket.create_connection(("127.0.0.1", self.port), 10)
-                    self.sock.settimeout(self.timeout)
-                    self.lines = self.sock.makefile("rb")
-                self.sock.sendall(line)
-                if "id" not in message:
-                    return None
-                while True:
-                    reply = self.lines.readline()
-                    if not reply:
-                        raise ConnectionError("the machine closed its MCP port")
-                    try:
-                        if json.loads(reply).get("id") == message["id"]:
-                            return reply
-                    except (ValueError, AttributeError):
-                        continue        # not a reply: the port is a serial line
+                reply = self.host.handle(message)
             except OSError:
-                # A late reply must not become the answer to the next request.
-                self.close()
+                self.drop()
                 raise
+            if self.host.broken:
+                # A late reply must not become the answer to the next request.
+                self.drop()
+                raise ConnectionError(self.host.broken)
+            return None if reply is None else json.dumps(reply, separators=(",", ":")).encode()
+
+    def drop(self):
+        if self.host.machine is None and self.host.link is not None:
+            self.host.link.close()
+            self.host.link = None
 
 
 class Server(ThreadingHTTPServer):
@@ -175,7 +175,11 @@ def tls_contexts(cert, key, client_ca):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--listen", default="127.0.0.1:1236", metavar="HOST:PORT")
-    ap.add_argument("--upstream-port", type=int, default=2236, help="the VM's COM3 port on 127.0.0.1")
+    ap.add_argument("--upstream-port", type=int, default=2236,
+                    help="the VM's COM3 port on 127.0.0.1; 0: no machine but the bundles clients load")
+    ap.add_argument("--upstream-gdb-port", type=int, default=None,
+                    help="its COM2 port on 127.0.0.1, for the tools that need symbols")
+    ap.add_argument("--bundles", metavar="DIR", help="let clients open the .laplace bundles in DIR (default: none)")
     ap.add_argument("--timeout", type=float, default=600, help="seconds the machine may take for one request")
     for name, text in (("cert", "server certificate"), ("key", "its key"), ("client-ca", "CA of the client certificates"),
                        ("token-file", "file with the bearer token")):
@@ -187,8 +191,9 @@ def main():
         sys.exit("laplace-gateway: the token needs at least 32 characters")
     contexts = tls_contexts(args.cert, args.key, args.client_ca)
     contexts()
-    host, _, port = args.listen.rpartition(":")
-    server = Server((host, int(port)), Machine(args.upstream_port, args.timeout), token, contexts)
+    address, _, port = args.listen.rpartition(":")
+    machine = Machine(args.upstream_port, args.upstream_gdb_port, args.timeout, args.bundles)
+    server = Server((address, int(port)), machine, token, contexts)
     sys.stderr.write(f"laplace-gateway: MCP on https://{args.listen}/mcp at {time.strftime('%F %T')}\n")
     server.serve_forever()
 

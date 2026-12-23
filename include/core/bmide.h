@@ -22,4 +22,7 @@
  * when the controller has no bus master or the test fails (keep `pio`). */
 fat_block_device_t* bmide_boot_bind(fat_block_device_t* pio);
 
+/* The drive's write cache to the disk (#281). 0 on success. */
+int bmide_flush(void);
+
 #endif /* CORE_BMIDE_H */

@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Host-side unit test: laplace.bundle-v1 archives (#281), without a machine."""
+
+import json
+import os
+import pathlib
+import random
+import re
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import laplace_bundle as lb  # noqa: E402
+
+FAILS = 0
+
+
+def check(good, what):
+    global FAILS
+    print(("  ok:   " if good else "  FAIL: ") + what)
+    FAILS += not good
+
+
+def refused(path, d):
+    try:
+        lb.unpack(str(path), str(d))
+    except lb.BundleError:
+        return True
+    return False
+
+
+def valid(schema, v, root):
+    """The few JSON Schema keywords the manifest's schema uses."""
+    if "$ref" in schema:
+        return valid(root["$defs"][schema["$ref"].rsplit("/", 1)[1]], v, root)
+    types = {"object": dict, "string": str, "integer": int, "array": list, "null": type(None), "boolean": bool}
+    t = schema.get("type")
+    if t and not any(isinstance(v, types[x]) for x in ([t] if isinstance(t, str) else t)):
+        return False
+    if "const" in schema and v != schema["const"] or "enum" in schema and v not in schema["enum"]:
+        return False
+    if "pattern" in schema and isinstance(v, str) and not re.search(schema["pattern"], v):
+        return False
+    if "minimum" in schema and v < schema["minimum"]:
+        return False
+    if "oneOf" in schema and sum(valid(s, v, root) for s in schema["oneOf"]) != 1:
+        return False
+    if not all(valid(s, v, root) for s in schema.get("allOf", [])):
+        return False
+    if isinstance(v, dict):
+        props = schema.get("properties", {})
+        if any(k not in v for k in schema.get("required", [])):
+            return False
+        if schema.get("additionalProperties") is False and set(v) - set(props):
+            return False
+        return all(valid(props[k], x, root) for k, x in v.items() if k in props)
+    return all(valid(schema["items"], x, root) for x in v) if isinstance(v, list) and "items" in schema else True
+
+
+def rewrite(src, dst, edit):
+    """A copy of a bundle with its members passed through edit(name, data)."""
+    with zipfile.ZipFile(src) as a, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as b:
+        for n in a.namelist():
+            for name, data in edit(n, a.read(n)):
+                b.writestr(name, data)
+
+
+def main():
+    rng = random.Random(281)
+    with tempfile.TemporaryDirectory() as t:
+        d = pathlib.Path(t)
+        disk = d / "disk.img"
+        with open(disk, "wb") as f:
+            f.truncate((8 << 20) + 1536)
+            for at in (0, 65536 * 3 - 100, 5 << 20, (8 << 20) + 1000):
+                f.seek(at)
+                f.write(rng.randbytes(536))
+        prog = d / "prog.elf"
+        (d / "p.c").write_text("int main(void) { return 0; }\n")
+        subprocess.run(["gcc", "-g", "-Wl,--build-id=0x0123456789abcdef", "-o", prog, d / "p.c"], check=True)
+        root = d / "root"
+        (root / "bin").mkdir(parents=True)
+        (root / "bin/p").write_bytes(prog.read_bytes())
+        (root / "note").write_text("hello\n")
+        subprocess.run([sys.executable, ROOT / "tools/mkcpio.py", root, d / "seed.cpio"], check=True,
+                       stdout=subprocess.DEVNULL)
+        a, b = d / "a.laplace", d / "b.laplace"
+        kw = dict(kernel=str(prog), seed=str(d / "seed.cpio"), programs=[str(prog)], append="run=x", verify=False)
+        man = lb.pack(str(a), str(disk), **kw)
+        lb.pack(str(b), str(disk), **kw)
+        check(a.read_bytes() == b.read_bytes(), "packing twice gives the same bytes")
+        schema = json.loads((ROOT / "schemas/laplace.bundle-v1.json").read_text())
+        check(valid(schema, man, schema), "the manifest matches its schema")
+        check(not valid(schema, dict(man, extra=1), schema) and not valid(schema, dict(man, kernel={}), schema),
+              "the schema refuses a wrong manifest")
+        check(man["programs"][0]["build_id"] == "0123456789abcdef" and man["programs"][0]["dwarf"],
+              "build ID and DWARF are found")
+        check([(e["file"].lstrip("/"), e["build_id"]) for e in man["seed"]["elfs"]] == [("bin/p", "0123456789abcdef")],
+              "the seed image's programs are listed with theirs")
+        _, files = lb.unpack(str(a), str(d / "out"))
+        check(pathlib.Path(files["disk"]).read_bytes() == disk.read_bytes(), "the disk comes back whole")
+        check(a.stat().st_size < 100_000, f"holes take no room ({a.stat().st_size} bytes for an 8 MiB disk)")
+
+        # Damage: any flipped byte of a stored part, or a wrong member.
+        flips = 0
+        raw = a.read_bytes()
+        bad = d / "bad.laplace"
+        silent = 0
+        for _ in range(300):
+            i = rng.randrange(len(raw))
+            bad.write_bytes(raw[:i] + bytes([raw[i] ^ (1 << rng.randrange(8))]) + raw[i + 1:])
+            try:
+                m2, f2 = lb.unpack(str(bad), str(d / "o2"))
+                same = m2 == man and all(pathlib.Path(f2[k]).read_bytes() == pathlib.Path(files[k]).read_bytes()
+                                         for k in ("disk", "kernel", "seed"))
+                silent += not same
+            except lb.BundleError:
+                flips += 1
+        check(silent == 0, f"no flipped bit changes a part unnoticed ({flips} of 300 refused, the rest harmless)")
+        for what, edit in [
+            ("a changed kernel", lambda n, x: [(n, x[:-1] + b"!" if n == "laplace.elf" else x)]),
+            ("a changed disk", lambda n, x: [(n, x[:200] + b"!" + x[201:] if n == "disk.sparse" else x)]),
+            ("a cut disk", lambda n, x: [(n, x[:-20] if n == "disk.sparse" else x)]),
+            ("a missing seed", lambda n, x: [] if n == "seed.cpio" else [(n, x)]),
+            ("an extra member", lambda n, x: [(n, x)] + ([("../evil", b"x")] if n == "laplace.elf" else [])),
+            ("a program outside programs/", lambda n, x: [
+                ("programs/../../evil" if n.startswith("programs/") else n,
+                 x.replace(b"programs/prog.elf", b"programs/../../evil") if n == "manifest.json" else x)]),
+            ("another schema", lambda n, x: [(n, x.replace(b"bundle-v1", b"bundle-v9") if n == "manifest.json" else x)]),
+        ]:
+            rewrite(a, bad, edit)
+            check(refused(bad, d / "o3"), f"refused: {what}")
+        bad.write_bytes(raw[:len(raw) // 2])
+        check(refused(bad, d / "o3"), "refused: half a file")
+        check(not (d / "evil").exists(), "nothing was written outside the destination")
+    print("FAILED" if FAILS else "PASSED")
+    return 1 if FAILS else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

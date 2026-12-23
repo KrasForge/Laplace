@@ -97,8 +97,8 @@ address space.
 - **`continue` / `reverse-continue`** run to the next or previous hit of a
   breakpoint or watchpoint (up to four: they are the CPU's debug registers,
   scoped to the process gdb had selected when they were inserted, every thread
-  of it), or to the end
-  or start of the recording, which gdb reports as "No more reverse-execution
+  of it; with a dynamically linked program gdb takes three of them for library
+  events), or to the end or start of the recording, which gdb reports as "No more reverse-execution
   history". A watchpoint found going backward stops before the write, with the
   old value still in memory, which is what gdb expects.
 - **`continue` at the end of the recording** leaves history: the machine runs

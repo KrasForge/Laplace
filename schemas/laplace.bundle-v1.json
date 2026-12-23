@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "laplace.bundle-v1.json",
+  "title": "laplace.bundle-v1",
+  "description": "The manifest of a recording bundle (docs/bundle.md).",
+  "type": "object",
+  "required": [
+    "schema",
+    "machine",
+    "kernel",
+    "disk",
+    "programs",
+    "verify"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "laplace.bundle-v1"
+    },
+    "machine": {
+      "type": "object",
+      "required": [
+        "memory",
+        "accel",
+        "append"
+      ],
+      "properties": {
+        "memory": {
+          "type": "string",
+          "pattern": "^[0-9]{1,6}[MG]$"
+        },
+        "accel": {
+          "enum": [
+            "kvm",
+            "tcg"
+          ]
+        },
+        "append": {
+          "type": "string"
+        }
+      }
+    },
+    "kernel": {
+      "$ref": "#/$defs/part"
+    },
+    "disk": {
+      "$ref": "#/$defs/part"
+    },
+    "seed": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/part"
+        }
+      ],
+      "properties": {
+        "elfs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/part"
+          },
+          "description": "the programs inside the seed image, by path"
+        }
+      }
+    },
+    "programs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/part"
+      }
+    },
+    "verify": {
+      "description": "The cold replay made when packing; null: not verified.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "accel",
+            "epochs",
+            "epochs_diverged",
+            "end"
+          ],
+          "properties": {
+            "accel": {
+              "enum": [
+                "kvm",
+                "tcg"
+              ]
+            },
+            "epochs": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "epochs_diverged": {
+              "const": 0
+            },
+            "end": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "epoch": {
+                  "type": "integer"
+                },
+                "step": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "origin": {
+      "type": "object",
+      "description": "What made the recording (a fuzz case, a simulation), free-form."
+    }
+  },
+  "$defs": {
+    "part": {
+      "type": "object",
+      "required": [
+        "file",
+        "size",
+        "sha256"
+      ],
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "build_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]*$",
+          "description": "NT_GNU_BUILD_ID, for a debuginfo lookup; null when the ELF has none"
+        },
+        "dwarf": {
+          "type": "boolean",
+          "description": "the file has .debug_info"
+        }
+      }
+    }
+  }
+}

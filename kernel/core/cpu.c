@@ -23,6 +23,11 @@ typedef struct __attribute__((packed)) {
 static tss_t g_tss;
 static uint64_t g_gdt[7];
 
+/* NMIs (the branch counter's overflow, #245) get their own: one can arrive at
+ * SYSCALL's first kernel instruction, where the stack pointer is still the
+ * program's, and would be handled on the program's memory (#283). */
+static uint8_t g_nmi_stack[16384] __attribute__((aligned(16)));
+
 /* The trap stack: TSS.rsp0, where every user-mode trap lands. */
 static uint8_t g_trap_stack[65536] __attribute__((aligned(16)));
 extern uint64_t syscall_kernel_rsp;
@@ -39,6 +44,7 @@ static void gdt_init(void) {
     g_gdt[4] = 0x0020FA0000000000ULL;  /* 0x20 user code (DPL 3, L=1) */
 
     g_tss.rsp0 = cpu_trap_stack_top();
+    g_tss.ist[0] = (uint64_t)(g_nmi_stack + sizeof(g_nmi_stack));
     g_tss.iomap_base = sizeof(tss_t);   /* no I/O bitmap: user port I/O faults */
 
     uint64_t base = (uint64_t)&g_tss;
@@ -103,6 +109,7 @@ static void idt_set(int vec, uint64_t handler, uint8_t dpl) {
 static void idt_init(void) {
     for (int v = 0; v < 48; v++) idt_set(v, isr_stub_table[v], 0);
     /* int3 and int 0x80 are reachable from user mode. */
+    g_idt[VEC_NMI].ist = 1;
     idt_set(VEC_BREAKPOINT, isr_stub_table[VEC_BREAKPOINT], 3);
     idt_set(VEC_SYSCALL, isr_stub_table[48], 3);
     desc_ptr_t ip = { sizeof(g_idt) - 1, (uint64_t)g_idt };
@@ -194,6 +201,7 @@ bool cpu_probe_trap(trap_frame_t* f) {
     if (g_rf_probing) {
         g_rf_hits++;
         write_dr(6, 0);
+        if (read_dr(0) != f->rip) write_dr(0, f->rip);     /* an older copy came back: see machine.c */
         f->rflags |= RFLAGS_RF;
         return true;
     }

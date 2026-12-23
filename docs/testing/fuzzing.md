@@ -51,8 +51,8 @@ qemu-system-x86_64 -m 256M -display none -kernel build/laplace.elf \
     -append "run=musl_fuzzhttp"
 # ... fuzz: stopped: 1000 resets, 0 kept, median reset ... us, ..., 0 disk sectors written since the pin
 qemu-system-x86_64 -m 256M -display none -kernel build/laplace.elf \
-    -drive file=build/fuzz.img,format=raw,if=ide -serial stdio -serial tcp::1235,server,nowait \
-    -serial tcp::1236,server,nowait -append "inspect verify"
+    -drive file=build/fuzz.img,format=raw,if=ide -serial stdio -serial tcp::1235,server,nowait,nodelay \
+    -serial tcp::1236,server,nowait,nodelay -append "inspect verify"
 # inspect: verify rc=0: 2 epochs replayed, 0 diverged; gdb and MCP at the crash
 ```
 
@@ -89,13 +89,6 @@ not decode (CRC) is answered `protocol_error` without running anything
 iteration, and its overrides are applied while it runs and journaled too, so a
 replay sees the same clock values, entropy, preemptions, and failed calls.
 
-While a machine is pinned, the test case owns the schedule: the time slice no
-longer preempts anyone. A switch to the next ready process happens when a
-preemption countdown runs out, and once the countdowns are spent, any other
-process hands the CPU on at its next kernel entry. The same test case then runs
-the same way every time, and a race shows up only when a case asks for the
-interleaving that causes it.
-
 When the iteration ends, the guest fills in the result and resets in RAM. A
 crash, an assertion, a timeout, or a kept iteration writes its journal first and
 sets `flush_disk_flag`: copy the disk image before publishing the next run. With
@@ -114,6 +107,72 @@ else goes to `quarantine/` as `non_reproducible_fuzz_case` (`CrashStore` in
 
 Gate: `tests/qemu/fuzz_shm_gate.py`. Unit tests: `tests/test_fuzz_proto.c`,
 `tests/test_fuzz_proto_py.py`.
+
+## Coverage and the reference driver (#269)
+
+**Guest coverage.** Build a target with `-fsanitize-coverage=trace-pc` (GCC or
+Clang) or `-fsanitize-coverage=trace-pc-guard` (Clang), link
+`user/fuzzcov/laplace_cov.c` (not instrumented itself), and pass
+`laplace_cov_map()` as `fuzz_snapshot`'s third argument. Edges land in a 64 KiB
+map in the target's own memory. It is zero at the pin, so every reset clears it,
+and the kernel adds it into the shared map when an iteration ends. The Makefile
+builds `heisenbug`, `musl_fuzzmaze`, and later fuzz fixtures this way.
+Unmodified binaries still get the kernel's own edges, one per kernel entry (call
+site and system call), which takes no instrumentation and no breakpoints.
+
+**`tools/laplace-fuzz`** needs only python3 and qemu:
+
+```sh
+tools/laplace-fuzz --run heisenbug,noise,noise --mutate schedule,entropy --time 600 --stop-on-crash --out out/
+tools/laplace-fuzz --run musl_fuzzmaze --mutate bytes --execs 4000 --out out/
+```
+
+- A queue of test cases that reached new coverage, with newer ones favoured.
+  Novelty is AFL-style: a new coverage byte, or a byte in a hit-count bucket not
+  seen before.
+- Mutations: payload bytes (havoc: bit flips, interesting values, arithmetic,
+  block delete, insert, clone, splice), the schedule (preemption countdowns and
+  clock deltas), and entropy overrides. A test case also fixes the entropy
+  beyond its overrides: a stream derived from the case, so the same case draws
+  the same random bytes.
+- Crashes are grouped by (exit reason, rip). When one is found, the disk image
+  holding that iteration is copied at once. The case is then minimized while it
+  still reproduces: payload chunks, then each override, then countdown values.
+  The bundle is the minimized case with the recording of its own run when that
+  run reproduces and verifies. Otherwise it is the case and recording of the run
+  that found it: a race may not reproduce from its inputs alone, but its
+  recording always replays.
+- **Fail closed:** no bundle is written before a cold boot of its disk image
+  passes `verify_replay()`. `OUT/verified_crashes/NAME/` holds `input.bin` (the
+  minimized payload), `case.fc1` (with the schedule and entropy), `disk.img`,
+  `NAME.laplace` (the recording as a [bundle](../bundle.md)), and `receipt.json`
+  (`schemas/laplace.fuzz-receipt-v1.json`), which is written last and names the
+  files by SHA-256. A crash that does not verify goes to `OUT/quarantine/`.
+- A campaign needs a budget (`--execs` or `--time`). Otherwise the driver refuses
+  to start (`unbounded_fuzz_spec`). `--stats-jsonl` writes one usage line a
+  second (`execs_total`, `execs_per_sec`, `edges_covered`, `unique_crashes`,
+  `wall_ms`).
+
+Gate: `tests/qemu/fuzz_driver_gate.py`. It finds the heisenbug from an empty case
+and verifies it, and checks that coverage grows on the maze.
+
+### Native C++ targets (#286, #287)
+
+Any `LLVMFuzzerTestOneInput` runs in Laplace. `fuzz/build` compiles it with
+coverage, libstdc++'s bounds checks, and undefined-behaviour traps, and
+`--program` puts it into the machine with the libraries it needs:
+
+```sh
+fuzz/build /tmp/plan fuzz/plan_parser.cpp
+QEMU_ACCEL=kvm tools/laplace-fuzz --program /tmp/plan --time 60 --stop-on-crash --out out/
+tools/laplace-bundle open out/verified_crashes/NAME/NAME.laplace
+```
+
+`tests/qemu/fuzz_native_gate.py` goes from an empty campaign to the crash, its
+minimized input, and, through `watch_last_write`, the line that wrote past the
+end. AddressSanitizer does not run in Laplace: its shadow needs terabytes of
+address space. A heap overflow that no check stops is found when it breaks
+something; the recording then leads back to the store.
 
 ### Limits
 

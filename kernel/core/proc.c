@@ -1,9 +1,11 @@
 /* Laplace core: user processes (#220). See include/core/proc.h. */
 
 #include "core/proc.h"
+#include "core/sim.h"
 #include "core/mm.h"
 #include "core/vm.h"
 #include "core/files.h"
+#include "core/net.h"
 #include "core/ksig.h"
 #include "core/timetravel.h"
 #include "core/console.h"
@@ -49,6 +51,11 @@ extern const uint8_t user_image_musl_wiped[], user_image_musl_wiped_end[];
 extern const uint8_t user_image_musl_antidebug[], user_image_musl_antidebug_end[];
 extern const uint8_t user_image_musl_loaders[], user_image_musl_loaders_end[];
 extern const uint8_t user_image_musl_fuzzhttp[], user_image_musl_fuzzhttp_end[];
+extern const uint8_t user_image_musl_fuzzmaze[], user_image_musl_fuzzmaze_end[];
+extern const uint8_t user_image_musl_aba[], user_image_musl_aba_end[];
+extern const uint8_t user_image_musl_corrupt[], user_image_musl_corrupt_end[];
+extern const uint8_t user_image_musl_ledger[], user_image_musl_ledger_end[];
+extern const uint8_t user_image_musl_lease[], user_image_musl_lease_end[];
 
 extern const uint8_t user_image_vdso[], user_image_vdso_end[];
 
@@ -80,6 +87,11 @@ static const lp_image_t g_images[] = {
     { "musl_antidebug", user_image_musl_antidebug, user_image_musl_antidebug_end, true, 0 },
     { "musl_loaders", user_image_musl_loaders, user_image_musl_loaders_end, true, 0 },
     { "musl_fuzzhttp", user_image_musl_fuzzhttp, user_image_musl_fuzzhttp_end, true, 0 },
+    { "musl_fuzzmaze", user_image_musl_fuzzmaze, user_image_musl_fuzzmaze_end, true, 0 },
+    { "musl_aba", user_image_musl_aba, user_image_musl_aba_end, true, 0 },
+    { "musl_corrupt", user_image_musl_corrupt, user_image_musl_corrupt_end, true, 0 },
+    { "musl_ledger", user_image_musl_ledger, user_image_musl_ledger_end, true, 0 },
+    { "musl_lease", user_image_musl_lease, user_image_musl_lease_end, true, 0 },
 };
 
 const lp_image_t* proc_images(uint32_t* count) {
@@ -103,6 +115,10 @@ void proc_register_modules(const uint32_t* mbi) {
         const char* str = m[2] ? (const char*)P2V(m[2]) : "";
         char* path = g_module_paths[g_nmodules];
         uint32_t n = 0;
+        /* Too long: its end, which has the file's name. */
+        uint64_t word = 0;
+        while (str[word] && str[word] != ' ') word++;
+        if (word > sizeof(g_module_paths[0]) - 1) str += word - (sizeof(g_module_paths[0]) - 1);
         while (str[n] && str[n] != ' ' && n < sizeof(g_module_paths[0]) - 1) {
             path[n] = str[n];
             n++;
@@ -206,7 +222,7 @@ process_t* proc_next_ready(const process_t* p) {
     int start = p ? proc_index(p) : -1;
     for (uint32_t k = 1; k <= g_count; k++) {
         process_t* c = g_table[(uint32_t)(start + (int)k) % g_count];
-        if (c->state == PROCESS_STATE_READY || c->state == PROCESS_STATE_RUNNING) return c;
+        if ((c->state == PROCESS_STATE_READY || c->state == PROCESS_STATE_RUNNING) && !sim_paused(c)) return c;
     }
     return 0;
 }
@@ -290,7 +306,9 @@ uint32_t proc_group_size(uint32_t tgid) {
 }
 
 void proc_destroy_all(void) {
+    net_sim_silent(true);       /* a state is thrown away: its sockets tell nobody */
     while (g_count) proc_destroy(g_table[g_count - 1]);
+    net_sim_silent(false);
 }
 
 /* ---- ELF loading ---- */

@@ -39,23 +39,24 @@ static int            g_edge;       /* 0 none, 1 start of the recording, 2 end *
 static tt_hit_t       g_hit;
 static machine_hwbp_t g_bps[MACHINE_MAX_HWBP];   /* gdb's breakpoints, by debug register */
 
-static void moved(int rc) {
+/* The result for gdb of a move that ended with rc. */
+static int moved(int rc) {
     g_edge = rc == TT_BEGIN ? 1 : rc == TT_END ? 2 : 0;
     g_hit.hit = false;
     monitor_note_navigation();
+    return rc == TT_ERR_REPLAY || rc == TT_ERR_JOURNAL || rc == TT_ERR_RESTORE ? GDBSTUB_FAILED : 0;
 }
 
 static int op_reverse_step(void* c) {
     (void)c;
-    moved(tt_reverse_stepi());
-    return 0;
+    return moved(tt_reverse_stepi());
 }
 
 static int op_reverse_continue(void* c) {
     (void)c;
     tt_hit_t hit;
     int rc = tt_reverse_continue(&hit);
-    moved(rc);
+    int failed = moved(rc);
     g_hit = hit;
     if (rc == TT_OK && hit.hit && g_bps[hit.slot].kind != 0) {
         /* Backward, gdb expects a watchpoint to stop before the write, with
@@ -63,7 +64,7 @@ static int op_reverse_continue(void* c) {
          * the watchpoint triggered). The search lands just after the write. */
         tt_reverse_stepi();
     }
-    return 0;
+    return failed;
 }
 
 static int op_step(void* c) {
@@ -76,8 +77,7 @@ static int op_step(void* c) {
         g_hit.hit = false;
         return 0;
     }
-    moved(tt_stepi());
-    return 0;
+    return moved(tt_stepi());
 }
 
 static int op_cont(void* c) {
@@ -91,9 +91,9 @@ static int op_cont(void* c) {
     }
     tt_hit_t hit;
     int rc = tt_continue(&hit);
-    moved(rc);
+    int failed = moved(rc);
     g_hit = hit;
-    return 0;
+    return failed;
 }
 
 static process_t* thread_proc(uint32_t tid) {
@@ -247,7 +247,7 @@ static int op_libraries(void* c, uint32_t pid, char* out, uint32_t cap) {
     if (map) n += (uint32_t)ksnprintf(out + n, cap - n, " main-lm=\"0x%lx\"", map);
     n += (uint32_t)ksnprintf(out + n, cap - n, ">");
     uint64_t lm = map;
-    for (uint32_t k = 0; lm && k < 64 && n + 300 < cap; k++) {
+    for (uint32_t k = 0; lm && k < 64 && n + 330 < cap; k++) {
         uint64_t f[4];                                  /* l_addr, l_name, l_ld, l_next */
         if (!rd(p, lm, f, sizeof(f))) break;
         char name[160];
@@ -260,8 +260,8 @@ static int op_libraries(void* c, uint32_t pid, char* out, uint32_t cap) {
         if (k > 0 && name[0] && !(v && f[2] >= v->start_addr && f[2] < v->end_addr)) {
             n += (uint32_t)ksnprintf(out + n, cap - n, "<library name=\"");
             put_xml_str(out, cap, &n, name);
-            n += (uint32_t)ksnprintf(out + n, cap - n, "\" lm=\"0x%lx\" l_addr=\"0x%lx\" l_ld=\"0x%lx\"/>",
-                                     lm, f[0], f[2]);
+            n += (uint32_t)ksnprintf(out + n, cap - n, "\" lm=\"0x%lx\" l_addr=\"0x%lx\" l_ld=\"0x%lx\" lmid=\"0x%lx\"/>",
+                                     lm, f[0], f[2], rdebug);   /* gdb 15 refuses a list without lmid */
         }
         lm = f[3];
     }

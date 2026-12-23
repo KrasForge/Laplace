@@ -50,8 +50,8 @@ q = subprocess.Popen([os.environ.get("QEMU", "qemu-system-x86_64"), "-m", "256M"
                       "-kernel", "build/laplace.elf",
                       "-append", 'run="musl_forkexec parent 2 pause" interval=10 keyframes=64',
                       "-serial", f"file:{console}",
-                      "-serial", f"tcp:127.0.0.1:{gdb_port},server,nowait",
-                      "-serial", f"tcp:127.0.0.1:{mcp_port},server,nowait"])
+                      "-serial", f"tcp:127.0.0.1:{gdb_port},server,nowait,nodelay",
+                      "-serial", f"tcp:127.0.0.1:{mcp_port},server,nowait,nodelay"])
 ok = True
 try:
     for _ in range(600):

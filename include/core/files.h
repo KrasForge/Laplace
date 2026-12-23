@@ -35,6 +35,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "process.h"
+#include "memfs.h"
 #include "core/proc.h"
 #include "vmm.h"
 
@@ -98,6 +99,13 @@ void files_poll_timed_out(process_t* p);
 
 /* The machine read the wall clock (journaled): file times follow it. */
 void files_note_time(uint64_t realtime_ns);
+
+/* ---- Simulated nodes (core/sim.h) ---- */
+
+memfs_t* files_fs(void);
+/* /node<i> with its tmp, its data, and the disk behind that. 0 or -errno. */
+int      files_node_dirs(uint32_t node, uint32_t* live, uint32_t* shadow);
+void     files_node_clear_tmp(uint32_t node);
 
 /* ---- Programs ---- */
 

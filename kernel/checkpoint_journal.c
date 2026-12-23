@@ -10,6 +10,7 @@
 
 #include "crc32_ieee.h"
 #include "checkpoint_journal.h"
+#include "ab_superblock.h"
 #include <stddef.h>
 
 /* Freestanding helpers provided by the kernel. */
@@ -42,8 +43,8 @@ static int dev_write(journal_store_t* store, uint32_t sector, const void* buf) {
 }
 
 static uint32_t slot_base_sector(journal_store_t* store, uint32_t slot) {
-    /* slot 0 immediately follows the superblock; slot 1 follows slot 0. */
-    return store->base_sector + 1 + slot * store->slot_sectors;
+    /* slot 0 follows the two superblock copies; slot 1 follows slot 0. */
+    return store->base_sector + JOURNAL_SB_SECTORS + slot * store->slot_sectors;
 }
 
 /* Number of event sectors needed to hold event_count events. */
@@ -62,8 +63,9 @@ static uint32_t superblock_crc(const journal_superblock_t* sb) {
  * on a bad checksum. */
 static int read_superblock(journal_store_t* store, journal_superblock_t* sb) {
     uint8_t sec[JOURNAL_SECTOR_SIZE];
-    int rc = dev_read(store, store->base_sector, sec);
-    if (rc != JOURNAL_OK) return rc;
+    ab_state_t st;
+    if (ab_load(store->dev, store->base_sector, sec, &st) != 0) return JOURNAL_ERR_IO;
+    if (!st.valid) return JOURNAL_ERR_NO_JOURNAL;
     memcpy(sb, sec, sizeof(*sb));
     if (sb->magic != JOURNAL_SB_MAGIC) return JOURNAL_ERR_NO_JOURNAL;
     if (sb->superblock_crc != superblock_crc(sb)) return JOURNAL_ERR_CRC;
@@ -86,9 +88,7 @@ int journal_store_init(journal_store_t* store, fat_block_device_t* dev,
 
 int journal_store_format(journal_store_t* store) {
     if (!store || !store->initialized) return JOURNAL_ERR_STATE;
-    uint8_t sec[JOURNAL_SECTOR_SIZE];
     journal_superblock_t sb;
-    memset(sec, 0, sizeof(sec));
     memset(&sb, 0, sizeof(sb));
     sb.magic = JOURNAL_SB_MAGIC;
     sb.version = JOURNAL_FORMAT_VERSION;
@@ -97,8 +97,7 @@ int journal_store_format(journal_store_t* store) {
     sb.event_count = 0;
     sb.slot_crc = 0;
     sb.superblock_crc = superblock_crc(&sb);
-    memcpy(sec, &sb, sizeof(sb));
-    return dev_write(store, store->base_sector, sec);
+    return ab_format(store->dev, store->base_sector, &sb, sizeof(sb)) == 0 ? JOURNAL_OK : JOURNAL_ERR_IO;
 }
 
 int journal_store_begin(journal_store_t* store, uint64_t epoch,
@@ -198,9 +197,8 @@ int journal_store_commit(journal_writer_t* writer) {
     int rc = dev_write(store, writer->slot_base, sec);
     if (rc != JOURNAL_OK) { writer->active = false; return rc; }
 
-    /* Flip the superblock. This single write is the atomic commit point. */
+    /* Write the superblock copy that is not current: the commit point. */
     journal_superblock_t sb;
-    memset(sec, 0, sizeof(sec));
     memset(&sb, 0, sizeof(sb));
     sb.magic = JOURNAL_SB_MAGIC;
     sb.version = JOURNAL_FORMAT_VERSION;
@@ -209,8 +207,7 @@ int journal_store_commit(journal_writer_t* writer) {
     sb.event_count = writer->event_count;
     sb.slot_crc = writer->crc;
     sb.superblock_crc = superblock_crc(&sb);
-    memcpy(sec, &sb, sizeof(sb));
-    rc = dev_write(store, store->base_sector, sec);
+    rc = ab_commit(store->dev, store->base_sector, &sb, sizeof(sb)) == 0 ? JOURNAL_OK : JOURNAL_ERR_IO;
     writer->active = false;
     return rc;
 }

@@ -73,15 +73,22 @@ jobs:
           gcc -I../include -Wall -o /tmp/t_mcp    test_mcp.c                  ../kernel/mcp.c && /tmp/t_mcp
           gcc -I../include -Wall -o /tmp/t_jc     test_journal_capture.c      ../kernel/journal_capture.c ../kernel/checkpoint_journal.c && /tmp/t_jc
           gcc -I../include -Wall -o /tmp/t_ks     test_keyframe_store.c       ../kernel/keyframe_store.c ../kernel/snapshot_store.c ../kernel/keyframe_ring.c && /tmp/t_ks
+          gcc -I../include -Wall -O2 -o /tmp/t_cache test_write_cache.c      ../kernel/snapshot_store.c ../kernel/checkpoint_journal.c && /tmp/t_cache
+          gcc -I../include -Wall -O2 -o /tmp/t_torn test_torn_commit.c       ../kernel/keyframe_store.c ../kernel/snapshot_store.c ../kernel/keyframe_ring.c ../kernel/journal_ring.c ../kernel/checkpoint_journal.c && /tmp/t_torn
           gcc -I../include -Wall -o /tmp/t_ksf    test_kstate_format.c        ../kernel/kstate_format.c ../kernel/snapshot_store.c && /tmp/t_ksf
           gcc -I../include -Wall -o /tmp/t_ps     test_page_store.c           ../kernel/page_store.c ../kernel/snapshot_store.c && /tmp/t_ps
           gcc -I../include -Wall -o /tmp/t_memfs  test_memfs.c                ../kernel/memfs.c ../kernel/kstate_format.c ../kernel/snapshot_store.c && /tmp/t_memfs
           gcc -I../include -Wall -o /tmp/t_iorec  test_iorec.c                ../kernel/iorec.c && /tmp/t_iorec
           gcc -I../include -Wall -o /tmp/t_pm     test_pmatch.c               ../kernel/pmatch.c && /tmp/t_pm
           gcc -I../include -Wall -o /tmp/t_insn   test_insn.c                 ../kernel/insn.c && /tmp/t_insn
+          gcc -iquote ../include -Wall -o /tmp/t_acc test_insn_access.c       ../kernel/insn.c && /tmp/t_acc
           gcc -I../include -Wall -o /tmp/t_fzp    test_fuzz_proto.c           ../kernel/fuzz_proto.c && /tmp/t_fzp
           python3 test_fuzz_proto_py.py
           python3 test_laplace_gateway.py
+          gcc -I../include -Wall -o /tmp/t_plan   test_simplan.c              ../kernel/simplan.c && /tmp/t_plan
+          gcc -I../include -Wall -o /tmp/t_vdisk  test_vdisk.c                ../kernel/vdisk.c ../kernel/memfs.c ../kernel/kstate_format.c ../kernel/snapshot_store.c && /tmp/t_vdisk
+          python3 test_bundle.py
+          python3 test_aether.py
           gcc -I../include -Wall -o /tmp/t_rd     test_replay_driver.c        ../kernel/replay_driver.c ../kernel/replay_engine.c && /tmp/t_rd
           gcc -I../include -Wall -o /tmp/t_ds     test_divergence_scan.c      ../kernel/divergence_scan.c ../kernel/divergence.c && /tmp/t_ds
           gcc -I../include -Wall -o /tmp/t_gsl    test_gdb_serial.c           ../kernel/gdb_serial.c ../kernel/gdbstub.c ../kernel/gdbstub_sync.c && /tmp/t_gsl
@@ -151,6 +158,8 @@ jobs:
         run: bash tests/qemu/fuzz_gate.sh
       - name: A host drives test cases over ivshmem-plain; malformed runs fail closed; a crash verifies (in QEMU)
         run: python3 tests/qemu/fuzz_shm_gate.py
+      - name: tools/laplace-fuzz finds the heisenbug by schedule and entropy, minimizes and verifies it; coverage grows (in QEMU)
+        run: python3 tests/qemu/fuzz_driver_gate.py
       - name: A Lua session typed on the console and a pipeline replay byte-exact (in QEMU)
         run: python3 tests/qemu/console_gate.py
       - name: An HTTP server answers the host while recording; it and a loopback pair replay byte-exact (in QEMU)
@@ -200,6 +209,61 @@ jobs:
         run: make iso
       - name: The release tarball works on its own (make dist-test)
         run: make dist-test
+
+  # Bundles, schedule seeds, runtimes, native fuzzing, and simulated clusters
+  # (#281-#293), under KVM: thousands of runs, too slow for TCG here.
+  simulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    needs: unit-tests
+    # In parts: some of GitHub's computers are half as fast as others.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [bundles, debugger, clusters]
+    env:
+      QEMU_ACCEL: kvm
+      MUSL_CC: musl-gcc
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm musl-tools qemu-system-x86 gdb g++ rustc default-jdk-headless
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm
+      - name: Build
+        id: build
+        run: make
+      - name: Power cut at any moment of a commit leaves the keyframe before it (#281)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'bundles' }}
+        run: python3 tests/qemu/torn_gate.py
+      - name: A bundle carries a recording; an agent finds a heap corruption in one (#281, #285)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'bundles' }}
+        run: python3 tests/qemu/bundle_gate.py
+      - name: C++, Rust, CPython, and the JVM replay byte-exact, again and again (#282)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'debugger' }}
+        run: TIMES=20 python3 tests/qemu/runtimes_gate.py
+      - name: A schedule seed finds an ABA race, the same one each time (#283)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'bundles' }}
+        run: python3 tests/qemu/seed_gate.py
+      - name: watch_last_write and gdb agree over millions of instructions (#284)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'debugger' }}
+        run: python3 tests/qemu/lastwrite_gate.py
+      - name: A native C++ parser fuzzed, from the crash to the store that caused it (#286, #287)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'bundles' }}
+        run: RATE=200 python3 tests/qemu/fuzz_native_gate.py
+      - name: An hour of three nodes; 200 schedules of many faults; planted bugs found (#288, #289, #291)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'clusters' }}
+        run: SIM_SLOWER=4 python3 tests/qemu/sim_gate.py
+      - name: 10,000 faults shrink to a few; transcripts survive a rebuild; Logos runs; MCP (#290, #293)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'clusters' }}
+        run: python3 tests/qemu/transcript_gate.py
+      - name: Branching from deep states is right, and faster (#292)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'bundles' }}
+        run: python3 tests/qemu/multiverse_gate.py
 
   # The QEMU of Ubuntu 24.04 (8.2), whose emulator differs from 10's where
   # breakpoints, RF, and INT1 are concerned.

@@ -1,0 +1,15 @@
+{
+  "model": "WapAtomicCommit",
+  "scenario": "ledger",
+  "properties": {"ReadersSeeAudited": "wap", "ManifestIsPublished": "wap", "RowsConserved": "wap"},
+  "actions": {
+    "Start": null,
+    "Write": null,
+    "Complete": null,
+    "Audit": null,
+    "Refuse": null,
+    "Publish": [{"when": "disk 1 rename {n}", "do": "power 1 for 1s"}],
+    "Export": null,
+    "Die": [{"when": "disk 1 create {started}", "do": "kill 1 for 1s"}]
+  }
+}

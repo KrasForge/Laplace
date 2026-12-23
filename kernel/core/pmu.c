@@ -17,6 +17,10 @@ static uint64_t   g_event;
 static bool       g_use;            /* counting segments (#245) */
 static bool       g_segment;        /* the counter ran since the segment started */
 static uint64_t   g_start;          /* its value then */
+static uint64_t   g_from;           /* what it was last set to: the overflow is at zero */
+static uint32_t   g_isel, g_ictr;   /* the instruction counter (#284) */
+static uint64_t   g_ievent, g_ifrom;
+static bool       g_iexact, g_irun;
 static volatile uint32_t* g_apic;   /* the local APIC, for the overflow NMI */
 
 const pmu_info_t* pmu_info(void) { return &g_pmu; }
@@ -64,6 +68,20 @@ static bool probe(uint32_t sel, uint32_t ctr, uint64_t event, uint64_t* got) {
     return a == b && a >= 10000 && a < 10000 + 64;
 }
 
+/* The same for retired instructions: the loop is 20000. An exit to the
+ * hypervisor may add one to either run; that a count in user mode is exact is
+ * checked against single steps before it is used (machine.c, #284). */
+static void probe_insns(uint32_t sel, uint32_t ctr, uint64_t mode, uint64_t usr) {
+    uint64_t event = 0xC0;                                       /* INST_RETIRED.ANY_P; the same on AMD */
+    if (!cpu_wrmsr_safe(sel, 0) || !cpu_wrmsr_safe(ctr, 0) || !cpu_wrmsr_safe(sel, event | mode)) return;
+    uint64_t a = count_loop(ctr, 10000), b = count_loop(ctr, 10000);
+    cpu_wrmsr_safe(sel, 0);
+    g_iexact = a - b + 8 <= 16 && a >= 20000 && a < 20000 + 256;
+    g_isel = sel;
+    g_ictr = ctr;
+    g_ievent = event | usr;
+}
+
 void pmu_init(void) {
     find_hypervisor();
     kprintf("boot: hypervisor: %s\n", g_hypervisor[0] ? g_hypervisor : "none named");
@@ -87,15 +105,27 @@ void pmu_init(void) {
         bool branches = ((r[0] >> 24) & 0xFF) > 5 && !(r[1] & (1u << 5));   /* EBX bit 5: not available */
         if (g_pmu.version && g_pmu.counters && branches) {
             g_pmu.present = true;
-            /* BR_INST_RETIRED.CONDITIONAL (0xC4/0x01), else all branches. */
-            if (probe(0x186, 0xC1, 0xC4 | (0x01 << 8) | USR | OS | EN, &got)) {
-                g_pmu.exact_branches = true;
-                g_pmu.conditional_only = true;
-                g_event = 0xC4 | (0x01 << 8) | USR | EN;
-            } else if (probe(0x186, 0xC1, 0xC4 | USR | OS | EN, &got)) {
-                g_pmu.exact_branches = true;
-                g_event = 0xC4 | USR | EN;
+            /* From version 2 on a counter runs only while its bit is also set
+             * in IA32_PERF_GLOBAL_CTRL, which is 0 after reset. */
+            uint64_t global;
+            if (g_pmu.version >= 2 && cpu_rdmsr_safe(0x38F, &global)) {
+                cpu_wrmsr_safe(0x38F, global | (g_pmu.counters > 1 ? 3 : 1));
             }
+            /* BR_INST_RETIRED.COND, as rr counts: umask 0x01 up to Skylake,
+             * 0x11 from Ice Lake on (where 0x01 is the taken ones only, and
+             * fails the probe). Never all branches: that event also counts
+             * far branches, so every interrupt taken in user mode adds to it
+             * and two runs of one segment differ. The probe's loop, which no
+             * interrupt disturbs, cannot tell. */
+            static const uint32_t umask[] = { 0x01, 0x11 };
+            for (int i = 0; i < 2 && !g_pmu.exact_branches; i++) {
+                uint64_t event = 0xC4 | (umask[i] << 8);
+                if (probe(0x186, 0xC1, event | USR | OS | EN, &got)) {
+                    g_pmu.exact_branches = g_pmu.conditional_only = true;
+                    g_event = event | USR | EN;
+                }
+            }
+            if (g_pmu.counters > 1) probe_insns(0x187, 0xC2, USR | OS | EN, USR | EN);
             g_sel = 0x186;
             g_ctr = 0xC1;
         }
@@ -121,6 +151,7 @@ void pmu_init(void) {
             g_sel = sel;
             g_ctr = ctr;
             g_event = 0xD1 | USR | EN;
+            probe_insns(ext ? sel + 2 : sel + 1, ext ? ctr + 2 : ctr + 1, USR | OS | EN, USR | EN);
         }
     }
     if (!g_pmu.present) {
@@ -182,17 +213,36 @@ static uint64_t width_mask(void) {
     return w >= 64 ? ~0ULL : (1ULL << w) - 1;
 }
 
-void pmu_segment_start(uint64_t defer) {
-    g_segment = false;
-    if (!g_use) return;
+/* Run the counter from `defer` below its overflow. */
+static bool program(uint64_t defer) {
     cpu_wrmsr_safe(g_sel, 0);
     uint64_t start = defer ? (width_mask() + 1 - defer) & width_mask() : 0;
-    if (!cpu_wrmsr_safe(g_ctr, start)) return;
+    if (!cpu_wrmsr_safe(g_ctr, start)) return false;
     if (defer && g_apic) g_apic[APIC_LVTPC] = LVT_NMI;   /* Intel masks it after each PMI */
     if (g_pmu.version >= 2 && g_sel == 0x186) cpu_wrmsr_safe(0x390, 1);   /* clear PMC0 overflow */
-    if (!cpu_wrmsr_safe(g_sel, g_event | (defer ? EVT_INT : 0))) return;
-    g_start = start;
-    g_segment = true;
+    if (!cpu_wrmsr_safe(g_sel, g_event | (defer ? EVT_INT : 0))) return false;
+    g_from = start;
+    return true;
+}
+
+void pmu_segment_start(uint64_t defer) {
+    /* A counter that runs freely only has to be read: under KVM each access is
+     * an exit, and programming takes four. */
+    if (g_segment && !defer && !g_from && cpu_rdmsr_safe(g_ctr, &g_start)) return;
+    g_segment = g_use && program(defer);
+    g_start = g_from;
+}
+
+void pmu_segment_continue(void) {
+    uint64_t v;
+    if (g_segment && cpu_rdmsr_safe(g_ctr, &v)) g_start = v;
+}
+
+void pmu_segment_rearm(uint64_t defer) {
+    uint64_t n;
+    if (!pmu_segment_count(&n)) return;
+    g_segment = program(defer);
+    g_start = (g_from - n) & width_mask();
 }
 
 bool pmu_segment_count(uint64_t* n) {
@@ -204,8 +254,45 @@ bool pmu_segment_count(uint64_t* n) {
 
 bool pmu_take_overflow(void) {
     uint64_t v;
-    if (!g_use || !g_segment || !g_start || !cpu_rdmsr_safe(g_ctr, &v)) return false;
-    if (v >= g_start) return false;            /* not wrapped past zero yet */
+    if (!g_use || !g_segment || !g_from || !cpu_rdmsr_safe(g_ctr, &v)) return false;
+    if (v >= g_from) return false;            /* not wrapped past zero yet */
     cpu_wrmsr_safe(g_sel, g_event);            /* keep counting, without interrupts */
+    g_apic[APIC_LVTPC] = LVT_NMI;              /* the other counter's may still come */
     return true;
+}
+
+/* ---- Instruction positions (#284) ---- */
+
+bool pmu_insn_available(void) { return g_use && g_iexact; }
+
+bool pmu_insn_start(uint64_t defer) {
+    g_irun = false;
+    if (!pmu_insn_available()) return false;
+    cpu_wrmsr_safe(g_isel, 0);
+    g_ifrom = defer ? (width_mask() + 1 - defer) & width_mask() : 0;
+    if (!cpu_wrmsr_safe(g_ictr, g_ifrom)) return false;
+    if (defer) g_apic[APIC_LVTPC] = LVT_NMI;
+    if (g_pmu.version >= 2 && g_isel == 0x187) cpu_wrmsr_safe(0x390, 2);
+    g_irun = cpu_wrmsr_safe(g_isel, g_ievent | (defer ? EVT_INT : 0));
+    return g_irun;
+}
+
+bool pmu_insn_count(uint64_t* n) {
+    uint64_t v;
+    if (!g_irun || !cpu_rdmsr_safe(g_ictr, &v)) return false;
+    *n = (v - g_ifrom) & width_mask();
+    return true;
+}
+
+bool pmu_insn_take_overflow(void) {
+    uint64_t v;
+    if (!g_irun || !g_ifrom || !cpu_rdmsr_safe(g_ictr, &v) || v >= g_ifrom) return false;
+    cpu_wrmsr_safe(g_isel, g_ievent);
+    g_apic[APIC_LVTPC] = LVT_NMI;
+    return true;
+}
+
+void pmu_insn_stop(void) {
+    if (g_irun) cpu_wrmsr_safe(g_isel, 0);
+    g_irun = false;
 }

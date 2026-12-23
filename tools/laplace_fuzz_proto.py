@@ -14,12 +14,14 @@ Standard library only.
 """
 
 import ctypes
+import errno
 import mmap
 import os
 import re
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import zlib
@@ -174,11 +176,17 @@ class Shm:
         return seq
 
     def wait_done(self, seq, timeout):
-        deadline = time.time() + timeout
-        while self.get("done_seq") != seq:
-            if time.time() > deadline:
+        # A short run is over within a sleep's own overhead: poll first,
+        # unless this is the CPU the machine has to run on.
+        t = time.perf_counter()
+        spin, deadline = t + (0.002 if len(os.sched_getaffinity(0)) > 1 else 0), t + timeout
+        word = self._word("done_seq")
+        while word.value != seq:
+            t = time.perf_counter()
+            if t > deadline:
                 return False
-            time.sleep(0.0002)
+            if t > spin:
+                time.sleep(0.0001)
         return True
 
     def result(self):
@@ -203,8 +211,11 @@ def qemu_bin():
     return os.environ.get("QEMU", "qemu-system-x86_64")
 
 
-def accel_args():
-    return ["-enable-kvm", "-cpu", "host"] if os.environ.get("QEMU_ACCEL") == "kvm" else []
+def accel_args(recorded=None):
+    """QEMU_ACCEL decides. Without it, a recording made under KVM (`recorded`, from
+    a bundle's manifest) gets KVM where there is one: its programs saw that CPU."""
+    want = os.environ.get("QEMU_ACCEL") or (recorded if os.access("/dev/kvm", os.R_OK | os.W_OK) else None)
+    return ["-enable-kvm", "-cpu", "host"] if want == "kvm" else []
 
 
 class Machine:
@@ -219,7 +230,7 @@ class Machine:
         with open(self.disk, "wb") as f:
             f.truncate(disk_size)
         self.shm = Shm(self.shm_path)
-        kernel = kernel or os.path.join(ROOT, "build", "laplace.elf")
+        kernel = kernel or default_kernel()
         initrd = initrd if initrd is not None else default_seed()
         args = [qemu_bin(), *accel_args(), "-m", memory, "-display", "none", "-no-reboot",
                 "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
@@ -263,7 +274,7 @@ class Machine:
     def snapshot_disk(self, dest):
         """Copy the disk image (after a run with flush_disk_flag: the pinned
         keyframe and that iteration's journal)."""
-        shutil.copyfile(self.disk, dest)
+        copy_disk(self.disk, dest)
         return dest
 
     def stop(self, timeout=60):
@@ -291,23 +302,77 @@ VERIFY_RE = re.compile(r"inspect: verify rc=(-?\d+): (\d+) epochs replayed, (\d+
 END_RE = re.compile(r"inspect: recording of epochs (\d+)\.\.(\d+), \d+ processes at its end \(epoch (\d+) step (\d+)\)")
 
 
+def default_kernel():
+    """A release has the kernel in boot/ and the seed in seed/; a source tree in build/."""
+    kernel = os.path.join(ROOT, "boot", "laplace.elf")
+    return kernel if os.path.exists(kernel) else os.path.join(ROOT, "build", "laplace.elf")
+
+
 def default_seed():
-    seed = os.path.join(ROOT, "build", "rootfs.cpio")
-    return seed if os.path.exists(seed) else None
+    for seed in (os.path.join(ROOT, "seed", "rootfs.cpio"), os.path.join(ROOT, "build", "rootfs.cpio")):
+        if os.path.exists(seed):
+            return seed
+    return None
 
 
-def verify_replay(disk, kernel=None, timeout=900, initrd=None):
+def libraries(program):
+    """{path: the file} of the loader and libraries a program of this computer needs."""
+    listed = subprocess.run(["ldd", program], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
+    return {p: os.path.realpath(p) for p in sorted(set(re.findall(r"(/\S+) \(0x", listed)))}
+
+
+def program_seed(program, inside, out):
+    """A seed image with one program of this computer at `inside`, and the
+    loader and libraries it needs at their own paths."""
+    adds = [f"{os.path.realpath(program)}:{inside}"] + [f"{v}:{k}" for k, v in libraries(program).items()]
+    args = [sys.executable, os.path.join(ROOT, "tools", "mkcpio.py"), os.path.join(ROOT, "no-such-directory"), out]
+    for a in adds:
+        args += ["--add", a]
+    subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
+    return out
+
+
+def copy_disk(src, dst):
+    """Copy a disk image keeping its holes: shutil.copyfile fills them in on
+    some filesystems, and a 1 GiB image holds a few MiB."""
+    with open(src, "rb", buffering=0) as f, open(dst, "wb", buffering=0) as g:
+        size = os.fstat(f.fileno()).st_size
+        g.truncate(size)
+        pos = 0
+        while pos < size:
+            try:
+                start = os.lseek(f.fileno(), pos, os.SEEK_DATA)
+            except OSError as e:
+                if e.errno == errno.ENXIO:          # only a hole is left
+                    break
+                raise
+            pos = os.lseek(f.fileno(), start, os.SEEK_HOLE)
+            f.seek(start)
+            g.seek(start)
+            left = pos - start
+            while left:
+                b = f.read(min(left, 1 << 20))
+                if not b:
+                    raise OSError(errno.EIO, f"{src} shrank while it was copied")
+                view = memoryview(b)
+                while view:
+                    view = view[g.write(view):]
+                left -= len(b)
+    return dst
+
+
+def verify_replay(disk, kernel=None, timeout=900, initrd=None, memory="256M", recorded=None):
     """Boot `disk` cold and re-execute every recorded epoch byte-exact.
     Returns {"ok", "rc", "epochs", "epochs_diverged", "end"}: ok only when
     the verdict is there and nothing diverged. Works on a copy: replaying
     writes nothing, but the image stays as it was saved. The seed image
     (initrd) must be the one the recording ran with: it pins it by CRC."""
     initrd = initrd if initrd is not None else default_seed()
-    kernel = kernel or os.path.join(ROOT, "build", "laplace.elf")
+    kernel = kernel or default_kernel()
     with tempfile.TemporaryDirectory(prefix="laplace-verify-") as d:
         img = os.path.join(d, "disk.img")
-        shutil.copyfile(disk, img)
-        args = [qemu_bin(), *accel_args(), "-m", "256M", "-display", "none", "-no-reboot",
+        copy_disk(disk, img)
+        args = [qemu_bin(), *accel_args(recorded), "-m", memory, "-display", "none", "-no-reboot",
                 "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", "-kernel", kernel,
                 "-append", "inspect verify exit", "-drive", f"file={img},format=raw,if=ide,index=0",
                 *(["-initrd", initrd] if initrd else []),
@@ -347,7 +412,7 @@ class CrashStore:
         os.makedirs(raw, exist_ok=True)
         with open(os.path.join(raw, "case.fc1"), "wb") as f:
             f.write(case.encode() if isinstance(case, FuzzCase) else case)
-        shutil.copyfile(disk, os.path.join(raw, "disk.img"))
+        copy_disk(disk, os.path.join(raw, "disk.img"))
         v = self.verify(os.path.join(raw, "disk.img"))
         receipt = {"name": name, "meta": meta, "verify_replay": {k: v.get(k) for k in
                                                                 ("ok", "rc", "epochs", "epochs_diverged", "end")}}

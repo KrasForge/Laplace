@@ -122,6 +122,9 @@ const char* memfs_label(memfs_t* fs, uint32_t ino);
 int  memfs_unlink(memfs_t* fs, uint32_t cwd, const char* path, bool dir);
 int  memfs_rename(memfs_t* fs, uint32_t cwd, const char* from, const char* to);
 int  memfs_link(memfs_t* fs, uint32_t cwd, const char* from, const char* to);
+/* The same from one directory to another, and a new name for an inode. */
+int  memfs_rename_at(memfs_t* fs, uint32_t fromdir, const char* from, uint32_t todir, const char* to);
+int  memfs_link_ino(memfs_t* fs, uint32_t dir, const char* path, uint32_t ino);
 
 int64_t memfs_read(memfs_t* fs, uint32_t ino, uint64_t off, void* buf, uint64_t len);
 int64_t memfs_write(memfs_t* fs, uint32_t ino, uint64_t off, const void* buf, uint64_t len);

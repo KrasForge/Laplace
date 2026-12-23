@@ -523,11 +523,15 @@ static bool is_ancestor(memfs_t* fs, uint32_t a, uint32_t d) {
 }
 
 int memfs_rename(memfs_t* fs, uint32_t cwd, const char* from, const char* to) {
+    return memfs_rename_at(fs, cwd, from, cwd, to);
+}
+
+int memfs_rename_at(memfs_t* fs, uint32_t fromdir, const char* from, uint32_t todir, const char* to) {
     uint32_t fd, td, fl, tl;
     const char *fname, *tname;
-    int rc = memfs_parent(fs, cwd, from, &fd, &fname, &fl);
+    int rc = memfs_parent(fs, fromdir, from, &fd, &fname, &fl);
     if (rc < 0) return rc;
-    rc = memfs_parent(fs, cwd, to, &td, &tname, &tl);
+    rc = memfs_parent(fs, todir, to, &td, &tname, &tl);
     if (rc < 0) return rc;
     int fi = dir_find(node(fs, fd), fname, fl);
     if (fi < 0) return -MEMFS_ENOENT;
@@ -562,10 +566,15 @@ int memfs_link(memfs_t* fs, uint32_t cwd, const char* from, const char* to) {
     uint32_t ino;
     int rc = memfs_lookup(fs, cwd, from, false, &ino);
     if (rc < 0) return rc;
+    return memfs_link_ino(fs, cwd, to, ino);
+}
+
+int memfs_link_ino(memfs_t* fs, uint32_t dir, const char* path, uint32_t ino) {
+    if (!node(fs, ino)) return -MEMFS_ENOENT;
     if (node(fs, ino)->type == MEMFS_DIR) return -MEMFS_EINVAL;
     uint32_t d, len;
     const char* name;
-    rc = memfs_parent(fs, cwd, to, &d, &name, &len);
+    int rc = memfs_parent(fs, dir, path, &d, &name, &len);
     if (rc < 0) return rc;
     if (dir_find(node(fs, d), name, len) >= 0) return -MEMFS_EEXIST;
     rc = dir_add(fs, d, name, len, ino);

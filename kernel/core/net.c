@@ -1,6 +1,7 @@
 /* Laplace core: the network (#253). See include/core/net.h. */
 
 #include "core/net.h"
+#include "core/sim.h"
 #include "core/e1000.h"
 #include "core/kio.h"
 #include "core/kstate.h"
@@ -69,7 +70,7 @@ void net_discard_pending(void) {
 enum { T_CLOSED = 0, T_LISTEN, T_SYN_SENT, T_SYN_RCVD, T_ESTABLISHED, T_FIN_WAIT1, T_FIN_WAIT2,
        T_CLOSE_WAIT, T_LAST_ACK, T_CLOSING };
 
-#define NSOCK    64
+#define NSOCK    128
 #define RBUF     65536
 #define SBUF     65536
 #define QMAX     16
@@ -93,6 +94,9 @@ typedef struct {
     uint32_t   iss, snd_una, snd_nxt, rcv_nxt, peer_wnd;
     bool       rd_shut, wr_shut, fin_rcvd, fin_sent, connect_pending, need_arp;
     int        err;
+    uint8_t    node;             /* the simulated node it is on, or 0 */
+    bool       vnet;             /* a stream to another node: `peer` there, by its generation */
+    uint32_t   gen, peer_gen;
 } sock_t;
 
 static sock_t   g_s[NSOCK];
@@ -100,6 +104,8 @@ static uint32_t g_isn = 0x1000;
 static uint16_t g_ephemeral = 49152;
 static uint16_t g_ip_id = 1;
 static bool     g_changed;
+static uint32_t g_gen;               /* sockets made so far */
+static bool     g_silent;            /* not state: a node is losing its power */
 
 #define ARP_N 8
 typedef struct { uint32_t ip; uint8_t mac[6]; } arp_t;
@@ -112,7 +118,8 @@ bool net_changed(void) {
     return c;
 }
 
-static bool is_loop_ip(uint32_t ip) { return (ip >> 24) == 127 || ip == OUR_IP; }
+/* An address of the machine, or node, itself. */
+static bool is_loop_ip(uint32_t node, uint32_t ip) { return (ip >> 24) == 127 || ip == (node ? SIM_NET + node : OUR_IP); }
 
 /* ---- Rings ---- */
 
@@ -140,13 +147,15 @@ static bool ensure_bufs(sock_t* s) {
     return s->rbuf && (s->type != NET_SOCK_STREAM || s->sbuf);
 }
 
-static int32_t sock_alloc(int type) {
+static int32_t sock_alloc(int type, uint32_t node) {
     for (int32_t i = 0; i < NSOCK; i++) {
         if (g_s[i].used) continue;
         sock_t* s = &g_s[i];
         memset(s, 0, sizeof(*s));
         s->used = s->open = true;
         s->type = (uint8_t)type;
+        s->node = (uint8_t)node;
+        s->gen = ++g_gen;
         s->peer = s->listener = -1;
         if (!ensure_bufs(s)) {
             kfree(s->rbuf);
@@ -388,7 +397,7 @@ static void tcp_input(const uint8_t* ip, const uint8_t* t, uint32_t len) {
             return;
         }
         if (s->nq >= s->backlog || s->nq >= QMAX) return;       /* the peer retries */
-        int32_t c = sock_alloc(NET_SOCK_STREAM);
+        int32_t c = sock_alloc(NET_SOCK_STREAM, 0);
         if (c < 0) return;
         sock_t* k = &g_s[c];
         k->open = false;                                         /* until accept() */
@@ -502,11 +511,12 @@ static bool dgram_queue(sock_t* s, uint32_t ip, uint16_t port, const uint8_t* da
     return true;
 }
 
-static int32_t find_udp(uint32_t dst, uint16_t port) {
+static int32_t find_udp(uint32_t node, uint32_t dst, uint16_t port) {
     for (int32_t i = 0; i < NSOCK; i++) {
         sock_t* s = &g_s[i];
         if (s->used && s->type == NET_SOCK_DGRAM && s->bound && s->local.port == port &&
-            (s->local.ip == 0 || s->local.ip == dst || (is_loop_ip(dst) && is_loop_ip(s->local.ip)))) {
+            s->node == node && (s->local.ip == 0 || s->local.ip == dst ||
+                                (is_loop_ip(node, dst) && is_loop_ip(node, s->local.ip)))) {
             return i;
         }
     }
@@ -517,7 +527,7 @@ static void udp_input(const uint8_t* ip, const uint8_t* u, uint32_t len) {
     if (len < 8) return;
     uint32_t n = get16(u + 4);
     if (n < 8 || n > len) return;
-    int32_t i = find_udp(get32(ip + 16), get16(u + 2));
+    int32_t i = find_udp(0, get32(ip + 16), get16(u + 2));
     if (i >= 0) dgram_queue(&g_s[i], get32(ip + 12), get16(u), u + 8, n - 8);
 }
 
@@ -594,9 +604,9 @@ bool net_deliver(uint64_t step, bool idle) {
 
 static sock_t* get(int32_t s) { return s >= 0 && s < NSOCK && g_s[s].used ? &g_s[s] : 0; }
 
-int32_t net_socket(int type) {
+int32_t net_socket(int type, uint32_t node) {
     if (type != NET_SOCK_STREAM && type != NET_SOCK_DGRAM) return (int32_t)err(LX_EINVAL);
-    int32_t i = sock_alloc(type);
+    int32_t i = sock_alloc(type, node);
     return i < 0 ? (int32_t)err(LX_ENOMEM) : i;
 }
 
@@ -611,9 +621,10 @@ int net_take_error(int32_t s) {
 }
 
 static bool port_taken(uint8_t type, uint32_t ip, uint16_t port, int32_t self) {
+    uint32_t node = g_s[self].node;
     for (int32_t i = 0; i < NSOCK; i++) {
         sock_t* s = &g_s[i];
-        if (i == self || !s->used || s->type != type || !s->bound || s->local.port != port) continue;
+        if (i == self || !s->used || s->node != node || s->type != type || !s->bound || s->local.port != port) continue;
         if (s->listener >= 0) continue;                     /* a connection accepted on it */
         if (type == NET_SOCK_STREAM && s->state != T_LISTEN && s->connected) continue;
         if (s->local.ip == 0 || ip == 0 || s->local.ip == ip) return true;
@@ -635,7 +646,7 @@ int64_t net_bind(int32_t i, net_addr_t a) {
     sock_t* s = get(i);
     if (!s) return err(LX_EBADF);
     if (s->bound) return err(LX_EINVAL);
-    if (a.ip && a.ip != OUR_IP && !is_loop_ip(a.ip)) return err(E_ADDRNOTAVAIL);
+    if (a.ip && !is_loop_ip(s->node, a.ip)) return err(E_ADDRNOTAVAIL);
     if (a.port && port_taken(s->type, a.ip, a.port, i)) return err(E_ADDRINUSE);
     s->local = a;
     s->bound = true;
@@ -676,16 +687,129 @@ int64_t net_accept(int32_t i, int32_t* ns, net_addr_t* peer) {
     return NET_EBLOCK;
 }
 
-static int32_t find_loop_listener(uint16_t port) {
+static int32_t find_loop_listener(uint32_t node, uint16_t port) {
     for (int32_t i = 0; i < NSOCK; i++) {
         sock_t* s = &g_s[i];
         if (s->used && s->type == NET_SOCK_STREAM && s->state == T_LISTEN && s->local.port == port &&
-            (s->local.ip == 0 || is_loop_ip(s->local.ip))) {
+            s->node == node && (s->local.ip == 0 || is_loop_ip(node, s->local.ip))) {
             return i;
         }
     }
     return -1;
 }
+
+/* ---- Streams between simulated nodes (core/sim.h) ---- */
+
+static sock_t* by_gen(int32_t i, uint32_t gen) {
+    return i >= 0 && i < NSOCK && g_s[i].used && g_s[i].gen == gen ? &g_s[i] : 0;
+}
+
+static void vnet_send(int32_t i, uint8_t kind, const uint8_t* data, uint32_t len) {
+    if (g_silent) return;
+    const sock_t* s = &g_s[i];
+    sim_packet_t k;
+    memset(&k, 0, sizeof(k));
+    k.kind = kind;
+    k.from = s->node;
+    k.to = (uint8_t)(s->remote.ip - SIM_NET);
+    k.src = i;
+    k.sgen = s->gen;
+    k.dst = s->peer;
+    k.dgen = s->peer_gen;
+    k.sport = s->local.port;
+    k.dport = s->remote.port;
+    k.len = len;
+    k.data = (uint8_t*)(uint64_t)data;
+    sim_send(&k);
+}
+
+/* What the peer's buffer still has room for, segments under way included. */
+static uint32_t vnet_window(const sock_t* s) {
+    const sock_t* p = by_gen(s->peer, s->peer_gen);
+    uint32_t used = sim_in_flight(s->peer, s->peer_gen) + (p ? p->rlen : 0);
+    return used < RBUF ? RBUF - used : 0;
+}
+
+/* "No such connection": the answer to a segment for a socket that is gone. */
+static void vnet_refuse(const sim_packet_t* p) {
+    if (p->kind == SIM_RST) return;
+    sim_packet_t k;
+    memset(&k, 0, sizeof(k));
+    k.kind = SIM_RST;
+    k.from = p->to;
+    k.to = p->from;
+    k.src = -1;
+    k.dst = p->src;
+    k.dgen = p->sgen;
+    sim_send(&k);
+}
+
+static void vnet_fail(sock_t* s, int e) {
+    s->err = e;
+    s->state = T_CLOSED;
+    s->fin_rcvd = true;
+    g_changed = true;
+}
+
+bool net_sim_deliver(const sim_packet_t* p) {
+    if (p->kind == SIM_DGRAM) {
+        int32_t t = find_udp(p->to, SIM_NET + p->to, p->dport);
+        if (t >= 0) dgram_queue(&g_s[t], SIM_NET + p->from, p->sport, p->data, p->len);
+        return true;
+    }
+    if (p->kind == SIM_SYN) {
+        int32_t l = find_loop_listener(p->to, p->dport);
+        if (l < 0) {
+            vnet_refuse(p);
+            return true;
+        }
+        int32_t c = g_s[l].nq < g_s[l].backlog ? sock_alloc(NET_SOCK_STREAM, p->to) : -1;
+        if (c < 0) return false;                             /* the SYN is sent again */
+        sock_t* k = &g_s[c];
+        k->open = false;
+        k->listener = l;
+        k->vnet = k->bound = k->connected = true;
+        k->state = T_ESTABLISHED;
+        k->peer = p->src;
+        k->peer_gen = p->sgen;
+        k->local.ip = SIM_NET + p->to;
+        k->local.port = p->dport;
+        k->remote.ip = SIM_NET + p->from;
+        k->remote.port = p->sport;
+        g_s[l].q[g_s[l].nq++] = c;
+        g_changed = true;
+        vnet_send(c, SIM_SYNACK, 0, 0);
+        return true;
+    }
+    sock_t* k = by_gen(p->dst, p->dgen);
+    if (!k || (k->state == T_CLOSED && p->kind != SIM_RST)) {
+        vnet_refuse(p);
+        return true;
+    }
+    switch (p->kind) {
+    case SIM_SYNACK:
+        k->peer = p->src;
+        k->peer_gen = p->sgen;
+        k->state = T_ESTABLISHED;
+        k->connected = true;
+        break;
+    case SIM_DATA:
+        if (k->rd_shut) vnet_refuse(p);
+        else ring_put(k->rbuf, RBUF, k->rhead, &k->rlen, p->data, p->len);
+        break;
+    case SIM_FIN: k->fin_rcvd = true; break;
+    default: if (k->state != T_CLOSED) vnet_fail(k, k->state == T_SYN_SENT ? E_CONNREFUSED : E_CONNRESET); break;
+    }
+    g_changed = true;
+    return true;
+}
+
+void net_sim_give_up(const sim_packet_t* p) {
+    sock_t* k = by_gen(p->src, p->sgen);
+    if (k) vnet_fail(k, 110);                                /* ETIMEDOUT */
+}
+
+void net_sim_silent(bool on) { g_silent = on; }
 
 int64_t net_connect(int32_t i, net_addr_t a, bool nonblock) {
     sock_t* s = get(i);
@@ -708,11 +832,11 @@ int64_t net_connect(int32_t i, net_addr_t a, bool nonblock) {
     if (s->state != T_CLOSED) return err(LX_EINVAL);
     if (!s->bound) auto_bind(i);
     s->remote = a;
-    if (is_loop_ip(a.ip)) {
+    if (is_loop_ip(s->node, a.ip)) {
         /* Loopback: joined to a new socket in the listener's queue. */
-        int32_t l = find_loop_listener(a.port);
+        int32_t l = find_loop_listener(s->node, a.port);
         if (l < 0 || g_s[l].nq >= g_s[l].backlog) return err(E_CONNREFUSED);
-        int32_t c = sock_alloc(NET_SOCK_STREAM);
+        int32_t c = sock_alloc(NET_SOCK_STREAM, s->node);
         if (c < 0) return err(LX_ENOMEM);
         sock_t* k = &g_s[c];
         s = &g_s[i];
@@ -731,6 +855,17 @@ int64_t net_connect(int32_t i, net_addr_t a, bool nonblock) {
         g_s[l].q[g_s[l].nq++] = c;
         g_changed = true;
         return 0;
+    }
+    if (s->node) {                                           /* a simulated network (core/sim.h) */
+        if (a.ip <= SIM_NET || a.ip > SIM_NET + SIM_NODES) return err(E_NETUNREACH);
+        s->vnet = true;
+        s->local.ip = SIM_NET + s->node;
+        s->state = T_SYN_SENT;
+        s->peer = -1;
+        vnet_send(i, SIM_SYN, 0, 0);
+        if (nonblock) return err(E_INPROGRESS);
+        s->connect_pending = true;
+        return NET_EBLOCK;
     }
     if (!g_nic) return err(E_NETUNREACH);
     s->local.ip = OUR_IP;
@@ -760,9 +895,23 @@ int64_t net_send(int32_t i, const uint8_t* buf, uint32_t len, const net_addr_t* 
         if (!to && !s->connected) return err(E_DESTADDRREQ);
         if (len > 65507) return err(E_MSGSIZE);
         if (!s->bound) auto_bind(i);
-        if (is_loop_ip(d.ip)) {
-            int32_t t = find_udp(d.ip, d.port);
+        if (is_loop_ip(s->node, d.ip)) {
+            int32_t t = find_udp(s->node, d.ip, d.port);
             if (t >= 0) dgram_queue(&g_s[t], s->local.ip ? s->local.ip : 0x7F000001u, s->local.port, buf, len);
+            return len;
+        }
+        if (s->node) {
+            if (d.ip <= SIM_NET || d.ip > SIM_NET + SIM_NODES) return err(E_NETUNREACH);
+            sim_packet_t k;
+            memset(&k, 0, sizeof(k));
+            k.kind = SIM_DGRAM;
+            k.from = s->node;
+            k.to = (uint8_t)(d.ip - SIM_NET);
+            k.sport = s->local.port;
+            k.dport = d.port;
+            k.len = len;
+            k.data = (uint8_t*)(uint64_t)buf;
+            sim_send(&k);
             return len;
         }
         if (!g_nic) return err(E_NETUNREACH);
@@ -789,6 +938,12 @@ int64_t net_send(int32_t i, const uint8_t* buf, uint32_t len, const net_addr_t* 
         if (!took) return NET_EBLOCK;
         g_changed = true;
         return took;
+    }
+    if (s->vnet) {
+        uint32_t n = vnet_window(s) < len ? vnet_window(s) : len;
+        if (!n) return NET_EBLOCK;
+        vnet_send(i, SIM_DATA, buf, n);
+        return n;
     }
     uint32_t took = SBUF - s->slen < len ? SBUF - s->slen : len;
     if (!took) return NET_EBLOCK;
@@ -826,7 +981,7 @@ int64_t net_recv(int32_t i, uint8_t* buf, uint32_t cap, net_addr_t* from, bool p
             s->rlen -= n;
             g_changed = true;
             /* The window opened: tell the peer. */
-            if (!s->loop && was_full && s->state >= T_ESTABLISHED) tcp_segment(s, F_ACK, s->snd_nxt, 0, 0);
+            if (!s->loop && !s->vnet && was_full && s->state >= T_ESTABLISHED) tcp_segment(s, F_ACK, s->snd_nxt, 0, 0);
         }
         return n;
     }
@@ -847,6 +1002,7 @@ int64_t net_shutdown(int32_t i, int how) {
     if (how == 1 || how == 2) {
         s->wr_shut = true;
         if (s->loop && s->peer >= 0) g_s[s->peer].fin_rcvd = true;
+        else if (s->vnet) { if (!s->fin_sent) vnet_send(i, SIM_FIN, 0, 0); s->fin_sent = true; }
         else if (s->type == NET_SOCK_STREAM) tcp_output(s);
     }
     g_changed = true;
@@ -865,6 +1021,8 @@ void net_close(int32_t i) {
                 g_s[c->peer].peer = -1;
                 g_s[c->peer].fin_rcvd = true;
                 g_s[c->peer].err = E_CONNRESET;
+            } else if (c->vnet) {
+                vnet_send(s->q[k], SIM_RST, 0, 0);
             } else if (!c->loop && c->state >= T_SYN_RCVD) {
                 tcp_segment(c, F_RST | F_ACK, c->snd_nxt, 0, 0);
             }
@@ -878,6 +1036,11 @@ void net_close(int32_t i) {
             g_s[s->peer].peer = -1;
             g_s[s->peer].fin_rcvd = true;
         }
+        sock_free(i);
+        return;
+    }
+    if (s->vnet) {
+        if (s->state == T_ESTABLISHED && !s->fin_sent) vnet_send(i, SIM_FIN, 0, 0);
         sock_free(i);
         return;
     }
@@ -919,7 +1082,7 @@ uint32_t net_ready(int32_t i) {
     if (s->rlen || s->fin_rcvd || s->rd_shut || peer_gone || s->err) m |= 0x41;
     if (s->err) m |= 0x08;
     if (s->state == T_ESTABLISHED || s->state == T_CLOSE_WAIT) {
-        bool space = s->loop ? (s->peer >= 0 && g_s[s->peer].rlen < RBUF) : s->slen < SBUF;
+        bool space = s->loop ? (s->peer >= 0 && g_s[s->peer].rlen < RBUF) : s->vnet ? vnet_window(s) > 0 : s->slen < SBUF;
         if (space && !s->wr_shut) m |= 0x104;
     }
     if ((s->fin_rcvd && (s->wr_shut || s->state == T_CLOSED)) || (s->state == T_CLOSED && s->connected)) m |= 0x10;
@@ -928,7 +1091,7 @@ uint32_t net_ready(int32_t i) {
 
 bool net_external(int32_t i) {
     sock_t* s = get(i);
-    return s && !s->loop && g_nic;
+    return s && !s->loop && !s->node && g_nic;
 }
 
 /* ---- Keyframes ---- */
@@ -971,11 +1134,16 @@ static void canon(const sock_t* s, sock_t* c) {
     c->connect_pending = s->connect_pending;
     c->need_arp = s->need_arp;
     c->err = s->err;
+    c->node = s->node;
+    c->vnet = s->vnet;
+    c->gen = s->gen;
+    c->peer_gen = s->peer_gen;
 }
 
 static void save(ksf_writer_t* w, void* ctx) {
     (void)ctx;
     ksf_put_u32(w, g_isn);
+    ksf_put_u32(w, g_gen);
     ksf_put_u32(w, g_ephemeral | (uint32_t)g_ip_id << 16);
     ksf_put_u32(w, g_narp);
     ksf_put(w, g_arp, g_narp * sizeof(arp_t));
@@ -1001,7 +1169,7 @@ static void save(ksf_writer_t* w, void* ctx) {
 
 static int restore(ksf_reader_t* r, uint32_t version, void* ctx) {
     (void)ctx;
-    if (version != 1) return -1;
+    if (version != 2) return -1;
     for (int32_t i = 0; i < NSOCK; i++) {
         if (g_s[i].used) {
             kfree(g_s[i].rbuf);
@@ -1010,6 +1178,7 @@ static int restore(ksf_reader_t* r, uint32_t version, void* ctx) {
         memset(&g_s[i], 0, sizeof(sock_t));
     }
     g_isn = ksf_get_u32(r);
+    g_gen = ksf_get_u32(r);
     uint32_t v = ksf_get_u32(r);
     g_ephemeral = (uint16_t)v;
     g_ip_id = (uint16_t)(v >> 16);
@@ -1034,7 +1203,7 @@ static int restore(ksf_reader_t* r, uint32_t version, void* ctx) {
 
 static uint32_t checksum(void* ctx) {
     (void)ctx;
-    uint32_t head[3] = { g_isn, g_ephemeral | (uint32_t)g_ip_id << 16, g_narp };
+    uint32_t head[4] = { g_isn, g_ephemeral | (uint32_t)g_ip_id << 16, g_narp, g_gen };
     uint32_t crc = divergence_checksum(0, head, sizeof(head));
     crc = divergence_checksum(crc, g_arp, g_narp * sizeof(arp_t));
     for (int32_t i = 0; i < NSOCK; i++) {
@@ -1062,6 +1231,6 @@ void net_init(void) {
         e1000_mac(g_mac);
         kprintf("boot: network: 10.0.2.15/24, gateway 10.0.2.2; received frames are journaled inputs\n");
     }
-    static const ksf_subsys_t sub = { KS_ID_NET, "net", 1, save, restore, checksum, 0 };
+    static const ksf_subsys_t sub = { KS_ID_NET, "net", 2, save, restore, checksum, 0 };
     if (kstate_register(&sub) != KSF_OK) panic("net: cannot register its keyframe section");
 }

@@ -29,6 +29,7 @@ void ps_pool_init(ps_pool_t* p, uint32_t nslots, void* mem) {
     p->crc_ok = m + (uint64_t)nslots * 6;
     p->hint = 0;
     p->used = 0;
+    p->on_free = 0;
 }
 
 uint32_t ps_alloc(ps_pool_t* p) {
@@ -55,6 +56,7 @@ void ps_unref(ps_pool_t* p, uint32_t id) {
     if (--p->refs[id] == 0) {
         p->used--;
         p->crc_ok[id] = 0;
+        if (p->on_free) p->on_free(id);
     }
 }
 

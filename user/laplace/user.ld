@@ -18,6 +18,9 @@ SECTIONS
     .rodata : {
         *(.rodata .rodata.*)
     } :text
+    .note.gnu.build-id : {
+        *(.note.gnu.build-id)
+    } :text
 
     . = ALIGN(4096);
     .data : {

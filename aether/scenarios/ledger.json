@@ -1,0 +1,9 @@
+{
+  "name": "ledger",
+  "about": "a write-audit-publish store and its client over TCP (user/linux/ledger.c)",
+  "run": ["musl_ledger serve", "musl_ledger feed 40"],
+  "end": ["node 2", "fail", "5m"],
+  "oracles": ["wap", "healthy"],
+  "states": ["^published"],
+  "faults": {"horizon": "5s", "net": [1, 2], "power": [1], "pause": [1, 2]}
+}

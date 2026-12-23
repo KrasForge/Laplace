@@ -44,7 +44,7 @@ uint32_t keyframe_ring_advance(keyframe_ring_t* r, uint64_t epoch) {
     r->slots[slot].valid = 1;
 
     r->head = (r->head + 1) % r->capacity;
-    if (r->count < r->capacity) r->count++;
+    if (!r->reclaimed_valid) r->count++;
     return slot;
 }
 
