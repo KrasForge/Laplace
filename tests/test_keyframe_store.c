@@ -195,6 +195,29 @@ int main(void) {
                               REGION_SLOT) == KEYFRAME_STORE_ERR_PARAM,
           "zero capacity rejected");
 
+    /* --- A keyframe given up early (its pages are reused): no boot finds it,
+     * nor what its region held before --- */
+    keyframe_store_t ks5;
+    dev = make_dev();
+    keyframe_store_init(&ks5, dev, BASE_SECTOR, INDEX_SECTORS, CAPACITY, REGION_SLOT);
+    keyframe_store_format(&ks5);
+    for (uint64_t e = 1; e <= 7; e++) put_checkpoint(&ks5, e);      /* retains 4..7 */
+    CHECK(keyframe_store_drop(&ks5, 4) == KEYFRAME_STORE_OK, "oldest keyframe given up");
+    CHECK(keyframe_store_drop(&ks5, 4) == KEYFRAME_STORE_ERR_NO_KEYFRAME, "only once");
+    for (int torn = 0; torn < 2; torn++) {
+        keyframe_store_t ks6;
+        if (torn) memset(g_mock.data + BASE_SECTOR * SNAPSHOT_SECTOR_SIZE, 0xA5, SNAPSHOT_SECTOR_SIZE);
+        keyframe_store_init(&ks6, dev, BASE_SECTOR, INDEX_SECTORS, CAPACITY, REGION_SLOT);
+        CHECK(keyframe_store_load_index(&ks6) == KEYFRAME_STORE_OK, torn ? "boot, index torn" : "boot");
+        CHECK(keyframe_ring_count(keyframe_store_ring(&ks6)) == 3 &&
+              get_checkpoint_tag(&ks6, 4, NULL) == 0 && get_checkpoint_tag(&ks6, 5, NULL) == 5 &&
+              get_checkpoint_tag(&ks6, 7, NULL) == 7, "epochs 5..7 are there, 4 and older are not");
+    }
+    CHECK(put_checkpoint(&ks5, 8) == KEYFRAME_STORE_OK && put_checkpoint(&ks5, 9) == KEYFRAME_STORE_OK,
+          "recording goes on");
+    keyframe_ring_oldest(keyframe_store_ring(&ks5), &oldest);
+    CHECK(oldest == 6 && keyframe_ring_count(keyframe_store_ring(&ks5)) == 4, "the window is full again: 6..9");
+
     printf("%s (%d failure%s)\n", failures ? "FAILED" : "PASSED",
            failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;

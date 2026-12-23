@@ -36,6 +36,7 @@ typedef struct {
     uint64_t restore_kept;      /* frames a restore kept */
     uint64_t restore_cached;    /* copied from the cache */
     uint64_t restore_read;      /* read from the pool */
+    uint64_t given_up;          /* keyframes dropped early: the pool was full */
     uint32_t slots_used;
     uint32_t slots_total;
 } kfp_stats_t;

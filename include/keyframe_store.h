@@ -115,6 +115,11 @@ int keyframe_store_load_latest(keyframe_store_t* ks, snapshot_reader_t* reader,
  * (in memory; the next commit rewrites the index). */
 void keyframe_store_forget(keyframe_store_t* ks, uint64_t epoch);
 
+/* Give up a retained keyframe, durably: once this returns KEYFRAME_STORE_OK, no
+ * boot finds it, and what it alone referred to may be overwritten. Not between
+ * keyframe_store_begin and its commit. */
+int keyframe_store_drop(keyframe_store_t* ks, uint64_t epoch);
+
 const keyframe_ring_t* keyframe_store_ring(const keyframe_store_t* ks);
 
 /* Select the nearest retained keyframe at or before `target` and open its

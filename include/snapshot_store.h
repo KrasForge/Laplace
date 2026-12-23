@@ -139,6 +139,10 @@ void snapshot_store_set_version(snapshot_store_t* store, uint32_t kernel_version
  * when provisioning a brand-new store. */
 int snapshot_store_format(snapshot_store_t* store);
 
+/* Drop the checkpoint a store holds, as one commit: after a power cut the store
+ * holds either that checkpoint or none, never an earlier one. */
+int snapshot_store_clear(snapshot_store_t* store);
+
 /* Begin a new checkpoint. Selects the slot NOT currently active, so the last
  * good checkpoint is never touched. */
 int snapshot_store_begin(snapshot_store_t* store, uint64_t epoch,

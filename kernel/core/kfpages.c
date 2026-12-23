@@ -7,6 +7,7 @@
 #include "core/vm.h"
 #include "core/proc.h"
 #include "core/machine.h"
+#include "core/branch.h"
 #include "core/console.h"
 #include "checkpoint.h"
 #include "keyframe_store.h"
@@ -159,9 +160,43 @@ static bool read_slot(uint32_t id, void* data) {
     return g_dev->read_sectors(g_dev->private_data, g_base + id * 8, 8, data) == 0;
 }
 
+/* The pool is full: a slow computer takes more keyframes of the same program,
+ * each with pages of its own. Give up the oldest one, on the disk before its
+ * slots are used again (#281); the recording goes on with a shorter window. The
+ * newest one written stays: until the next is, it is what a power cut leaves. */
+static bool make_room(void) {
+    keyframe_store_t* ks = keyframe_store_get();
+    if (!ks || machine_mode() != MACHINE_LIVE || branch_on()) return false;
+    int oldest = -1;
+    uint32_t held = 0;
+    for (int i = 0; i < MAX_MF; i++) {
+        const mf_slot_t* m = &g_mf[i];
+        if (!m->used || !m->committed || m->branch) continue;
+        held++;
+        if (oldest < 0 || m->m.epoch < g_mf[oldest].m.epoch) oldest = i;
+    }
+    if (held < 2 || oldest == g_ref) return false;
+    uint64_t epoch = g_mf[oldest].m.epoch;
+    if (keyframe_store_drop(ks, epoch) != KEYFRAME_STORE_OK) {
+        panic("timetravel: cannot give up keyframe %lu", epoch);
+    }
+    drop_mf(oldest);
+    if (!g_st.given_up++) {
+        kprintf("timetravel: the page store (%u slots) is full: older keyframes are given up early; "
+                "a larger disk or pool= keeps more\n", g_pool.nslots);
+    }
+    return true;
+}
+
+static uint32_t alloc_slot(void) {
+    uint32_t id;
+    while ((id = ps_alloc(&g_pool)) == PS_NONE && make_room()) { }
+    return id;
+}
+
 /* ---- Input payloads (#242) ---- */
 
-uint32_t kfp_payload_alloc(void) { return ps_alloc(&g_pool); }
+uint32_t kfp_payload_alloc(void) { return alloc_slot(); }
 
 int kfp_payload_write(uint32_t id, const void* page) {
     write_slot(id, page);
@@ -272,7 +307,7 @@ static void add_page(ps_manifest_t* m, uint32_t pid, uint64_t va, bool known, ui
         ps_ref(&g_pool, id);
         g_st.pages_reused++;
     } else {
-        id = ps_alloc(&g_pool);
+        id = alloc_slot();
         if (id == PS_NONE) {
             panic("timetravel: the page store is full (%u slots); give the recording a larger disk",
                   g_pool.nslots);

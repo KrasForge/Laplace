@@ -239,6 +239,18 @@ void keyframe_store_forget(keyframe_store_t* ks, uint64_t epoch) {
     }
 }
 
+int keyframe_store_drop(keyframe_store_t* ks, uint64_t epoch) {
+    if (!ks || !ks->initialized) return KEYFRAME_STORE_ERR_PARAM;
+    for (uint32_t i = 0; i < ks->capacity; i++) {
+        if (!ks->ring.slots[i].valid || ks->ring.slots[i].epoch != epoch) continue;
+        if (region_open(ks, i) != KEYFRAME_STORE_OK) return KEYFRAME_STORE_ERR_PARAM;
+        if (snapshot_store_clear(&ks->region) != SNAPSHOT_OK) return KEYFRAME_STORE_ERR_IO;
+        keyframe_store_forget(ks, epoch);
+        return write_index(ks);
+    }
+    return KEYFRAME_STORE_ERR_NO_KEYFRAME;
+}
+
 const keyframe_ring_t* keyframe_store_ring(const keyframe_store_t* ks) {
     return ks ? &ks->ring : NULL;
 }

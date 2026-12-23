@@ -102,18 +102,26 @@ void snapshot_store_set_version(snapshot_store_t* store, uint32_t kernel_version
     }
 }
 
-int snapshot_store_format(snapshot_store_t* store) {
-    if (!store || !store->initialized) return SNAPSHOT_ERR_STATE;
-
+static snapshot_superblock_t empty_superblock(const snapshot_store_t* store) {
     snapshot_superblock_t sb;
     memset(&sb, 0, sizeof(sb));
     sb.magic = SNAPSHOT_SB_MAGIC;
     sb.version = SNAPSHOT_FORMAT_VERSION;
     sb.active_slot = SNAPSHOT_NO_SLOT;
-    sb.epoch = 0;
-    sb.slot_crc = 0;
     sb.kernel_version = store->kernel_version;
     sb.superblock_crc = superblock_crc(&sb);
+    return sb;
+}
+
+int snapshot_store_clear(snapshot_store_t* store) {
+    if (!store || !store->initialized) return SNAPSHOT_ERR_STATE;
+    snapshot_superblock_t sb = empty_superblock(store);
+    return ab_commit(store->dev, store->base_sector, &sb, sizeof(sb)) == 0 ? SNAPSHOT_OK : SNAPSHOT_ERR_IO;
+}
+
+int snapshot_store_format(snapshot_store_t* store) {
+    if (!store || !store->initialized) return SNAPSHOT_ERR_STATE;
+    snapshot_superblock_t sb = empty_superblock(store);
     return ab_format(store->dev, store->base_sector, &sb, sizeof(sb)) == 0 ? SNAPSHOT_OK : SNAPSHOT_ERR_IO;
 }
 
