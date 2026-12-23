@@ -63,7 +63,7 @@ console = tempfile.mktemp()
 q = subprocess.Popen([os.environ.get("QEMU", "qemu-system-x86_64"), "-m", "256M", "-display", "none", "-no-reboot",
                       "-kernel", "build/laplace.elf", "-append", 'run="musl_sleeper idle 60000"',
                       "-serial", f"file:{console}", "-serial", "null",
-                      "-serial", f"tcp:127.0.0.1:{mcp_port},server,nowait"])
+                      "-serial", f"tcp:127.0.0.1:{mcp_port},server,nowait,nodelay"])
 ok = True
 try:
     for _ in range(300):

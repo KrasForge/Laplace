@@ -41,6 +41,7 @@ typedef struct {
     uint8_t*  crc_ok;     /* per slot */
     uint32_t  hint;       /* next slot to try */
     uint32_t  used;
+    void    (*on_free)(uint32_t id);   /* a slot lost its last reference; may be 0 */
 } ps_pool_t;
 
 /* Bytes of caller memory a pool of `nslots` needs (refs, crc, crc_ok). */

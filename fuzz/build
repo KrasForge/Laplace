@@ -1,0 +1,38 @@
+#!/bin/sh
+# Build a libFuzzer-style C++ target for tools/laplace-fuzz (#286):
+#   fuzz/build OUT SOURCE.cpp... [-- COMPILER ARGUMENTS]
+# The sources (one defines LLVMFuzzerTestOneInput) are compiled with coverage;
+# fuzz/harness.cpp and the coverage map are not. The bounds checks of
+# libstdc++ and undefined behaviour stop the program at the place (a trap),
+# which Laplace records as a crash. AddressSanitizer does not run in Laplace:
+# its shadow needs terabytes of address space.
+# CXX, CXXSTD (c++17), LIBS (more to link), SANITIZE=0 (no checks), and JOBS
+# (compilers at a time) are taken from the environment.
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+[ $# -ge 2 ] || { sed -n '2,12p' "$0"; exit 2; }
+out=$1; shift
+src=""
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do src="$src $1"; shift; done
+[ "$1" = "--" ] && shift
+CXX=${CXX:-g++}
+flags="-std=${CXXSTD:-c++17} -O2 -g -fno-omit-frame-pointer"
+checks="-D_GLIBCXX_ASSERTIONS -fsanitize=undefined -fsanitize-undefined-trap-on-error"
+[ "$SANITIZE" = 0 ] && checks=""
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+${CC:-gcc} -O2 -c -o "$tmp/cov.o" "$here/../user/fuzzcov/laplace_cov.c"
+$CXX $flags -c -o "$tmp/harness.o" "$here/harness.cpp"
+# The sources, a few at a time; a source with its own main() replaces the harness.
+n=0; objs=""; jobs=""
+for s in $src; do
+    n=$((n + 1)); objs="$objs $tmp/s$n.o"
+    # shellcheck disable=SC2086
+    $CXX $flags $checks -fsanitize-coverage=trace-pc "$@" -c -o "$tmp/s$n.o" "$s" & jobs="$jobs $!"
+    if [ $((n % ${JOBS:-6})) = 0 ]; then for j in $jobs; do wait "$j"; done; jobs=""; fi
+done
+for j in $jobs; do wait "$j"; done
+harness="$tmp/harness.o"
+# shellcheck disable=SC2086
+if nm $objs | grep -q ' T main$'; then harness=""; fi
+# shellcheck disable=SC2086
+$CXX $objs $harness "$tmp/cov.o" -Wl,--build-id=sha1 -pthread -o "$out" $LIBS

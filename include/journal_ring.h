@@ -36,7 +36,7 @@ typedef struct {
     uint32_t base_sector;      /* first sector of region 0 */
     uint32_t capacity;         /* regions; equals the keyframe ring's capacity */
     uint32_t slot_sectors;     /* journal store slot size inside each region */
-    uint32_t region_sectors;   /* derived: 1 + 2 * slot_sectors */
+    uint32_t region_sectors;   /* derived: 2 + 2 * slot_sectors */
     journal_store_t store;     /* scratch store, re-pointed per region */
     bool     initialized;
 } journal_ring_t;

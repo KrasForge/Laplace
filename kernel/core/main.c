@@ -13,6 +13,7 @@
  *   fresh          ignore a recording on the disk and cold-boot
  *   stop_after=N   stop the machine for the debugger after N keyframes
  *   selftest       after the machine stops, verify the recording and halt
+ *   verify_times=N with selftest: then replay the whole recording N times
  *   exit           with selftest: leave QEMU through isa-debug-exit (port 0xF4)
  *                  with status 1 on success, 3 on failure
  *   sabotage=clock|entropy  every replay is wrong on purpose (#256): each
@@ -25,12 +26,23 @@
  *   norecord       run without recording (with bench: the baseline run time)
  *   noaslr         load programs at the same addresses every time (default: at
  *                  random ones, which are recorded)
+ *   sched_seed=S   a seeded run (#283, include/core/det.h): the schedule, the
+ *                  clock, and entropy are functions of S; threads are switched
+ *                  at any instruction. sched_quantum=N: after at most N
+ *                  conditional branches (default 20000)
+ *   sim_seed=S     the same, but threads are switched at kernel entries only
+ *   nodes          every entry of run= is a machine of its own on a simulated
+ *                  network, with its own disk, and with the faults of
+ *                  /etc/sim.plan (#288, include/core/sim.h); sim_seed=S
+ *   explore        with nodes: a host driver keeps states and branches from
+ *                  them (#292, include/core/branch.h)
  *   stepover=tf|rf step over execution breakpoints with RF and a single step,
  *                  or RF alone (default: tf where RF alone misses hits, as
  *                  on QEMU 8's TCG)
  */
 
 #include "core/cpu.h"
+#include "core/sim.h"
 #include "core/console.h"
 #include "core/mm.h"
 #include "core/proc.h"
@@ -44,15 +56,20 @@
 #include "core/ahci.h"
 #include "core/bmide.h"
 #include "core/pmu.h"
+#include "core/det.h"
 #include "core/tty.h"
 #include "core/net.h"
 #include "core/kfpages.h"
 #include "core/fuzz.h"
+#include "core/branch.h"
 #include "core/fuzzshm.h"
 #include "core/monitor.h"
 #include "core/clock.h"
 #include "checkpoint.h"
 #include "checkpoint_ide_boot.h"
+#include "checkpoint_ide.h"
+#include "ide_driver.h"
+#include "ab_superblock.h"
 #include "time_record.h"
 #include "entropy_record.h"
 #include "divergence.h"
@@ -86,9 +103,11 @@ typedef struct {
     bool     bench_run_only;
     bool     norecord;
     bool     nopmu;
+    uint64_t verify_times;       /* replays of the whole recording by selftest (#282) */
     bool     inspect;            /* the recording on the disk, not run (#267, #272) */
     bool     verify;             /* with inspect: verify every epoch */
     fuzz_config_t fuzz;
+    det_config_t det;            /* a seeded run (#283) */
     int      stepover;           /* 0 default, 1 tf, 2 rf */
 } boot_options_t;
 
@@ -97,6 +116,12 @@ static boot_options_t g_opts;
 static uint32_t parse_u32(const char* s, uint32_t len) {
     uint32_t v = 0;
     for (uint32_t i = 0; i < len && s[i] >= '0' && s[i] <= '9'; i++) v = v * 10 + (uint32_t)(s[i] - '0');
+    return v;
+}
+
+static uint64_t parse_u64(const char* s, uint32_t len) {
+    uint64_t v = 0;
+    for (uint32_t i = 0; i < len && s[i] >= '0' && s[i] <= '9'; i++) v = v * 10 + (uint64_t)(s[i] - '0');
     return v;
 }
 
@@ -159,8 +184,22 @@ static void parse_cmdline(const char* cmd) {
             proc_set_aslr(false);
         } else if (len == 8 && strncmp(tok, "norecord", 8) == 0) {
             g_opts.norecord = true;
+        } else if (len > 13 && strncmp(tok, "verify_times=", 13) == 0) {
+            g_opts.verify_times = parse_u32(tok + 13, len - 13);
         } else if (len == 5 && strncmp(tok, "nopmu", 5) == 0) {
             g_opts.nopmu = true;
+        } else if (len > 11 && strncmp(tok, "sched_seed=", 11) == 0) {
+            g_opts.det.on = g_opts.det.insn = true;
+            g_opts.det.seed = parse_u64(tok + 11, len - 11);
+        } else if (len > 9 && strncmp(tok, "sim_seed=", 9) == 0) {
+            g_opts.det.on = true;
+            g_opts.det.seed = parse_u64(tok + 9, len - 9);
+        } else if (len == 5 && strncmp(tok, "nodes", 5) == 0) {
+            g_opts.det.nodes = true;
+        } else if (len == 7 && strncmp(tok, "explore", 7) == 0) {
+            branch_configure();
+        } else if (len > 14 && strncmp(tok, "sched_quantum=", 14) == 0) {
+            g_opts.det.quantum = parse_u32(tok + 14, len - 14);
         } else if (len == 4 && strncmp(tok, "fuzz", 4) == 0) {
             g_opts.fuzz.enabled = true;
         } else if (len == 7 && strncmp(tok, "inspect", 7) == 0) {
@@ -198,6 +237,10 @@ static void parse_cmdline(const char* cmd) {
 static bool g_rdrand;
 static int entropy_source(void* ctx, void* buf, uint32_t len) {
     (void)ctx;
+    if (det_on()) {
+        det_fill(buf, len);
+        return 0;
+    }
     static uint64_t state;
     uint8_t* out = (uint8_t*)buf;
     for (uint32_t i = 0; i < len; i += 8) {
@@ -298,9 +341,9 @@ static bool selftest(void) {
             "%lu pages and wrote %lu; pool %u of %u slots in use\n", ps->pages_written,
             ps->pages_reused, ps->last_pages, ps->last_written, ps->slots_used, ps->slots_total);
     tt_verify_t v;
-    uint64_t t0 = clock_now_unrecorded();
+    uint64_t t0 = clock_host_ns();
     int rc = tt_verify(&v);
-    uint64_t verify_ms = (clock_now_unrecorded() - t0) / 1000000;
+    uint64_t verify_ms = (clock_host_ns() - t0) / 1000000;
     const preempt_stats_t* pm = preempt_stats();
     kprintf("selftest: preemption points: %lu recorded in user code (%lu inside string "
             "instructions, %lu pages hashed); replays found %lu by state (%lu inside string "
@@ -310,6 +353,16 @@ static bool selftest(void) {
     kprintf("selftest: verify rc=%d: %u epochs replayed, %u diverged\n", rc, v.epochs_checked,
             v.epochs_diverged);
     kprintf("selftest: verify took %lu ms\n", verify_ms);
+    if (g_opts.verify_times > 1) {
+        uint64_t runs = 1, epochs = v.epochs_checked, diverged = v.epochs_diverged;
+        while (runs < g_opts.verify_times && !v.diverged && rc == TT_OK) {
+            rc = tt_verify(&v);
+            runs++;
+            epochs += v.epochs_checked;
+            diverged += v.epochs_diverged;
+        }
+        kprintf("selftest: %lu consecutive replays: %lu epochs, epochs_diverged=%lu\n", runs, epochs, diverged);
+    }
     if (v.diverged) {
         kprintf("selftest: first divergence epoch %lu component %u (%s) expected %x actual %x, "
                 "between steps %lu..%lu\n", v.first_epoch, v.first_component,
@@ -488,6 +541,13 @@ static bool selftest(void) {
 static fat_block_device_t  g_counted;
 static fat_block_device_t* g_inner;
 static uint64_t            g_disk_written;
+static int               (*g_disk_flush)(void);   /* NULL: writes are durable when they return */
+
+/* The stores' commits (ab_superblock.h, #281). */
+int ab_store_barrier(fat_block_device_t* dev) {
+    (void)dev;
+    return g_disk_flush ? g_disk_flush() : 0;
+}
 
 static int counted_read(void* d, uint32_t sector, uint32_t count, void* buf) {
     (void)d;
@@ -498,6 +558,13 @@ static int counted_write(void* d, uint32_t sector, uint32_t count, const void* b
     (void)d;
     g_disk_written += (uint64_t)count * g_inner->sector_size;
     return g_inner->write_sectors(g_inner->private_data, sector, count, buf);
+}
+
+static fat_block_device_t* g_pio;
+
+static int pio_flush(void) {
+    checkpoint_ide_binding_t* b = (checkpoint_ide_binding_t*)g_pio->private_data;
+    return ide_flush_cache((ide_device_t*)b->ide, b->drive) == IDE_SUCCESS ? 0 : -1;
 }
 
 static fat_block_device_t* counting(fat_block_device_t* dev) {
@@ -511,7 +578,7 @@ static fat_block_device_t* counting(fat_block_device_t* dev) {
 
 uint64_t boot_disk_bytes_written(void) { return g_disk_written; }
 
-static uint64_t elapsed_us(uint64_t t0) { return (clock_now_unrecorded() - t0) / 1000; }
+static uint64_t elapsed_us(uint64_t t0) { return (clock_host_ns() - t0) / 1000; }
 
 /* After the run: what it cost, then how fast the recording is navigated. All
  * times are the guest's (TSC), from the start of the first program. */
@@ -536,11 +603,11 @@ static void bench(uint64_t run_us) {
         if (tt_epoch_len(e, &len)) window_steps += len;
     }
     tt_verify_t v;
-    uint64_t t0 = clock_now_unrecorded();
+    uint64_t t0 = clock_host_ns();
     int rc = tt_verify(&v);
     kprintf("bench: verify us=%lu rc=%d epochs=%u diverged=%u\n", elapsed_us(t0), rc,
             v.epochs_checked, v.epochs_diverged);
-    t0 = clock_now_unrecorded();
+    t0 = clock_host_ns();
     rc = tt_goto(w.oldest, 0, 0);
     kprintf("bench: rewind us=%lu rc=%d to_epoch=%lu\n", elapsed_us(t0), rc, w.oldest);
     /* Replay: every retained epoch re-executed from its keyframe to its end,
@@ -550,7 +617,7 @@ static void bench(uint64_t run_us) {
     for (uint64_t e = w.oldest; e <= w.newest && rc == TT_OK; e++) {
         uint64_t len;
         if (!tt_epoch_len(e, &len)) continue;
-        t0 = clock_now_unrecorded();
+        t0 = clock_host_ns();
         rc = tt_goto(e, len, 0);
         replay_us += elapsed_us(t0);
     }
@@ -562,7 +629,7 @@ static void bench(uint64_t run_us) {
     uint64_t total = 0, worst = 0;
     uint32_t n = 0;
     for (; n < 10; n++) {
-        t0 = clock_now_unrecorded();
+        t0 = clock_host_ns();
         if (tt_reverse_stepi() != TT_OK) break;
         uint64_t us = elapsed_us(t0);
         total += us;
@@ -590,6 +657,10 @@ static void inspect(bool had_keyframe) {
         int rc = tt_verify(&v);
         kprintf("inspect: verify rc=%d: %u epochs replayed, %u diverged\n", rc, v.epochs_checked,
                 v.epochs_diverged);
+        if (v.diverged) {
+            kprintf("inspect: epoch %lu diverges first, in %s\n", v.first_epoch,
+                    kstate_component_name(v.first_component));
+        }
         ok = rc == TT_OK && v.epochs_diverged == 0 && v.epochs_checked > 0;
         tt_adopt_end();
     }
@@ -610,6 +681,13 @@ void laplace_main(uint32_t mb_magic, uint32_t mb_info) {
 
     const uint32_t* mbi = (const uint32_t*)P2V(mb_info);
     parse_cmdline((mbi[0] & MB_FLAG_CMDLINE) ? (const char*)P2V(mbi[4]) : 0);
+
+    if (g_opts.det.nodes) {
+        g_opts.det.on = true;
+        g_opts.det.insn = false;
+        sim_configure(g_opts.det.seed, g_opts.run, g_opts.env);
+    }
+    if (g_opts.det.on) det_configure(&g_opts.det);
 
     cpu_init();
     cpu_cpuid_init();
@@ -645,12 +723,19 @@ void laplace_main(uint32_t mb_magic, uint32_t mb_info) {
     if (cpu_int1_undefined()) kprintf("boot: no INT1 here (QEMU 8's TCG): emulated\n");
     if (g_opts.stepover) machine_set_step_over_tf(g_opts.stepover == 1);
     kstate_init();
+    det_init();
+    if (det_on()) {
+        kprintf("boot: seeded run %lu: virtual clock, seeded entropy, preemption %s (#283)\n", g_opts.det.seed,
+                !g_opts.det.insn ? "at entries" : pmu_counting() ? "at any instruction (branch counter)" :
+                "at any instruction (single-stepping)");
+    }
     kio_init();
     const lp_image_t* seed = proc_seed_module(g_opts.root);
     files_init(seed ? seed->start : 0, seed ? (uint64_t)(seed->end - seed->start) : 0,
                seed ? seed->name : "");
     tty_init();
     net_init();
+    sim_init();
     ksig_init();
     preempt_init();
     kdiverge_init();
@@ -662,8 +747,10 @@ void laplace_main(uint32_t mb_magic, uint32_t mb_info) {
      * (#236), else a volatile RAM disk. */
     fat_block_device_t* dev = checkpoint_ide_boot_bind();
     if (dev) {
+        g_pio = dev;
         fat_block_device_t* dma = bmide_boot_bind(dev);
         if (dma) dev = dma;
+        g_disk_flush = dma ? bmide_flush : pio_flush;
         kprintf("boot: recording to the IDE disk (%u sectors%s)\n", dev->total_sectors,
                 dma ? ", bus-master DMA" : ", PIO");
     } else if ((dev = ahci_boot_bind()) != 0) {
@@ -674,13 +761,15 @@ void laplace_main(uint32_t mb_magic, uint32_t mb_info) {
         kprintf("boot: no IDE or AHCI disk; recording to a RAM disk (lost at power-off)\n");
     }
     dev = counting(dev);          /* the bench and the fuzz reset loop (#267) report writes */
-    tt_config_t cfg = { g_opts.interval, g_opts.keyframes, g_opts.stop_after, g_opts.dirty };
+    tt_config_t cfg = { g_opts.interval, g_opts.keyframes, g_opts.stop_after, g_opts.dirty,
+                        !g_opts.fresh, g_opts.inspect };
     bool had_keyframe = false;
     if (tt_init(dev, &cfg, &had_keyframe) != 0) panic("cannot arm the recording store");
     tt_bind_verbs();
 
     fuzz_configure(&g_opts.fuzz);
     fzshm_init();                 /* a host fuzz driver's shared memory, if attached (#268) */
+    if (branch_on() && (!sim_on() || !fzshm_present())) panic("explore needs `nodes` and the host's shared memory");
     if (g_opts.inspect) inspect(had_keyframe);   /* does not return */
     bool resumed = false;
     if (had_keyframe && !g_opts.fresh) {
@@ -692,16 +781,24 @@ void laplace_main(uint32_t mb_magic, uint32_t mb_info) {
             kprintf("boot: the recording on disk could not be restored; cold boot\n");
         }
     }
-    if (!resumed) spawn_run_list();
+    if (!resumed) {
+        if (sim_on()) sim_boot(); else spawn_run_list();
+    }
 
     monitor_init();
     machine_set_norecord(g_opts.norecord);
     machine_set_mode(MACHINE_LIVE);
-    uint64_t t_start = clock_now_unrecorded();
+    uint64_t t_start = clock_host_ns();
     if (resumed) machine_resume(); else machine_start();
     monitor_fuzz_loop();
     uint64_t run_us = elapsed_us(t_start);
 
+    if (det_on()) {
+        const det_stats_t* d = det_stats();
+        kprintf("det: %lu quanta ended in user code, %lu single steps, the interrupt at most %lu branches late "
+                "(%lu too late), %lu ms for %lu virtual ms\n", d->quanta, d->steps, d->worst_skid, d->overruns,
+                run_us / 1000, det_now() / 1000000);
+    }
     monitor_live_stopped();
     if (g_opts.exit && !g_opts.selftest && !g_opts.bench) {
         /* `exit` alone: the run is the result (fuzzing, a program's output). */

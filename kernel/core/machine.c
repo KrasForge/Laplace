@@ -2,6 +2,7 @@
  * See include/core/machine.h for the step, determinism, and coroutine model. */
 
 #include "core/machine.h"
+#include "core/sim.h"
 #include "core/pmu.h"
 #include "core/tty.h"
 #include "core/net.h"
@@ -27,6 +28,7 @@
 #include "core/files.h"
 #include "core/clock.h"
 #include "core/preempt.h"
+#include "core/det.h"
 #include "core/fuzz.h"
 #include "iorec.h"
 
@@ -81,6 +83,7 @@ static int            g_pm_slot = -1;
  * counter's overflow NMI (see include/pmatch.h). */
 static volatile bool  g_pm_deferred;
 static bool           g_pm_stepping;
+static bool           g_det_tf;          /* recording a seeded run: stepping to the quantum's end (#283) */
 static bool           g_pm_moved;        /* its breakpoint waits past a string instruction */
 /* Stepping over an execution breakpoint: RF for the instruction, and under
  * some QEMUs' TCG (cpu_probe_rf_lingers) a single step right after it (TCG applies RF to a whole
@@ -103,6 +106,24 @@ static bool           g_our_tf;          /* the one in the CPU is ours, theirs o
 static uint64_t       g_step_from;       /* the instruction a single step runs */
 static uint32_t       g_over_pid;
 static uint64_t       g_over_rip;
+
+/* Positions from the instruction counter (#284). While it runs, the segment's
+ * completed instructions are g_ic_base + its count - g_ic_returns: the IRETQ
+ * that returns to user mode retires there, and counts. It is used once it has
+ * agreed with IC_TRIAL single steps, each of which is such a return. */
+#define IC_MARGIN 2048                   /* where the single steps start: the interrupt comes late */
+#define IC_TRIAL  256
+static bool           g_ic_on;
+static uint64_t       g_ic_base, g_ic_returns;
+static uint64_t       g_ic_near;         /* running free until this many are complete; 0: not */
+static bool           g_ic_rang;         /* the counter's interrupt came */
+static bool           g_ic_trying;
+static int            g_ic_trust;        /* 0: not tried yet, 1: exact, -1: not */
+static bool           g_ic_off;          /* the caller wants single steps throughout */
+static bool           g_ic_late;         /* the last run overshot its target */
+static bool           g_ic_measure;
+static uint64_t       g_ic_measured;
+static uint64_t       g_hit_sig, g_hit_rip;
 
 /* Scans (#226): called at every replayed entry, before the stop checks. */
 static machine_entry_hook_fn g_entry_hook;
@@ -228,6 +249,20 @@ void machine_set_entry_hook(machine_entry_hook_fn fn, void* ctx) {
     g_entry_hook_ctx = ctx;
 }
 uint64_t machine_counted_insns(void) { return g_counted; }
+bool machine_insn_fast(void) { return pmu_insn_available() && g_ic_trust >= 0 && !g_ic_off; }
+void machine_set_insn_fast(bool on) { g_ic_off = !on; }
+bool machine_insn_late(void) { return g_ic_late; }
+void machine_set_measure(bool on) { g_ic_measure = on; if (on) g_ic_measured = 0; }
+uint64_t machine_measured(void) { return g_ic_measured; }
+uint64_t machine_hit_sig(uint64_t* rip) { *rip = g_hit_rip; return g_hit_sig; }
+
+uint64_t machine_context_sig(const process_context_t* c) {
+    const uint64_t v[] = { c->rip, c->rsp, c->rax, c->rbx, c->rcx, c->rdx, c->rsi, c->rdi, c->rbp,
+                           c->r8, c->r9, c->r10, c->r11, c->r12, c->r13, c->r14, c->r15 };
+    uint64_t h = 0xCBF29CE484222325ULL;
+    for (uint32_t i = 0; i < sizeof(v) / sizeof(v[0]); i++) h = ((h ^ v[i]) * 0x9E3779B97F4A7C15ULL) ^ (h >> 29);
+    return h;
+}
 
 /* Scheduler hooks the replay-engine adapter calls (replay_engine_sync.c). */
 void scheduler_preempt_set_mode(sched_rec_mode_t mode) { sched_record_set_mode(&g_sr, mode); }
@@ -407,6 +442,10 @@ static void stop_here(stop_reason_t reason, uint64_t code) {
     g_stop.cr2 = g_pending.cr2;
     g_stop.code = code;
     g_stepping = false;
+    g_ic_near = 0;
+    g_ic_trying = false;
+    g_ic_on = false;
+    pmu_insn_stop();
     write_dr(7, 0);
     machine_fpu_flush();   /* debuggers read the saved areas */
 }
@@ -438,7 +477,7 @@ static void load_current(trap_frame_t* f) {
         if (f->rip == g_over_rip && !armed_here) step_over(f);
         g_over_pid = 0;
     }
-    if (g_stepping || g_pm_stepping || ptrace_stepping(g_cur)) {
+    if (g_stepping || g_pm_stepping || g_det_tf || ptrace_stepping(g_cur)) {
         f->rflags |= RFLAGS_TF;
         g_our_tf = true;
     }
@@ -460,6 +499,7 @@ static void enter(void) {
     load_current(f);
     g_cur->state = PROCESS_STATE_RUNNING;
     g_in_machine = true;
+    g_ic_returns++;
     machine_enter(f);
     g_in_machine = false;
     /* Back on the monitor stack: the machine stopped. */
@@ -483,12 +523,13 @@ void machine_stop_diverged(void) {
 static void end_process(process_t* p, uint32_t status) {
     tt_before_process_exit(p);
     ptrace_tracer_gone(p);
-    process_t* init = proc_by_pid(1);
+    sim_process_ends(p, status);
+    process_t* init = p->node ? sim_init_process(p) : proc_by_pid(1);
     bool init_reaps = init && init != p && init->state != PROCESS_STATE_ZOMBIE;
     for (uint32_t i = 0; i < proc_count();) {
         process_t* c = proc_at(i);
         if (c->ppid != p->pid || c == p) { i++; continue; }
-        c->ppid = init_reaps ? 1 : 0;
+        c->ppid = init_reaps ? init->pid : 0;
         if (!init_reaps && c->state == PROCESS_STATE_ZOMBIE) {
             proc_destroy(c);                 /* the table shifted: same index */
             continue;
@@ -675,10 +716,12 @@ static bool any_deadline(void) {
         uint64_t d;
         if (ksig_next_deadline(p, &d)) return true;     /* a timer (#250) */
     }
-    return false;
+    uint64_t d;
+    return sim_deadline(&d);
 }
 
 #define WAKE_SIGTIMER 2               /* kio_event nr: a signal timer fired */
+#define WAKE_SIM      3               /* the simulated cluster moves on to a time (#288) */
 static uint64_t g_wake_step;
 /* Wakes at an entry and while the machine idles before it carry the same step:
  * the top byte of the event's argument tells the rounds apart. 0 is the entry,
@@ -717,6 +760,12 @@ static void deliver_wakes(uint64_t step, bool idle) {
             }
             g_wake_step = step;
             for (uint32_t i = 0; i < proc_count(); i++) ksig_fire_due(proc_at(i), now, journal_timer);
+            uint64_t due;
+            if (sim_deadline(&due) && due <= now) {
+                kio_event(IOREC_DEVICE, WAKE_SIM, (now & WAKE_ARG) | g_wake_round << WAKE_ROUND, step);
+                sim_fire(now & WAKE_ARG);
+                files_retry_waiters();
+            }
         }
         bool got = tty_deliver(step, idle);
         got |= net_deliver(step, idle);
@@ -729,6 +778,11 @@ static void deliver_wakes(uint64_t step, bool idle) {
         if (kio_record_peek(IOREC_DEVICE, step, &arg) && arg >> WAKE_ROUND == g_wake_round &&
             kio_event_next(IOREC_DEVICE, step, &nr, &arg)) {
             arg &= WAKE_ARG;
+            if (nr == WAKE_SIM) {
+                sim_fire(arg);
+                files_retry_waiters();
+                continue;
+            }
             process_t* p = proc_by_pid((uint32_t)arg);
             if (nr == WAKE_SIGTIMER && p) {
                 ksig_fire(p, (uint32_t)(arg >> 32));
@@ -762,6 +816,22 @@ static stop_reason_t replay_stop_here(void) {
     return STOP_END;
 }
 
+/* A seeded run waits for nothing: its clock jumps to the next deadline (#283). */
+static void skip_to_deadline(void) {
+    uint64_t now = clock_now_unrecorded(), next = 0;
+    for (uint32_t i = 0; i < proc_count(); i++) {
+        process_t* p = proc_at(i);
+        uint64_t d;
+        if (p->state == PROCESS_STATE_BLOCKED && p->wait_deadline && (!next || p->wait_deadline < next)) {
+            next = p->wait_deadline;
+        }
+        if (ksig_next_deadline(p, &d) && (!next || d < next)) next = d;
+    }
+    uint64_t d;
+    if (sim_deadline(&d) && (!next || d < next)) next = d;
+    if (next > now) det_advance_to(det_now() + (next - now));
+}
+
 /* Recording, nothing runnable: halt until a wake (or a debugger's request).
  * No steps pass. */
 static bool idle_until_wake(void) {
@@ -771,15 +841,21 @@ static bool idle_until_wake(void) {
             g_pick_stop = STOP_REQUEST;
             return false;
         }
-        if (!any_deadline() && !files_input_waited()) {
+        if (sim_ended() || (!any_deadline() && !files_input_waited())) {
             g_pick_stop = STOP_IDLE;          /* nothing can ever wake them */
             return false;
         }
-        tty_poll_uart();
-        net_poll_nic();
+        if (det_on() && any_deadline()) {
+            skip_to_deadline();               /* the ticks go on polling the devices */
+        } else {
+            tty_poll_uart();
+            net_poll_nic();
+        }
         deliver_wakes(g_step, true);
         if (proc_next_ready(0)) return true;
-        __asm__ volatile("sti; hlt; cli" ::: "memory");
+        /* A seeded clock has jumped: only a tick's interrupt is let in. */
+        if (det_on() && any_deadline()) __asm__ volatile("sti; nop; cli" ::: "memory");
+        else __asm__ volatile("sti; hlt; cli" ::: "memory");
     }
 }
 
@@ -788,10 +864,16 @@ static bool idle_until_wake(void) {
 static bool g_waited;                  /* during this entry nothing could run */
 
 static bool pick_next(void) {
+    if (g_cur && sim_paused(g_cur)) g_cur = proc_next_ready(g_cur);
     if (!g_cur) g_cur = proc_next_ready(0);
-    while (!g_cur) {
+    while (!g_cur || sim_ended()) {
         g_waited = true;
-        if (!any_blocked()) {
+        if (sim_ended()) {
+            g_pick_stop = g_mode == MACHINE_LIVE ? STOP_IDLE : replay_stop_here();
+            return false;
+        }
+        uint64_t d;
+        if (!any_blocked() && !sim_deadline(&d)) {
             g_pick_stop = STOP_IDLE;
             return false;
         }
@@ -1041,6 +1123,45 @@ static bool want_stepping(void) {
            g_insn < g_target_insn;
 }
 
+/* Instructions of this segment that are complete. */
+static bool ic_completed(uint64_t* done) {
+    uint64_t n;
+    if (!g_ic_on || !pmu_insn_count(&n)) return false;
+    *done = g_ic_base + n - g_ic_returns;
+    return true;
+}
+
+static void ic_start(uint64_t defer) {
+    g_ic_base = g_insn - 1;
+    g_ic_returns = 0;
+    g_ic_near = defer ? g_ic_base + defer : 0;
+    g_ic_rang = false;
+    g_ic_on = pmu_insn_start(defer);
+    if (!g_ic_on) g_ic_near = 0;
+}
+
+/* How the rest of the segment runs, from position g_insn: stepped, or free
+ * with the counter saying where it is, or free until shortly before the
+ * target. */
+static void plan_segment(void) {
+    g_stepping = want_stepping();
+    g_ic_near = 0;
+    g_ic_trying = false;
+    g_ic_on = false;
+    if (g_mode != MACHINE_REPLAY || !machine_insn_fast() || g_count_insns || g_insn < 1) return;
+    bool far = g_stepping && g_target_insn - g_insn > IC_MARGIN + IC_TRIAL;
+    if (!far && (g_stepping || !(g_hwbp_active || g_ic_measure))) return;
+    if (!g_ic_trust) {
+        g_ic_trying = true;
+        g_stepping = true;
+        ic_start(0);
+    } else {
+        g_stepping = false;
+        ic_start(far ? g_target_insn - g_insn - IC_MARGIN : 0);
+        if (far && !g_ic_on) g_stepping = true;
+    }
+}
+
 /* Complete the pending entry: handle it, decide preemption, advance the clock.
  * Returns false when no process is left to run. */
 static uint32_t g_stop_signal;
@@ -1090,7 +1211,7 @@ static bool at_armed_point(process_context_t* c) {
 static bool start_segment(void) {
     g_cur->state = PROCESS_STATE_RUNNING;
     g_at_entry = false;
-    g_stepping = want_stepping();
+    plan_segment();
     g_pm_stepping = false;
     g_bp_reported = false;
     if (g_segment_hook) g_segment_hook(g_segment_hook_ctx, g_step - 1);
@@ -1103,7 +1224,12 @@ static bool start_segment(void) {
      * breakpoint is armed. */
     uint64_t defer = g_mode == MACHINE_REPLAY ? preempt_defer() : 0;
     g_pm_deferred = defer != 0;
-    pmu_segment_start(defer);
+    if (g_mode == MACHINE_LIVE && det_on()) {
+        g_need_resched = false;
+        g_det_tf = det_segment_start(g_cur);
+    } else {
+        pmu_segment_start(defer);
+    }
     /* A point at the very instruction the segment starts with (#245): not
      * every CPU reports a breakpoint there (QEMU 10's TCG does not on the
      * first instruction after an IRET), so its state is checked now. */
@@ -1115,9 +1241,14 @@ static bool start_segment(void) {
 static bool complete_entry(void) {
     uint64_t step = g_step;
     g_idle_rounds = 0;
+    pid_t pid = g_cur->pid;
     deliver_wakes(step, false);           /* before the entry: same order in a replay */
-    trace_entry(step);
-    if (!g_diverged && handle_entry() == AFTER_CONTINUE && g_cur) preempt_decision(step);
+    if (g_cur && g_cur->pid == pid) {
+        trace_entry(step);
+        if (!g_diverged && handle_entry() == AFTER_CONTINUE && g_cur) preempt_decision(step);
+    } else {
+        g_waited = true;                  /* a simulated fault ended the process that came in (#288) */
+    }
     if (g_diverged) {
         g_pick_stop = STOP_DIVERGED;
         return false;
@@ -1238,6 +1369,11 @@ static bool take_points_at_start(void) {
     return true;
 }
 
+/* Whether the entry being handled ends the process's turn. A recording has it
+ * in its schedule; a state kept to branch from (#292) has to keep it. */
+bool machine_turn_over(void) { return g_need_resched; }
+void machine_set_turn_over(bool on) { g_need_resched = on; }
+
 /* ---- Public run entry points (monitor stack) ---- */
 
 void machine_start(void) {
@@ -1255,6 +1391,7 @@ void machine_start(void) {
 
 void machine_resume(void) {
     g_diverged = false;
+    g_ic_late = false;
     g_point_at_start = false;
     /* Console input typed while the machine was stopped is not delivered. */
     if (g_mode == MACHINE_LIVE) {
@@ -1286,7 +1423,7 @@ void machine_resume(void) {
         } else {
             /* Stopped inside a segment (single-step target or breakpoint):
              * keep executing it, stepping over an execution breakpoint. */
-            g_stepping = want_stepping();
+            plan_segment();
             g_step_over = true;
             enter();
             return;
@@ -1313,8 +1450,10 @@ void machine_resume(void) {
 static void on_timer(void) {
     g_ticks++;
     if (g_mode == MACHINE_LIVE) {
-        if (++g_slice >= MACHINE_SLICE_TICKS) g_need_resched = true;
-        tt_on_tick();
+        if (!det_on()) {                       /* a seeded run counts its own work (#283) */
+            if (++g_slice >= MACHINE_SLICE_TICKS) g_need_resched = true;
+            tt_on_tick();
+        }
         fuzz_tick();
         tty_poll_uart();
         net_poll_nic();
@@ -1333,7 +1472,8 @@ static bool deadline_due(void) {
         uint64_t d;
         if (ksig_next_deadline(p, &d) && d <= now) return true;
     }
-    return false;
+    uint64_t d;
+    return sim_deadline(&d) && d <= now;
 }
 
 /* Recording, a timer interrupt in user mode: does the machine want an entry
@@ -1341,12 +1481,20 @@ static bool deadline_due(void) {
  * passed, a keyframe is due, or a debugger asked to stop. */
 static bool async_entry_wanted(void) {
     if (g_mode != MACHINE_LIVE || !g_cur) return false;
+    if (det_on()) return g_stop_request || tty_pending() || net_pending();
     if (g_stop_request || tt_entry_wanted() || tty_pending() || net_pending() || fuzz_timed_out()) return true;
     if (g_need_resched && !fuzz_pinned()) {      /* fuzzing: the test case owns the schedule */
         process_t* next = proc_next_ready(g_cur);
         if (next && next != g_cur) return true;
     }
     return deadline_due();
+}
+
+/* A seeded quantum ended between two instructions (#283): is there anything an
+ * entry here would do? */
+static bool det_entry_wanted(void) {
+    process_t* next = proc_next_ready(g_cur);
+    return (next && next != g_cur) || tt_entry_wanted() || deadline_due();
 }
 
 static void kernel_trap(trap_frame_t* f) {
@@ -1387,6 +1535,53 @@ static bool program_trap(const trap_frame_t* f, uint64_t dr6) {
     return own;
 }
 
+/* A string instruction traps after each iteration, with rip still on it: it is
+ * one instruction, complete when rip has moved on (#284). */
+static bool mid_string(uint64_t from, uint64_t rip) {
+    return from == rip && preempt_rep_len(g_cur, rip) != 0;
+}
+
+/* The trial steps are over: does the counter agree? */
+static void ic_verdict(void) {
+    uint64_t done = 0;
+    g_ic_trust = ic_completed(&done) && done == g_insn - 1 ? 1 : -1;
+    if (g_ic_trust < 0) {
+        kprintf("replay: the instruction counter says %lu after %lu instructions; not used\n", done, g_insn - 1);
+    }
+    plan_segment();
+}
+
+/* Before returning to user mode: the target is near, step from here on. */
+static void ic_check(trap_frame_t* f) {
+    uint64_t done;
+    if (!g_ic_near || !ic_completed(&done)) return;
+    if (done < g_ic_near) {
+        /* The interrupt counts the returns to user mode too, so it comes
+         * early by that many: ask for another if that is worth it. */
+        if (!g_ic_rang) return;
+        g_ic_rang = false;
+        if (g_ic_near - done > IC_TRIAL) {
+            g_insn = done + 1;
+            ic_start(g_ic_near - done);
+            if (g_ic_on) return;
+        }
+    }
+    g_ic_near = 0;
+    g_ic_on = false;
+    pmu_insn_stop();
+    g_insn = done + 1;
+    if (g_insn >= g_target_insn) {
+        g_ic_late = true;
+        save_segment_state(f);
+        stop_here(STOP_END, 0);
+        machine_exit();
+    }
+    if (!g_our_tf) g_user_tf = (f->rflags & RFLAGS_TF) != 0;
+    g_stepping = g_our_tf = true;
+    g_step_from = f->rip;
+    f->rflags |= RFLAGS_TF;
+}
+
 /* #DB from user mode during replay: single-step counting, a hardware
  * breakpoint or watchpoint (#228), the armed preemption point (#245), or the
  * program's own. */
@@ -1399,13 +1594,16 @@ static on_debug_t on_debug(trap_frame_t* f) {
     /* Only enabled breakpoints count: B0-B3 may report matches that DR7
      * does not enable (Intel SDM 17.2.3). */
     uint64_t dr6 = (raw & ~0xFULL) | (raw & g_dr_enabled);
+    uint64_t from = g_step_from;
     g_owed_trap = program_trap(f, raw);
+    g_step_from = f->rip;
     bool skip = false;
+    bool whole = stepped && !mid_string(from, f->rip);
     if (stepped) {
         g_stepping_over = false;
         g_bp_reported = false;
     }
-    if (stepped && g_stepping) {
+    if (whole && g_stepping) {
         g_insn++;
         if (g_count_insns) g_counted++;
         if (g_insn_hook) g_insn_hook(g_insn_hook_ctx, g_cur, f->rip);
@@ -1418,6 +1616,12 @@ static on_debug_t on_debug(trap_frame_t* f) {
             if (dr6 & (1ULL << i)) write_dr(i, g_dr_addr[i]);
         }
         dr6 = hit_bps(dr6);
+        uint64_t done;
+        uint64_t at = g_stepping ? g_insn : ic_completed(&done) ? done + 1 : 0;
+        process_context_t c;
+        ctx_from_frame(&c, f);
+        g_hit_sig = machine_context_sig(&c);
+        g_hit_rip = f->rip;
         g_seg_hits++;
         g_bp_reported = true;
         g_bp_rip = f->rip;
@@ -1425,7 +1629,7 @@ static on_debug_t on_debug(trap_frame_t* f) {
             /* Searching: note the hit and keep going, stepping over an
              * execution breakpoint. The hit may also be the replay target,
              * which is checked below. */
-            g_hit_hook(g_hit_hook_ctx, g_step - 1, g_seg_hits, g_stepping ? g_insn : 0, dr6);
+            g_hit_hook(g_hit_hook_ctx, g_step - 1, g_seg_hits, at, dr6);
             skip = true;
             goto target_check;
         }
@@ -1434,14 +1638,17 @@ static on_debug_t on_debug(trap_frame_t* f) {
         g_stop.dr6 = dr6;
         g_stop.vector = VEC_DEBUG;
         g_stop.code = g_seg_hits;
+        g_stop.insn = at;
+        if (at) g_insn = at;
         machine_exit();
     }
 target_check:
-    if (stepped && g_stepping && g_has_target && g_step == g_target_step + 1 && g_insn == g_target_insn) {
+    if (whole && g_stepping && g_has_target && g_step == g_target_step + 1 && g_insn == g_target_insn) {
         save_segment_state(f);
         stop_here(STOP_TARGET, 0);
         machine_exit();
     }
+    if (whole && g_ic_trying && g_insn >= g_ic_base + IC_TRIAL) ic_verdict();
     if (g_owed_trap) {
         g_owed_trap = false;
         return DB_PROGRAM;
@@ -1511,7 +1718,47 @@ static bool preemption_point_here(trap_frame_t* f) {
     return here;
 }
 
+/* Recording a seeded run, a single step of user code. True: the machine enters
+ * here; *vector says as what. */
+static bool det_debug(trap_frame_t* f, uint64_t* vector) {
+    uint64_t raw = read_dr6(), from = g_step_from;
+    write_dr(6, 0);
+    bool own = program_trap(f, raw);
+    g_step_from = f->rip;
+    bool end = (raw & (1ULL << 14)) && det_stepped(g_cur, from);
+    if (own) return true;
+    if (end) {
+        if (det_entry_wanted()) {
+            *vector = VEC_TIMER;
+            return true;
+        }
+        g_det_tf = det_renew();
+        g_our_tf = g_det_tf;
+    }
+    if (g_det_tf || g_user_tf) f->rflags |= RFLAGS_TF;
+    else f->rflags &= ~RFLAGS_TF;
+    return false;
+}
+
+static void dispatch(trap_frame_t* f);
+
 void trap_dispatch(trap_frame_t* f) {
+    dispatch(f);
+    if ((f->cs & 3) == 3) {
+        ic_check(f);
+        g_ic_returns++;
+    }
+    /* The quantum's end came near while the CPU ran free: from here on it
+     * steps. (Whether or not the counter's interrupt has arrived.) */
+    if (g_mode == MACHINE_LIVE && det_on() && (f->cs & 3) == 3 && !g_det_tf && det_near()) {
+        if (!g_our_tf) g_user_tf = (f->rflags & RFLAGS_TF) != 0;
+        g_det_tf = g_our_tf = true;
+        g_step_from = f->rip;
+        f->rflags |= RFLAGS_TF;
+    }
+}
+
+static void dispatch(trap_frame_t* f) {
     uint64_t entered = rdtsc();
     bool from_user = (f->cs & 3) == 3;
     uint64_t vector = f->vector, error = f->error;
@@ -1519,9 +1766,30 @@ void trap_dispatch(trap_frame_t* f) {
     if (f->vector == VEC_NMI) {
         /* The branch counter's overflow (#245): the point is near, arm its
          * breakpoint. Any other NMI is ignored. */
-        if (pmu_take_overflow() && g_pm_deferred) {
-            g_pm_deferred = false;
-            arm_point_now();
+        if (pmu_take_overflow()) {
+            if (g_mode == MACHINE_LIVE && det_on()) det_overflow();
+            if (g_pm_deferred) {
+                g_pm_deferred = false;
+                arm_point_now();
+                if (g_pm_stepping && !g_our_tf) {
+                    /* No slot was free (gdb takes three for itself): step to
+                     * the point, from this very instruction on. */
+                    trap_frame_t* u = from_user ? f : frame_slot();
+                    g_user_tf = (u->rflags & RFLAGS_TF) != 0;
+                    g_our_tf = true;
+                    g_step_from = u->rip;
+                    u->rflags |= RFLAGS_TF;
+                }
+            }
+        }
+        if (pmu_insn_take_overflow() && g_ic_near) {
+            g_ic_rang = true;
+            if (!from_user) {
+                /* It came inside the kernel, perhaps after the look at the
+                 * counter on the way out: trap once more at once. */
+                g_our_tf = true;
+                frame_slot()->rflags |= RFLAGS_TF;
+            }
         }
         return;
     }
@@ -1533,7 +1801,17 @@ void trap_dispatch(trap_frame_t* f) {
          * IRET returns to, on QEMU 10's TCG). */
         if (!from_user) return;
         if (!async_entry_wanted()) {
-            if (g_mode != MACHINE_REPLAY || !preemption_point_here(f)) {
+            bool here = g_mode == MACHINE_REPLAY && preemption_point_here(f);
+            if (g_mode == MACHINE_REPLAY && !here) {
+                process_context_t c;
+                ctx_from_frame(&c, f);
+                here = preempt_tick(g_cur, &c) && preempt_cycled();   /* it left the recording */
+                if (here && !g_lenient) {
+                    stop_here(STOP_DIVERGED, 0);
+                    machine_exit();
+                }
+            }
+            if (!here) {
                 clock_interrupted(entered);
                 return;
             }
@@ -1600,13 +1878,23 @@ void trap_dispatch(trap_frame_t* f) {
         preempted = d == DB_POINT; /* the recorded preemption point (#245) */
     }
 
+    if (f->vector == VEC_DEBUG && g_mode == MACHINE_LIVE && g_det_tf) {
+        if (!det_debug(f, &vector)) return;
+        if (vector == VEC_TIMER) error = 0;
+    }
+
     /* A kernel entry: one step of the machine. */
+    if (g_ic_near) g_ic_late = true;       /* no interrupt before the segment's end */
+    if (g_ic_measure && !ic_completed(&g_ic_measured)) g_ic_measured = 0;
+    g_ic_near = 0;
+    g_ic_trying = false;
+    g_ic_on = false;
     g_entered_tsc = entered;
     const process_t* before = g_cur;
     g_emulated = EMUL_NONE;
     g_waited = false;
     save_segment_state(f);
-    if (vector == VEC_LINUX_SYSCALL && (g_stepping || g_stepping_over || g_pm_stepping || ptrace_stepping(g_cur))) {
+    if (vector == VEC_LINUX_SYSCALL && (g_stepping || g_stepping_over || g_pm_stepping || g_det_tf || ptrace_stepping(g_cur))) {
         /* SYSCALL saved RFLAGS in r11, with the trap flag a debugger's or
          * a preemption point's single step set: not the program's. */
         g_cur->context.r11 &= ~(RFLAGS_TF | RFLAGS_RF);
@@ -1615,6 +1903,7 @@ void trap_dispatch(trap_frame_t* f) {
     g_rf_over = false;
     g_stepping_over = false;
     g_stepping = false;
+    g_det_tf = false;
     g_pending.vector = vector;
     g_pending.error = error;
     g_pending.cr2 = vector == VEC_PAGE_FAULT ? read_cr2() : 0;
@@ -1623,6 +1912,7 @@ void trap_dispatch(trap_frame_t* f) {
 
     if (g_mode == MACHINE_LIVE) {
         g_started = true;
+        if (det_on() && det_entry()) g_need_resched = true;
         /* Journaled before a keyframe can close the epoch: the point is
          * the epoch's last step. */
         if (vector == VEC_TIMER && !g_norecord) preempt_record(g_cur, g_step);

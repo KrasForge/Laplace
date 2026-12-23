@@ -7,8 +7,9 @@
  *
  * Crash consistency: a new checkpoint is always written to the *inactive*
  * slot; the single superblock-sector write that flips the active slot is the
- * one and only commit point. A crash before that write leaves the previous
- * checkpoint fully intact.
+ * one and only commit point. The superblock has two copies, written in turn
+ * (ab_superblock.h, #281), so a crash before that write, or at any byte of
+ * it, leaves the previous checkpoint fully intact.
  *
  * Issue #114 (epic #121).
  */
@@ -23,6 +24,7 @@
 /* Storage geometry */
 #define SNAPSHOT_SECTOR_SIZE     512
 #define SNAPSHOT_PAGE_SIZE       4096
+#define SNAPSHOT_SB_SECTORS      2   /* the superblock's A and B copies */
 #define SNAPSHOT_SECTORS_PER_PAGE (SNAPSHOT_PAGE_SIZE / SNAPSHOT_SECTOR_SIZE) /* 8 */
 /* Each record on disk: 1 metadata sector + the page's data sectors. */
 #define SNAPSHOT_SECTORS_PER_RECORD (1 + SNAPSHOT_SECTORS_PER_PAGE)           /* 9 */
@@ -30,7 +32,7 @@
 /* On-disk magic numbers */
 #define SNAPSHOT_SB_MAGIC        0x494B4F53534E4250ULL /* "IKOSSNBP" */
 #define SNAPSHOT_SLOT_MAGIC      0x494B4F53534C4F54ULL /* "IKOSSLOT" */
-#define SNAPSHOT_FORMAT_VERSION  1
+#define SNAPSHOT_FORMAT_VERSION  2   /* 2: A/B superblocks (#281) */
 
 /* Sentinel for "no valid slot yet" in the superblock. */
 #define SNAPSHOT_NO_SLOT         0xFFFFFFFFu
@@ -81,7 +83,7 @@ typedef struct {
 
 typedef struct {
     fat_block_device_t* dev;
-    uint32_t base_sector;      /* sector of the superblock */
+    uint32_t base_sector;      /* first sector of the superblock copies */
     uint32_t slot_sectors;     /* sectors reserved for each slot */
     uint32_t max_records;      /* derived: (slot_sectors - 1) / 9 */
     uint32_t kernel_version;   /* expected kernel build stamp (#139); 0 by default */
@@ -120,8 +122,8 @@ typedef struct {
 
 /* ----- API ----- */
 
-/* Bind a store to a block device region. base_sector is where the superblock
- * lives; the two slots follow it. slot_sectors must be >= 1 + 9 so at least
+/* Bind a store to a block device region. base_sector is where the two
+ * superblock copies live; the two slots follow them. slot_sectors must be >= 1 + 9 so at least
  * one page record fits. Does not write anything. */
 int snapshot_store_init(snapshot_store_t* store, fat_block_device_t* dev,
                         uint32_t base_sector, uint32_t slot_sectors);
@@ -155,6 +157,9 @@ int snapshot_store_commit(snapshot_writer_t* writer);
  * the slot magic/epoch, and recomputes the slot CRC; returns
  * SNAPSHOT_ERR_NO_CHECKPOINT or SNAPSHOT_ERR_CRC if nothing valid is present. */
 int snapshot_store_load(snapshot_store_t* store, snapshot_reader_t* reader);
+
+/* The epoch the superblock names, without reading the slot. */
+int snapshot_store_epoch(snapshot_store_t* store, uint64_t* epoch);
 
 /* Yield the next page of the loaded checkpoint into out->page_data (caller
  * buffer of SNAPSHOT_PAGE_SIZE). Returns SNAPSHOT_OK with out filled, or

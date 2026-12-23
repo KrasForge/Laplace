@@ -31,6 +31,8 @@ void clock_set_base(const clock_base_t* b);   /* keyframe restore */
 void clock_reanchor(uint64_t now_ns);
 /* Monotonic nanoseconds now, without journaling (keyframe bookkeeping only). */
 uint64_t clock_now_unrecorded(void);
+/* Real nanoseconds on this host, for measurements only. */
+uint64_t clock_host_ns(void);
 
 /* The time stamp counter every clock is derived from, live. User RDTSC, RDTSCP,
  * and CPUID trap (#241), which takes thousands of cycles where the CPU takes

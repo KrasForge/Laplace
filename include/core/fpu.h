@@ -8,7 +8,11 @@
  *
  * Saved areas are canonical: after XSAVE, any component the processor left
  * in its initial state (XSTATE_BV bit clear) is written out as that initial
- * state, so equal program-visible state means equal bytes. With XSAVE the
+ * state, so equal register contents mean equal bytes from there on. XSTATE_BV
+ * keeps what the processor said: a program sees it too, through XSAVE (glibc's
+ * lazy binding saves the registers with it on every first call of a function,
+ * and so leaves it on the stack), so a restore must bring back which components were in use
+ * and not only their values. With XSAVE the
  * kernel enables x87, SSE, and (when present) AVX in XCR0; without it, FXSAVE.
  */
 
@@ -37,6 +41,9 @@ void     fpu_save(uint8_t* area);              /* registers -> area (canonical) 
 void     fpu_restore(const uint8_t* area);     /* area -> registers */
 /* Make an area loaded from a keyframe safe to restore on this CPU. */
 void     fpu_sanitize(uint8_t* area);
+/* After writing registers into an area: a component whose XSTATE_BV bit is
+ * clear would be restored as its initial state instead. */
+void     fpu_mark_used(uint8_t* area);
 /* Fold the program-visible part of an area into a running checksum. */
 uint32_t fpu_checksum(uint32_t crc, const uint8_t* area);
 

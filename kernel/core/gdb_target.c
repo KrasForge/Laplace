@@ -247,7 +247,7 @@ static int op_libraries(void* c, uint32_t pid, char* out, uint32_t cap) {
     if (map) n += (uint32_t)ksnprintf(out + n, cap - n, " main-lm=\"0x%lx\"", map);
     n += (uint32_t)ksnprintf(out + n, cap - n, ">");
     uint64_t lm = map;
-    for (uint32_t k = 0; lm && k < 64 && n + 300 < cap; k++) {
+    for (uint32_t k = 0; lm && k < 64 && n + 330 < cap; k++) {
         uint64_t f[4];                                  /* l_addr, l_name, l_ld, l_next */
         if (!rd(p, lm, f, sizeof(f))) break;
         char name[160];
@@ -260,8 +260,8 @@ static int op_libraries(void* c, uint32_t pid, char* out, uint32_t cap) {
         if (k > 0 && name[0] && !(v && f[2] >= v->start_addr && f[2] < v->end_addr)) {
             n += (uint32_t)ksnprintf(out + n, cap - n, "<library name=\"");
             put_xml_str(out, cap, &n, name);
-            n += (uint32_t)ksnprintf(out + n, cap - n, "\" lm=\"0x%lx\" l_addr=\"0x%lx\" l_ld=\"0x%lx\"/>",
-                                     lm, f[0], f[2]);
+            n += (uint32_t)ksnprintf(out + n, cap - n, "\" lm=\"0x%lx\" l_addr=\"0x%lx\" l_ld=\"0x%lx\" lmid=\"0x%lx\"/>",
+                                     lm, f[0], f[2], rdebug);   /* gdb 15 refuses a list without lmid */
         }
         lm = f[3];
     }

@@ -12,6 +12,10 @@
 #                  distribution compiled for x86-64-v3 need BMI2 and AVX2)
 #   --mem SIZE     guest memory (default 512M)
 #   --no-net       no network card
+#   --schedule-seed S  a seeded run (#283): thread switches at any instruction,
+#                  the clock, and entropy are functions of S, so the same seed
+#                  is the same run. tools/laplace-seeds searches for one that
+#                  breaks a program. No network card (its input is not seeded).
 #
 # The rest is the kernel command line, e.g.
 #
@@ -44,6 +48,7 @@ mem=512M
 accel=()
 # QEMU's max CPU under another name (why: tools/qemu-tcg-max in the source tree).
 cpu="max,hypervisor=off,tcg-cpuid=off,vendor=AuthenticAMD,family=25,model=1,stepping=1,3dnow=off,3dnowext=off,rdrand=off,rdseed=off,rdpid=off,model-id=AMD EPYC 7763 64-Core Processor"
+seeded=
 net=(-nic "user,model=e1000,hostfwd=tcp:127.0.0.1:${HTTP_PORT:-8080}-:8080")
 QEMU=${QEMU:-qemu-system-x86_64}
 
@@ -55,7 +60,10 @@ while [ $# -gt 0 ]; do
         --cpu)  cpu=$2; shift 2 ;;
         --mem)  mem=$2; shift 2 ;;
         --no-net) net=(); shift ;;
-        -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --schedule-seed)
+            case "$2" in ''|*[!0-9]*) echo "laplace-run: --schedule-seed takes a number" >&2; exit 2 ;; esac
+            seeded="sched_seed=$2"; net=(-nic none); shift 2 ;;
+        -h|--help) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) break ;;
     esac
 done
@@ -70,11 +78,11 @@ initrd=()
 set +e
 "$QEMU" "${accel[@]}" -m "$mem" -display none -no-reboot \
     -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
-    -kernel "$kernel" "${initrd[@]}" -append "$*" \
+    -kernel "$kernel" "${initrd[@]}" -append "${seeded:+$seeded }$*" \
     -drive "file=$disk,format=raw,if=ide,index=0" "${net[@]}" \
     -serial mon:stdio \
-    -serial "tcp:${GDB_HOST:-127.0.0.1}:${GDB_PORT:-1235},server,nowait" \
-    -serial "tcp:127.0.0.1:${MCP_PORT:-1236},server,nowait"
+    -serial "tcp:${GDB_HOST:-127.0.0.1}:${GDB_PORT:-1235},server,nowait,nodelay" \
+    -serial "tcp:127.0.0.1:${MCP_PORT:-1236},server,nowait,nodelay"
 status=$?
 set -e
 case "$status" in

@@ -6,6 +6,54 @@
   HTTP, mutual TLS, bearer token) for agents on another machine; the serial
   port itself has no access control. `laplace-run` takes `GDB_HOST`.
 
+- `tools/laplace-sim` simulates clusters (#288 to #293): real programs as nodes
+  on a simulated network, disk, and virtual clock, with faults from a seed or a
+  plan (`nodes`, `sim_seed=`). Sweeps judge what the nodes print by oracles;
+  what breaks one is shrunk, tied to what the programs do, and kept as a
+  `laplace.fault-transcript-v1` with a verified recording. `explore` branches from
+  protocol states kept in RAM. Logos counterexamples run on the real programs.
+  `nightly` sends findings to an S3 bucket and a Modulo webhook. Three MCP tools
+  do the same for agents.
+- `laplace.bundle-v1` (#281): a recording as one file, packed only when it
+  replays byte-exact (`tools/laplace-bundle`). Superblocks have two copies, so a
+  power cut inside a commit leaves the keyframe before it. **A disk recorded by
+  an earlier version is not read.**
+- `sched_seed=` makes a run a function of a seed, and `tools/laplace-seeds`
+  searches for one that breaks a program (#283).
+- Dynamically linked C++, Rust, CPython, and JVM programs record and replay
+  (#282).
+- `watch_last_write` and reverse execution use a counter of instructions where
+  the CPU has one, and are much faster over long segments (#284).
+- `laplace-mcp` and `laplace-gateway` open bundles, show call stacks and
+  variables, and keep every result under 2 KiB (#285).
+- `laplace-fuzz --program` fuzzes native C++ targets (`fuzz/build`), and writes a
+  `laplace.fuzz-receipt-v1` for each verified crash (#286, #287).
+- A replay keeps XSAVE's marks of which registers are in use. It marked them all,
+  and a program that saves its registers with XSAVE (glibc binding a symbol, so
+  Python on Ubuntu) saw a difference and its recording did not replay.
+- `reverse-continue` under KVM no longer fails at a preemption point when gdb
+  uses all four debug registers: the replay ran past the point.
+- `reverse-continue` on a watchpoint finds a store that ended right at the
+  current position, which is where `watch_last_write` lands. It skipped it.
+- A replay that has left the recording (which `verify` is there to notice) could
+  spin forever in a loop that waits for a signal. It now ends as a divergence,
+  and the search for its cause takes 5 s at most.
+- The RAM disk gives a page's memory back when no keyframe needs it. Short
+  intervals used to run a small machine out of memory, and its last epochs could
+  not be replayed.
+- gdb 15 lists the libraries of a dynamically linked program again.
+- A simulated run is limited by the time it computes, not by the time that
+  passes: on a busy computer a good run could count as one that broke a rule.
+- A bundle recorded under KVM is opened under KVM without `QEMU_ACCEL`. Where
+  there is no KVM, `load_bundle` says so at once, not after five minutes.
+- The MCP servers list the machine's tools before a bundle is open, for clients
+  that ask once. A wrong or missing argument is answered with the right ones, and
+  a search that finds nothing leaves the position as it was. `evaluate` takes
+  C++ as it is in the source, `parts_[i]->alive`, with the standard library's
+  containers and smart pointers.
+- gdb and MCP answer faster: each of their packets waited 40 ms for TCP (a
+  backtrace took 4 s, now 0.5 s). `nodelay` in the QEMU command.
+
 - Coverage-guided fuzzing with nothing but gcc, python3, and qemu (#269): a
   coverage shim for `-fsanitize-coverage=trace-pc` / `trace-pc-guard` targets
   (`user/fuzzcov/`), kernel-entry edges for uninstrumented ones, and

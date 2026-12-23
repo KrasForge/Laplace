@@ -543,10 +543,16 @@ int ide_flush_cache(ide_device_t* ide_dev, uint8_t drive) {
     
     /* Send flush cache command */
     ide_write_reg(ide_dev, IDE_REG_COMMAND, IDE_CMD_FLUSH_CACHE);
+    ide_delay(); /* the status is not valid for 400 ns after a command */
     
     /* Wait for completion */
     if (ide_wait_ready(ide_dev, 30000) != IDE_SUCCESS) { /* Flush can take time */
         return IDE_ERROR_TIMEOUT;
+    }
+    
+    /* A flush that failed must not let a commit go on. */
+    if (ide_read_reg(ide_dev, IDE_REG_STATUS) & (IDE_STATUS_ERR | IDE_STATUS_DF)) {
+        return IDE_ERROR_DRIVE_ERROR;
     }
     
     return IDE_SUCCESS;

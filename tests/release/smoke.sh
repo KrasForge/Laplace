@@ -31,7 +31,7 @@ run() {    # run <disk> <kernel options...>: the console, and the status
 }
 
 for f in boot/laplace.elf boot/laplace.iso seed/demo.cpio seed/rootfs.cpio tools/laplace-run \
-         tools/laplace-mcp programs/heisenbug.elf README.md LICENSE CHANGELOG.md; do
+         tools/laplace-mcp tools/laplace-bundle tools/laplace-sim aether/scenarios/lease.json programs/heisenbug.elf README.md LICENSE CHANGELOG.md; do
     [ -e "$rel/$f" ] || { echo "[FAIL] the release has no $f"; fail=1; }
 done
 
@@ -49,6 +49,18 @@ check "$out" "selftest: verify rc=0: [0-9]+ epochs replayed, 0 diverged" "... an
 out=$(run dyn.img run=/bin/hello_dyn interval=5 keyframes=64 selftest exit)
 check "$out" "hello from /bin/hello_dyn on Linux x86_64" "a dynamically linked program starts through ld-musl"
 check "$out" "selftest: verify rc=0: [0-9]+ epochs replayed, 0 diverged" "... and replays byte-exact"
+
+# The host tools find the release's own kernel: a recording packed and verified,
+# a cluster under faults, and an MCP server that lists its tools.
+export PYTHONDONTWRITEBYTECODE=1
+out=$("$rel/tools/laplace-bundle" pack --disk "$work/dyn.img" --seed "$rel/seed/demo.cpio" -o "$work/dyn.laplace" 2>&1 \
+      && "$rel/tools/laplace-bundle" verify "$work/dyn.laplace" 2>&1 && echo "bundle status 0") || true
+check "$out" "bundle status 0" "laplace-bundle packs that recording, and it replays from the bundle"
+out=$("$rel/tools/laplace-sim" sweep ledger --seeds 1-4 --faults 4 --jobs 2 --timeout 300 2>&1) || true
+check "$out" "4 schedules of 4 faults, .*: 0 broke a rule" "laplace-sim runs a cluster under faults"
+out=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
+      | timeout 60 "$rel/tools/laplace-mcp" --no-machine 2>&1) || true
+check "$out" "load_bundle.*run_dst_scenario" "laplace-mcp serves its tools without a machine"
 
 # gdb on the stopped heisenbug, with the release's symbols.
 if command -v gdb >/dev/null; then

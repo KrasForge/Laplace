@@ -292,7 +292,7 @@ Everything below runs in the booted kernel and is exercised in CI
   divergent instruction named.
 * **Debugger front ends:** gdb with registers (x87, SSE, AVX, `fs_base`), memory,
   every thread of every process, shared libraries, hardware breakpoints and
-  watchpoints in both directions; MCP with 13 tools, including
+  watchpoints in both directions; MCP with 13 tools of the kernel and 10 of the host, including
   `watch_last_write` across processes sharing memory.
 * **Durable recordings:** keyframes and journals on an IDE or AHCI disk survive
   power cuts; 256 MiB resident records at about 24 pages per keyframe.
@@ -331,9 +331,18 @@ Everything below runs in the booted kernel and is exercised in CI
 | Blocking: timer wakes at journaled steps; a 10 s idle adds no steps and replays without waiting | `tests/qemu/sleep_gate.sh` | |
 | Incremental keyframes: 256 MiB resident at about 24 pages per keyframe; replay without the evicted base keyframe | `tests/qemu/scale_gate.sh` | |
 | gdb: registers (x87, SSE, AVX, `fs_base`), memory, every thread, stepi/reverse-stepi, continue/reverse-continue, hardware breakpoints and watchpoints | e2e, `tests/qemu/threads_gate.sh` | |
-| MCP: handshake, 13 tools, stdio bridge | e2e, `tests/test_mcp.c` | |
+| MCP: handshake, tools, stdio bridge | e2e, `tests/test_mcp.c` | |
 | Resume live after debugging; recording continues | e2e | |
 | Power cut and resume from the disk | `scripts/test/qemu_persistence_demo.sh` | IDE and AHCI |
+| Recordings as one file: packed only when byte-exact, checked before use, opened by an agent | `tests/qemu/bundle_gate.py` | |
+| Power cut in the middle of a commit | `tests/test_torn_commit.c`, `tests/qemu/torn_gate.py` | The keyframe before it stays replayable |
+| C++, Rust, CPython, and JVM programs with threads | `tests/qemu/runtimes_gate.py` | Replayed again and again, 0 diverged; KVM |
+| Seeded schedules: an ABA race found by seed | `tests/qemu/seed_gate.py` | |
+| `watch_last_write` and gdb land on the same store | `tests/qemu/lastwrite_gate.py` | Under a second over 10 million instructions with a PMU |
+| A native C++ parser fuzzed to a crash, a receipt, and the guilty store | `tests/qemu/fuzz_native_gate.py` | |
+| Simulated clusters: same log each time, planted bugs found, 200 schedules without a violation | `tests/qemu/sim_gate.py` | KVM |
+| Fault transcripts: 10,000 faults shrunk, survive a rebuild, from Logos, over MCP | `tests/qemu/transcript_gate.py` | KVM |
+| Branching from kept states | `tests/qemu/multiverse_gate.py` | KVM |
 | Overhead per workload under TCG and KVM | `scripts/bench/overhead.py` | CI artifact, not a gate |
 
 </details>
@@ -348,6 +357,18 @@ written until one crashes, times out, or is kept, and that one is a recording
 that replays from the disk. Every reset is checked against the pinned machine
 and fails closed (`snapshot_reset_divergence`). See
 [`docs/testing/fuzzing.md`](docs/testing/fuzzing.md) (#267).
+
+### Simulated clusters
+
+`tools/laplace-sim` runs several real programs as nodes on a simulated network,
+disk, and clock, and breaks things from a seed. An hour of three nodes keeping a
+lease takes about two seconds under KVM. What breaks a rule is shrunk to the few
+faults that matter and kept with a recording that replays. See
+[`docs/testing/simulator.md`](docs/testing/simulator.md) (#288 to #293), and for
+races inside one program, [`docs/testing/schedule-seeds.md`](docs/testing/schedule-seeds.md)
+(#283).
+
+---
 
 ## Benchmarks
 
@@ -384,7 +405,8 @@ Full methodology, verify/replay/reverse-stepi columns, and keyframes at scale:
   counter exists (QEMU TCG, GitHub-hosted KVM runners), a preempted loop with no
   system calls replays at one or two traps per iteration, 100–300x the recorded
   run under TCG. With one, the counter path (#245) skips all but the last
-  `PM_BRANCH_SKID` branches; it has not yet run on a CI machine with a PMU.
+  `PM_BRANCH_SKID` branches, and replays take about as long as the run did
+  ([measured](docs/benchmarks.md#with-a-branch-counter)); no CI machine has one.
 * **Journaled inputs are a fixed set:** preemption, clock, entropy, console bytes
   on COM1, and received network frames. `rdrand`, `rdseed`, and `rdpid` cannot be
   trapped; they are hidden from `cpuid`, and a program that runs them anyway
@@ -485,7 +507,11 @@ Laplace/
 ├── user/linux/       # unmodified Linux programs built with musl (probes, threads, HTTP, benchmarks)
 ├── rootfs/           # the machine filesystem's seed image (packed to build/rootfs.cpio)
 ├── tests/            # host unit tests; tests/qemu/ booted end-to-end gates; tests/release/
-├── tools/            # laplace-run, laplace-mcp (MCP stdio bridge), qemu-tcg-max, record-cast, mkcpio
+├── aether/           # the cluster simulator's host side: scenarios, oracles, shrinker, explorer
+├── fuzz/             # libFuzzer-style C++ targets: harness, build script, an example
+├── schemas/          # bundle, fuzz receipt, fault transcript
+├── deploy/           # the nightly sweep
+├── tools/            # laplace-run, -mcp, -gateway, -bundle, -seeds, -fuzz, -sim, qemu-tcg-max, record-cast, mkcpio
 ├── scripts/          # test/ harnesses and demos, build/ third-party gate programs, bench/ overhead
 └── docs/             # architecture notes, how-tos, benchmarks, media
 ```

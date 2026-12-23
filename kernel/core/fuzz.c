@@ -2,6 +2,7 @@
  * and, for the guest's side, include/laplace/fuzz.h. */
 
 #include "core/fuzz.h"
+#include "core/branch.h"
 #include "core/machine.h"
 #include "core/timetravel.h"
 #include "core/kfpages.h"
@@ -90,7 +91,7 @@ void fuzz_configure(const fuzz_config_t* cfg) {
 
 const fuzz_stats_t* fuzz_stats(void) { return &g_st; }
 bool fuzz_pinned(void) { return g_base.pinned; }
-bool fuzz_enabled(void) { return g_cfg.enabled || fzshm_present(); }
+bool fuzz_enabled(void) { return g_cfg.enabled || (fzshm_present() && !branch_on()); }
 
 /* ---- The calls ---- */
 
@@ -492,7 +493,7 @@ static bool reset(bool* halt) {
     uint32_t dirty = kfp_fuzz_dirty(0);
     g_st.dirty_pages += dirty;
     if (dirty > g_st.dirty_peak) g_st.dirty_peak = dirty;
-    uint64_t t0 = clock_now_unrecorded();
+    uint64_t t0 = clock_host_ns();
     if (sabotage) kfp_fuzz_sabotage_save();
     int rc = tt_fuzz_restore(g_base.epoch, g_base.blob, g_base.blob_len, load_contexts, 0);
     if (rc != TT_OK) {
@@ -507,7 +508,7 @@ static bool reset(bool* halt) {
     }
     g_st.resets++;
     bool ok = verify_reset();
-    uint64_t ns = clock_now_unrecorded() - t0;
+    uint64_t ns = clock_host_ns() - t0;
     if (!ok) {
         *halt = true;
         return false;

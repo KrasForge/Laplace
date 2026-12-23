@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""laplace-bundle: pack a recording into one file, check it, open it (#281).
+
+  laplace-bundle pack --disk disk.img -o race.laplace [--program build/user/x.elf ...]
+  laplace-bundle info race.laplace
+  laplace-bundle verify race.laplace [--times N]
+  laplace-bundle unpack race.laplace DIR
+  laplace-bundle open race.laplace       # gdb on 127.0.0.1:1235, MCP on :1236
+
+`pack` replays the recording first and refuses one that is not byte-exact
+(--no-verify packs it anyway, and the manifest says so with "verify": null).
+Options of pack: --kernel ELF, --seed CPIO (--no-seed: the machine had none),
+--memory SIZE, --append ARGS (kept for information). QEMU and QEMU_ACCEL=kvm
+are taken from the environment. The format is docs/bundle.md and
+schemas/laplace.bundle-v1.json.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import laplace_bundle as lb  # noqa: E402
+import laplace_fuzz_proto as lfp  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("pack")
+    p.add_argument("--disk", required=True)
+    p.add_argument("-o", "--out", required=True)
+    p.add_argument("--kernel")
+    p.add_argument("--seed")
+    p.add_argument("--no-seed", action="store_true")
+    p.add_argument("--program", action="append", default=[])
+    p.add_argument("--memory", default="256M")
+    p.add_argument("--append", default="")
+    p.add_argument("--no-verify", action="store_true")
+    for name in ("info", "verify", "unpack", "open"):
+        p = sub.add_parser(name)
+        p.add_argument("bundle")
+        if name == "verify":
+            p.add_argument("--times", type=int, default=1)
+        if name == "unpack":
+            p.add_argument("dir")
+    a = ap.parse_args()
+    try:
+        if a.cmd == "pack":
+            m = lb.pack(a.out, a.disk, a.kernel, "" if a.no_seed else a.seed, a.program, a.append, a.memory,
+                        verify=not a.no_verify)
+            v = m["verify"]
+            print(f"{a.out}: {os.path.getsize(a.out)} bytes, " +
+                  (f"{v['epochs']} epochs replay byte-exact" if v else "not verified"))
+        elif a.cmd == "info":
+            print(json.dumps(lb.read_manifest(a.bundle), indent=2, sort_keys=True))
+        elif a.cmd == "unpack":
+            lb.unpack(a.bundle, a.dir)
+        elif a.cmd == "verify":
+            r = lb.verify(a.bundle, max(1, a.times))
+            print(f"{a.bundle}: {r['runs']} cold replays, {r['epochs']} epochs each, "
+                  f"epochs_diverged={r['epochs_diverged']}: {'ok' if r['ok'] else 'FAILED'}")
+            if not r["ok"]:
+                print(r["log"][-1500:], file=sys.stderr)
+                return 1
+        else:
+            with tempfile.TemporaryDirectory(prefix="laplace-open-") as d:
+                m, f = lb.unpack(a.bundle, d)
+                seed = ["-initrd", f["seed"]] if f["seed"] else []
+                return subprocess.call(
+                    [lfp.qemu_bin(), *lfp.accel_args(m["machine"]["accel"]), "-m", m["machine"]["memory"], "-display", "none",
+                     "-no-reboot", "-kernel", f["kernel"], *seed, "-append", "inspect",
+                     "-drive", f"file={f['disk']},format=raw,if=ide,index=0", "-serial", "mon:stdio",
+                     "-serial", f"tcp:127.0.0.1:{os.environ.get('GDB_PORT', '1235')},server,nowait,nodelay",
+                     "-serial", f"tcp:127.0.0.1:{os.environ.get('MCP_PORT', '1236')},server,nowait,nodelay"])
+    except (lb.BundleError, OSError) as e:
+        print(f"laplace-bundle: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -5,6 +5,7 @@
 #include "time_record.h"
 #include "core/proc.h"
 #include "core/mm.h"
+#include "core/det.h"
 #include "insn.h"
 
 static clock_base_t g_base;
@@ -46,7 +47,8 @@ static bool     g_in_call;
 /* Where the program went on, and its stack there (return addresses). */
 static uint64_t g_rip, g_rsp, g_rbp, g_stack[STACK_WORDS];
 
-uint64_t clock_tsc(void) { return rdtsc() - g_hidden; }
+/* A seeded run's is virtual (#283). */
+uint64_t clock_tsc(void) { return det_on() ? det_now() : rdtsc() - g_hidden; }
 
 /* Make the counter read `to` when the CPU's reads `cpu`; never less hidden. */
 static void set_counter(uint64_t cpu, uint64_t to) {
@@ -158,6 +160,7 @@ static uint32_t run_cached(const process_t* p, uint64_t to, bool* maybe) {
 /* ---- Entries ---- */
 
 void clock_enter(const process_t* p, uint64_t entered, clock_entry_t what) {
+    if (det_on()) return;
     g_in_call = what == CLOCK_CALL;
     if (g_pid == (uint32_t)p->pid) {
         uint64_t at = entered - g_hidden;
@@ -179,17 +182,19 @@ void clock_enter(const process_t* p, uint64_t entered, clock_entry_t what) {
     if (g_at < g_top) g_at = g_top;
 }
 
-uint64_t clock_read_emulated(void) { return g_top = g_at; }
+uint64_t clock_read_emulated(void) { return det_on() ? det_now() : (g_top = g_at); }
 
 /* A clock read by the kernel for a system call: along a chain it stands where
  * the call began, and a little. */
 uint64_t clock_read(void) {
+    if (det_on()) return det_now();
     uint64_t t = g_in_call && g_pid ? g_at + CALL_CYCLES / 2 : clock_tsc();
     if (t < g_top) t = g_top;
     return g_top = t;
 }
 
 void clock_leave(const process_t* p, clock_entry_t what) {
+    if (det_on()) return;
     if (what == CLOCK_CALL && g_pid != (uint32_t)p->pid) {
         g_in_call = false;
         return;                                              /* calls do not start a chain */
@@ -215,7 +220,7 @@ void clock_leave(const process_t* p, clock_entry_t what) {
 }
 
 void clock_interrupted(uint64_t entered) {
-    if (!g_pid) return;
+    if (!g_pid || det_on()) return;
     uint64_t at = entered - g_hidden, trap = g_trap[0] < TRAP_CYCLES_MAX ? g_trap[0] : 0;
     at = (int64_t)(at - g_last - trap) > 0 ? at - trap : g_last;
     set_counter(rdtsc(), at);
@@ -278,8 +283,24 @@ static uint64_t read_rtc_ns(void) {
     return secs * 1000000000ULL;
 }
 
+#define DET_HZ   1000000000ULL              /* the virtual counter counts nanoseconds */
+#define DET_WALL 1767225600000000000ULL     /* and its run starts on 2026-01-01 */
+
+static uint64_t g_host_hz;
+
+/* Real time, whatever the machine's clock shows: for measurements. */
+uint64_t clock_host_ns(void) {
+    uint64_t t = rdtsc();
+    return t / g_host_hz * 1000000000ULL + t % g_host_hz * 1000000000ULL / g_host_hz;
+}
+
 void clock_init(void) {
-    g_base.tsc_hz = calibrate_tsc();
+    g_host_hz = calibrate_tsc();
+    if (det_on()) {
+        g_base = (clock_base_t){ DET_HZ, 0, 0, DET_WALL };
+        return;
+    }
+    g_base.tsc_hz = g_host_hz;
     g_base.wall0_ns = read_rtc_ns();
     g_base.tsc0 = clock_tsc();
     g_base.ns0 = 0;
@@ -289,7 +310,7 @@ const clock_base_t* clock_base(void) { return &g_base; }
 void clock_set_base(const clock_base_t* b) { if (b->tsc_hz) g_base = *b; }
 
 void clock_reanchor(uint64_t now_ns) {
-    g_base.tsc_hz = calibrate_tsc();
+    g_base.tsc_hz = det_on() ? DET_HZ : calibrate_tsc();
     g_base.tsc0 = clock_tsc();
     g_base.ns0 = now_ns;
 }

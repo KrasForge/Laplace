@@ -6,6 +6,7 @@
 
 #include "crc32_ieee.h"
 #include "snapshot_store.h"
+#include "ab_superblock.h"
 #include <stddef.h>
 
 /* Freestanding helpers provided by the kernel. */
@@ -39,8 +40,8 @@ static int dev_write(snapshot_store_t* store, uint32_t sector, uint32_t count, c
 }
 
 static uint32_t slot_base_sector(snapshot_store_t* store, uint32_t slot) {
-    /* slot 0 immediately follows the superblock; slot 1 follows slot 0. */
-    return store->base_sector + 1 + slot * store->slot_sectors;
+    /* slot 0 follows the two superblock copies; slot 1 follows slot 0. */
+    return store->base_sector + SNAPSHOT_SB_SECTORS + slot * store->slot_sectors;
 }
 
 static uint32_t record_sector(uint32_t slot_base, uint32_t index) {
@@ -52,17 +53,15 @@ static uint32_t record_sector(uint32_t slot_base, uint32_t index) {
 
 static int read_superblock(snapshot_store_t* store, snapshot_superblock_t* out) {
     uint8_t sec[SNAPSHOT_SECTOR_SIZE];
-    int rc = dev_read(store, store->base_sector, 1, sec);
-    if (rc != SNAPSHOT_OK) return rc;
+    ab_state_t st;
+    if (ab_load(store->dev, store->base_sector, sec, &st) != 0) return SNAPSHOT_ERR_IO;
+    if (!st.valid) memset(sec, 0, sizeof(sec));
     memcpy(out, sec, sizeof(*out));
     return SNAPSHOT_OK;
 }
 
 static int write_superblock(snapshot_store_t* store, const snapshot_superblock_t* sb) {
-    uint8_t sec[SNAPSHOT_SECTOR_SIZE];
-    memset(sec, 0, sizeof(sec));
-    memcpy(sec, sb, sizeof(*sb));
-    return dev_write(store, store->base_sector, 1, sec);
+    return ab_commit(store->dev, store->base_sector, sb, sizeof(*sb)) == 0 ? SNAPSHOT_OK : SNAPSHOT_ERR_IO;
 }
 
 /* CRC over the superblock up to (but not including) the superblock_crc field. */
@@ -84,8 +83,8 @@ int snapshot_store_init(snapshot_store_t* store, fat_block_device_t* dev,
     if (slot_sectors < 1 + SNAPSHOT_SECTORS_PER_RECORD) return SNAPSHOT_ERR_PARAM;
     if (dev->sector_size != SNAPSHOT_SECTOR_SIZE) return SNAPSHOT_ERR_PARAM;
 
-    /* Region must fit: superblock + two slots. */
-    uint32_t needed = 1 + 2 * slot_sectors;
+    /* Region must fit: superblock copies + two slots. */
+    uint32_t needed = SNAPSHOT_SB_SECTORS + 2 * slot_sectors;
     if ((uint64_t)base_sector + needed > dev->total_sectors) return SNAPSHOT_ERR_PARAM;
 
     memset(store, 0, sizeof(*store));
@@ -115,7 +114,7 @@ int snapshot_store_format(snapshot_store_t* store) {
     sb.slot_crc = 0;
     sb.kernel_version = store->kernel_version;
     sb.superblock_crc = superblock_crc(&sb);
-    return write_superblock(store, &sb);
+    return ab_format(store->dev, store->base_sector, &sb, sizeof(sb)) == 0 ? SNAPSHOT_OK : SNAPSHOT_ERR_IO;
 }
 
 int snapshot_store_begin(snapshot_store_t* store, uint64_t epoch,
@@ -193,7 +192,8 @@ int snapshot_store_commit(snapshot_writer_t* writer) {
     int rc = dev_write(store, writer->slot_base, 1, sec);
     if (rc != SNAPSHOT_OK) return rc;
 
-    /* 2. Flip the superblock. THIS single write is the commit point. */
+    /* 2. Write the superblock copy that is not current. THIS single write is
+     *    the commit point; cut short, the current copy still stands. */
     snapshot_superblock_t sb;
     memset(&sb, 0, sizeof(sb));
     sb.magic = SNAPSHOT_SB_MAGIC;
@@ -232,6 +232,16 @@ static int validate_slot(snapshot_store_t* store, uint32_t slot_base,
     kfree(page);
     if (rc != SNAPSHOT_OK) return rc;
     return (crc == sh->slot_crc) ? SNAPSHOT_OK : SNAPSHOT_ERR_CRC;
+}
+
+int snapshot_store_epoch(snapshot_store_t* store, uint64_t* epoch) {
+    if (!store || !store->initialized || !epoch) return SNAPSHOT_ERR_PARAM;
+    snapshot_superblock_t sb;
+    int rc = read_superblock(store, &sb);
+    if (rc != SNAPSHOT_OK) return rc;
+    if (!superblock_valid(&sb) || sb.active_slot > 1) return SNAPSHOT_ERR_NO_CHECKPOINT;
+    *epoch = sb.epoch;
+    return SNAPSHOT_OK;
 }
 
 int snapshot_store_load(snapshot_store_t* store, snapshot_reader_t* reader) {

@@ -1,0 +1,19 @@
+"""Aether: deterministic simulation of clusters in Laplace (#288-#293).
+
+  sandbox      run a scenario once: real programs, one node each, one seed
+  vnet, vdisk  draw network and disk faults for it
+  oracles      what must hold, whatever happens
+  transcript   the faults that broke it: laplace.fault-transcript-v1, shrunk
+  logos        a Logos counterexample as faults for the real programs
+  multiverse   branch many futures from deep states
+
+The simulator itself is in the kernel (include/core/sim.h); a fault is a line
+of its plan (include/simplan.h). tools/laplace-sim is the command line.
+Standard library only.
+"""
+
+import os
+import sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.join(ROOT, "tools"))

@@ -29,6 +29,12 @@ Start with the root [`README.md`](../README.md) for the project overview and the
 - [Fuzzing inside Laplace (how-to)](testing/fuzzing.md) in-RAM iterations
   that write nothing to the disk until one finds something, which is then a
   recording that replays.
+- [Simulating a cluster (how-to)](testing/simulator.md) real programs on a
+  simulated network, disk, and clock, under seeded faults; what breaks is shrunk
+  to a few faults and recorded.
+- [Schedule seeds (how-to)](testing/schedule-seeds.md) find a race by trying
+  seeds, and have it again every time.
+- [Recording bundles](bundle.md) a recording as one file.
 - [Driving time-travel from an MCP client (how-to)](testing/mcp-server.md) list
   checkpoints and drive rewind / reverse execution as JSON-RPC tools an agent can
   call.

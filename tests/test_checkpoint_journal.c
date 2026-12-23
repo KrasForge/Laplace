@@ -167,7 +167,7 @@ int main(void) {
 
         /* Flip a byte in the first event sector of slot 0 (base+1 header, base+2
          * first event sector). */
-        uint32_t evsec = (BASE_SECTOR + 1) + 1; /* superblock+1 = slot0 base; +1 = first event sector */
+        uint32_t evsec = (BASE_SECTOR + JOURNAL_SB_SECTORS) + 1; /* after both superblocks = slot0 base; +1 = first event sector */
         g_mock.data[(size_t)evsec * JOURNAL_SECTOR_SIZE + 4] ^= 0xFF;
 
         CHECK(journal_store_load(&store, &r) == JOURNAL_ERR_CRC,

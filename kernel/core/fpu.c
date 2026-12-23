@@ -122,7 +122,8 @@ void fpu_area_init(uint8_t* a) {
 }
 
 /* Write components the processor reported as initial (XSTATE_BV clear) as
- * their initial values, and clear what XSAVE does not write. */
+ * their initial values, and clear what XSAVE does not write. XSTATE_BV itself
+ * stays as it is: see fpu.h. */
 static void canonicalize(uint8_t* a) {
     if (g_xsave) {
         uint64_t bv = rd64(a, OFF_XSTATE_BV);
@@ -135,7 +136,7 @@ static void canonicalize(uint8_t* a) {
         }
         if (!(bv & XCR0_SSE)) memset(a + OFF_XMM, 0, LEGACY_END - OFF_XMM);
         if ((g_xcr0 & XCR0_AVX) && !(bv & XCR0_AVX)) memset(a + OFF_YMM_HI, 0, YMM_HI_SIZE);
-        wr64(a, OFF_XSTATE_BV, g_xcr0);
+        wr64(a, OFF_XSTATE_BV, bv & g_xcr0);
         wr64(a, OFF_XCOMP_BV, 0);
         memset(a + OFF_HDR_RSVD, 0, HDR_END - OFF_HDR_RSVD);
     }
@@ -178,6 +179,10 @@ void fpu_sanitize(uint8_t* a) {
         memset(a + 512, 0, FPU_AREA_MAX - 512);
         canonicalize(a);
     }
+}
+
+void fpu_mark_used(uint8_t* a) {
+    if (g_xsave) wr64(a, OFF_XSTATE_BV, g_xcr0);
 }
 
 uint32_t fpu_checksum(uint32_t crc, const uint8_t* a) {

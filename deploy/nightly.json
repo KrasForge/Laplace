@@ -1,0 +1,8 @@
+{
+  "schema": "laplace.sweep-v1",
+  "jobs": [
+    {"scenario": "ledger", "schedules": 1000, "faults": 6},
+    {"scenario": "lease", "schedules": 1000, "faults": 8},
+    {"scenario": "lease", "explore_s": 300}
+  ]
+}

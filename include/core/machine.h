@@ -58,6 +58,7 @@ typedef struct machine_stop {
     uint64_t cr2;
     uint64_t code;      /* SYS_BREAK argument */
     uint64_t dr6;       /* debug status on a breakpoint stop */
+    uint64_t insn;      /* its position in the segment, where it is known; 0: not */
 } machine_stop_t;
 
 /* The kernel entry the current process is stopped at. */
@@ -78,6 +79,8 @@ void           machine_set_mode(machine_mode_t mode);
 
 /* Current process (the one at the pending entry), and position. */
 process_t* machine_current(void);
+bool machine_turn_over(void);
+void machine_set_turn_over(bool on);
 void       machine_set_current(process_t* p);
 uint64_t   machine_epoch(void);
 uint64_t   machine_step(void);
@@ -168,6 +171,21 @@ void     machine_set_count_insns(bool on);
  * replay target needs it. */
 void     machine_stop_counting(void);
 uint64_t machine_counted_insns(void);
+
+/* Positions without single steps (#284): with an exact instruction counter a
+ * replay runs free to shortly before its target, and a hit's position is read
+ * off the counter. machine_set_insn_fast(false) single-steps all the way. */
+bool     machine_insn_fast(void);
+void     machine_set_insn_fast(bool on);
+/* The last run stopped because it had run past its target. */
+bool     machine_insn_late(void);
+/* The next segment's length, to within a few instructions (0: unknown). */
+void     machine_set_measure(bool on);
+uint64_t machine_measured(void);
+/* The registers at the last breakpoint hit, as a hash, and its rip; and the
+ * same hash of a stopped process's. */
+uint64_t machine_hit_sig(uint64_t* rip);
+uint64_t machine_context_sig(const process_context_t* c);
 
 /* #241: the entry pending now is a real fault (not an emulated RDTSC, RDTSCP,
  * or CPUID). */

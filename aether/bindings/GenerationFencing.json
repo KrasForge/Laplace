@@ -1,0 +1,15 @@
+{
+  "model": "GenerationFencing",
+  "scenario": "lease",
+  "properties": {"NoZombieCommit": "fencing"},
+  "actions": {
+    "Place": null,
+    "DeclareLost": [
+      {"when": "say * 2 \"committed gen={generation} \"", "do": "slow it by 6s for 1s"},
+      {"when": "say * 3 \"committed gen={generation} \"", "do": "pause it for 6s"}
+    ],
+    "Deliver": null,
+    "Commit": null,
+    "Discard": null
+  }
+}

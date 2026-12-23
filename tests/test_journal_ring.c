@@ -68,7 +68,7 @@ int main(void) {
     journal_ring_t jr;
 
     printf("Test 1: geometry and format\n");
-    CHECK(journal_ring_total_sectors(3, 16) == 3 * 33, "total sectors = capacity * (1 + 2 * slot)");
+    CHECK(journal_ring_total_sectors(3, 16) == 3 * 34, "total sectors = capacity * (2 + 2 * slot)");
     CHECK(journal_ring_init(&jr, &g_dev, 100, 3, 16) == JOURNAL_RING_OK, "init");
     CHECK(journal_ring_init(&jr, &g_dev, 100, 0, 16) == JOURNAL_RING_ERR_PARAM, "zero capacity rejected");
     CHECK(journal_ring_init(&jr, &g_dev, 100, 3, 16) == JOURNAL_RING_OK, "re-init");

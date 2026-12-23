@@ -1,6 +1,7 @@
 /* Laplace core: user pages in keyframes, incrementally (#244). See include/core/kfpages.h. */
 
 #include "core/kfpages.h"
+#include "core/timetravel.h"   /* tt_ram_discard */
 #include "page_store.h"
 #include "core/mm.h"
 #include "core/vm.h"
@@ -15,11 +16,12 @@ void* memset(void* dst, int c, size_t n);
 void* memcpy(void* dst, const void* src, size_t n);
 int   memcmp(const void* a, const void* b, size_t n);
 
-#define MAX_MF 72                       /* retained keyframes (<= 64) + the open one */
+#define MAX_MF 1100                     /* retained keyframes (<= 64), the open one, and branches (#292) */
 
 typedef struct {
     bool          used;
     bool          committed;
+    bool          branch;        /* kept to branch from, not in the ring (#292) */
     ps_manifest_t m;
     uint32_t*     pay;           /* the epoch's input payload slots (#242) */
     uint32_t      npay, paycap;
@@ -75,6 +77,10 @@ static uint32_t pow2_at_least(uint64_t n) {
 
 /* ---- Setup ---- */
 
+/* Slots are handed out in turn, so without this a RAM disk would in time hold a
+ * frame for every slot it has, and leave none to replay with. */
+static void slot_freed(uint32_t id) { tt_ram_discard(g_base + id * 8, 8); }
+
 int kfp_init(fat_block_device_t* dev, uint32_t base, uint32_t nslots) {
     for (int i = 0; i < MAX_MF; i++) {
         if (g_mf[i].m.runs) kfree(g_mf[i].m.runs);
@@ -86,6 +92,7 @@ int kfp_init(fat_block_device_t* dev, uint32_t base, uint32_t nslots) {
     g_pool_mem = kmalloc(ps_pool_bytes(nslots));
     if (!g_pool_mem) return -1;
     ps_pool_init(&g_pool, nslots, g_pool_mem);
+    g_pool.on_free = slot_freed;
     g_dev = dev;
     g_base = base;
     if (!g_extra.cap) {
@@ -135,7 +142,7 @@ static void drop_mf(int i) {
     for (uint32_t k = 0; k < g_mf[i].npay; k++) ps_unref(&g_pool, g_mf[i].pay[k]);
     g_mf[i].npay = 0;
     g_mf[i].used = false;
-    g_mf[i].committed = false;
+    g_mf[i].committed = g_mf[i].branch = false;
     if (g_ref == i) g_ref = -1;
 }
 
@@ -415,6 +422,37 @@ static bool in_ring(keyframe_store_t* ks, uint64_t epoch) {
     return keyframe_ring_find(keyframe_store_ring(ks), epoch, &slot, &found) && found == epoch;
 }
 
+static void write_new_pages(void) {
+    for (uint32_t i = 0; i < g_nnew; i++) {
+        newpage_t* e = &g_new[i];
+        if (e->done) continue;
+        if (e->frame) {
+            write_slot(e->id, P2V(e->frame));
+            e->done = true;
+            continue;
+        }
+        process_t* p = proc_by_pid(e->pid);
+        uint64_t phys = p ? vmm_get_physical_addr(p->address_space, e->va) : 0;
+        if (!phys) panic("timetravel: keyframe page %lx of pid %u vanished", e->va, e->pid);
+        write_slot(e->id, P2V(phys & ~0xFFFULL));
+        e->done = true;
+    }
+}
+
+/* A branch's keyframe (#292): in the pool, not in the ring. */
+void kfp_branch_commit(void) {
+    if (g_open < 0) return;
+    write_new_pages();
+    g_mf[g_open].branch = g_mf[g_open].committed = true;
+    g_open = -1;
+    g_nnew = 0;
+}
+
+void kfp_branch_drop(uint64_t epoch) {
+    int i = find_mf(epoch);
+    if (i >= 0) drop_mf(i);
+}
+
 int kfp_writeback(void) {
     keyframe_store_t* ks = keyframe_store_get();
     if (!ks || g_open < 0) return CHECKPOINT_ERR_PARAM;
@@ -437,20 +475,7 @@ int kfp_writeback(void) {
             e->done = true;
         }
     }
-    for (uint32_t i = 0; i < g_nnew; i++) {
-        newpage_t* e = &g_new[i];
-        if (e->done) continue;
-        if (e->frame) {
-            write_slot(e->id, P2V(e->frame));
-            e->done = true;
-            continue;
-        }
-        process_t* p = proc_by_pid(e->pid);
-        uint64_t phys = p ? vmm_get_physical_addr(p->address_space, e->va) : 0;
-        if (!phys) panic("timetravel: keyframe page %lx of pid %u vanished", e->va, e->pid);
-        write_slot(e->id, P2V(phys & ~0xFFFULL));
-        e->done = true;
-    }
+    write_new_pages();
     if (keyframe_store_commit(ks, &w, epoch) != KEYFRAME_STORE_OK) return CHECKPOINT_ERR_IO;
     checkpoint_after_commit(epoch);
     g_mf[g_open].committed = true;
@@ -458,7 +483,7 @@ int kfp_writeback(void) {
     g_nnew = 0;
     /* Keyframes the ring no longer holds release their slots. */
     for (int i = 0; i < MAX_MF; i++) {
-        if (g_mf[i].used && g_mf[i].committed && !in_ring(ks, g_mf[i].m.epoch)) drop_mf(i);
+        if (g_mf[i].used && g_mf[i].committed && !g_mf[i].branch && !in_ring(ks, g_mf[i].m.epoch)) drop_mf(i);
     }
     return CHECKPOINT_OK;
 }

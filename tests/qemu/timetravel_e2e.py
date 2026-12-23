@@ -163,8 +163,8 @@ def main():
         [QEMU, *ACCEL, "-m", "256M", "-display", "none", "-no-reboot", "-kernel", KERNEL,
          "-drive", f"file={disk},format=raw,if=ide,index=0",
          "-serial", f"file:{console}",
-         "-serial", f"tcp:127.0.0.1:{gdb_port},server,nowait",
-         "-serial", f"tcp:127.0.0.1:{mcp_port},server,nowait"],
+         "-serial", f"tcp:127.0.0.1:{gdb_port},server,nowait,nodelay",
+         "-serial", f"tcp:127.0.0.1:{mcp_port},server,nowait,nodelay"],
         stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     try:
         deadline = time.monotonic() + 90
@@ -189,7 +189,9 @@ def main():
         mcp.send("notifications/initialized", notify=True)
         check(init["result"]["serverInfo"]["name"] == "laplace", "initialize handshake")
         tools = [t["name"] for t in mcp.call("tools/list")["result"]["tools"]]
-        check(len(tools) == 13 and all("inputSchema" in t for t in mcp.call("tools/list")["result"]["tools"]),
+        kernel = {"where", "list_checkpoints", "list_processes", "rewind_to", "reverse_step", "step_forward",
+                  "reverse_stepi", "stepi", "read_memory", "get_registers", "watch_last_write", "verify_replay", "resume"}
+        check(kernel | {"load_bundle", "run_dst_scenario"} <= set(tools) and len(set(tools)) == len(tools) and all("inputSchema" in t for t in mcp.call("tools/list")["result"]["tools"]),
               f"tools/list: {len(tools)} tools with input schemas")
 
         where, _ = mcp.tool("where")

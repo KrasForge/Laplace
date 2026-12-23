@@ -36,6 +36,16 @@ static struct {
     uint64_t regs[PM_NREGS], fs, gs;
     uint32_t fpu, mem;
 } g_cyc;
+/* The same at timer ticks, wherever the process is (see preempt_tick). */
+#define TICKS_BEFORE   64                /* most points come sooner */
+#define TICKS_SAME     2048              /* this long at one state: an instruction that jumps to itself */
+#define BRANCHES_PAST  (1ULL << 20)
+static struct {
+    uint64_t ticks, saved;
+    bool     have, have_mem, moved;
+    uint64_t regs[PM_NREGS], fs, gs;
+    uint32_t fpu, mem;
+} g_tick;
 
 static void* alloc(uint64_t n) { return kmalloc(n); }
 static void release(void* p) { kfree(p); }
@@ -169,6 +179,7 @@ preempt_arm_t preempt_arm(process_t* p, uint64_t step) {
     g_pid = g_view.hdr.pid;
     g_step = step;
     memset(&g_cyc, 0, sizeof(g_cyc));
+    memset(&g_tick, 0, sizeof(g_tick));
     g_hint = 0;
     g_stepped = false;
     return PREEMPT_ARMED;
@@ -268,6 +279,51 @@ bool preempt_cycled(void) {
     if (!g_armed || !g_cyc.cycled) return false;
     kio_note_diverged(IOREC_PREEMPT, g_step);
     return true;
+}
+
+/* With the counter: far more branches than the point had. Without it: the whole
+ * state of an earlier tick again, with another state in between. (Two ticks can
+ * come without an instruction between them, so the same state alone says
+ * nothing.) */
+bool preempt_tick(process_t* p, const process_context_t* c) {
+    if (!g_armed || g_cyc.cycled || !p || (uint32_t)p->pid != g_pid) return false;
+    uint64_t branches = 0;
+    if (g_view.hdr.branches && pmu_segment_count(&branches)) {
+        g_cyc.cycled = branches > g_view.hdr.branches + BRANCHES_PAST;
+        return g_cyc.cycled;
+    }
+    uint64_t n = ++g_tick.ticks;
+    if (n < TICKS_BEFORE) return false;
+    uint64_t regs[PM_NREGS];
+    memset(regs, 0, sizeof(regs));
+    ctx_regs(c, regs);
+    uint64_t fs = proc_arch(p)->fs_base, gs = proc_arch(p)->gs_base;
+    if (g_tick.have) {
+        if (g_tick.fs != fs || g_tick.gs != gs || memcmp(g_tick.regs, regs, sizeof(regs)) != 0) {
+            g_tick.moved = true;
+        } else if ((g_tick.moved || n - g_tick.saved >= TICKS_SAME) && g_tick.fpu == fpu_crc_of(p)) {
+            uint32_t mem = 0;
+            vmm_for_each_page(p->address_space, mem_page, &mem);
+            if (g_tick.have_mem && g_tick.mem == mem) {
+                g_cyc.cycled = true;
+                return true;
+            }
+            g_tick.mem = mem;
+            g_tick.have_mem = true;
+            g_tick.moved = false;
+            g_tick.saved = n;
+        }
+    }
+    if ((n & (n - 1)) == 0) {
+        memcpy(g_tick.regs, regs, sizeof(regs));
+        g_tick.fs = fs;
+        g_tick.gs = gs;
+        g_tick.fpu = fpu_crc_of(p);
+        g_tick.saved = n;
+        g_tick.have = true;
+        g_tick.have_mem = g_tick.moved = false;
+    }
+    return false;
 }
 
 pm_verdict_t preempt_check(process_t* p, const process_context_t* c) {

@@ -58,6 +58,11 @@ void kfp_end_take(uint64_t epoch, uint32_t tag);
  * pages to the pool; commit; release keyframes the ring evicted. */
 int  kfp_writeback(void);
 
+/* The same for a state kept to branch from (#292): its pages go to the pool, and
+ * it stays until it is dropped. */
+void kfp_branch_commit(void);
+void kfp_branch_drop(uint64_t epoch);
+
 /* Restoring keyframe E: harvest reusable frames from the live machine (before
  * it is torn down), then map E's pages into the rebuilt one. */
 void kfp_harvest(void);

@@ -55,7 +55,7 @@ bool net_deliver(uint64_t step, bool idle);
 bool net_changed(void);
 
 /* ---- Sockets ---- */
-int32_t  net_socket(int type);         /* an id, or -errno */
+int32_t  net_socket(int type, uint32_t node);   /* an id, or -errno; node: core/sim.h, or 0 */
 void     net_close(int32_t s);
 int64_t  net_bind(int32_t s, net_addr_t a);
 int64_t  net_listen(int32_t s, int backlog);

@@ -18,13 +18,21 @@ test cases (fuzz-case.v1) on a target pinned in RAM (#267):
                   on the disk, and verified by a cold boot of that image
                   (verify_replay). Only a crash that replays byte-exact becomes
                   a bundle in OUT/verified_crashes/; one that does not goes to
-                  OUT/quarantine/ as non_reproducible_fuzz_case.
+                  OUT/quarantine/ as non_reproducible_fuzz_case. A verified one
+                  has input.bin (the minimized payload), NAME.laplace (the
+                  recording, for laplace-bundle and laplace-mcp), and
+                  receipt.json (laplace.fuzz-receipt-v1), which is written last
+                  and names both by SHA-256.
 
 Usage:
   tools/laplace-fuzz --run musl_fuzzhttp --out out/ --execs 2000
   tools/laplace-fuzz --run heisenbug,noise,noise --mutate schedule,entropy --time 600 --stop-on-crash
 Options:
   --run LIST        the machine's run list (as `run=`), the first is the target
+  --program FILE    fuzz a program of this computer instead: it is put into the
+                    seed image with the libraries it needs (fuzz/build makes one
+                    from any LLVMFuzzerTestOneInput). --args "..." for arguments
+  --mem SIZE        guest memory (default 256M)
   --out DIR         corpus/, verified_crashes/, quarantine/, stats.json
   --execs N         stop after N test cases          (one of the budgets: a
   --time S          stop after S seconds of fuzzing   campaign needs one)
@@ -39,20 +47,27 @@ Options:
 """
 
 import argparse
+import hashlib
 import json
 import os
 import random
+import re
 import shutil
 import sys
 import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import laplace_bundle  # noqa: E402
 import laplace_fuzz_proto as lfp  # noqa: E402
 
 CRASHY = (lfp.EXIT_CRASH, lfp.EXIT_ASSERT, lfp.EXIT_TIMEOUT)
 INTERESTING8 = [0, 1, 0x7F, 0x80, 0xFF, 0x20, 0x0A, 0x0D, 0x2F, 0x3A, ord("A"), ord("0")]
 INTERESTING64 = [0, 1, 0xFFFFFFFFFFFFFFFF, 0x8000000000000000, 0x7FFFFFFFFFFFFFFF, 0xFFFF, 0x10000]
+
+
+NUMBER = re.compile(rb"\d{1,18}")
+EDGE_NUMBERS = (127, 128, 255, 256, 32767, 65535, 65536, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF, 1 << 63)
 
 
 def bucket(c):
@@ -78,6 +93,7 @@ class Fuzzer:
         self.payload_max = payload_max
         self.log = log
         self.virgin = bytearray(lfp.FZ_COV_SIZE)
+        self.unseen = (1 << 8 * lfp.FZ_COV_SIZE) - 1        # the bits virgin does not have yet
         self.corpus = []
         self.crashes = {}
         self.execs = 0
@@ -86,14 +102,18 @@ class Fuzzer:
 
     # ---- coverage ----
     def novel(self, cov):
-        new = 0
         v = self.virgin
         cls = cov.translate(BUCKETS)
+        # Nearly every map has nothing new, which one big AND tells.
+        if not int.from_bytes(cls, "little") & self.unseen:
+            return 0
+        new = 0
         for i in range(len(cls)):
             b = cls[i]
             if b and (b & ~v[i]) & 0xFF:
                 new += 1
                 v[i] |= b
+        self.unseen = ~int.from_bytes(v, "little") & ((1 << 8 * len(v)) - 1)
         return new
 
     def edges(self):
@@ -109,7 +129,7 @@ class Fuzzer:
     def mutate_bytes(self, data):
         d = bytearray(data)
         for _ in range(1 << self.rng.randrange(0, 4)):
-            op = self.rng.randrange(8)
+            op = self.rng.randrange(9)
             if op == 0 and d:
                 i = self.rng.randrange(len(d))
                 d[i] ^= 1 << self.rng.randrange(8)
@@ -137,6 +157,15 @@ class Fuzzer:
                     i = self.rng.randrange(len(d) + 1)
                     j = self.rng.randrange(len(other))
                     d = d[:i] + other[j:j + self.rng.randrange(1, 65)]
+            elif op == 8:
+                # A number written in digits: another one, near it or an edge.
+                nums = [m.span() for m in NUMBER.finditer(d)]
+                if nums:
+                    b, e = self.rng.choice(nums)
+                    n = int(d[b:e])
+                    n = self.rng.choice((n + 1, n - 1, n + 2, n * 2, 0, 1, self.rng.randrange(10),
+                                         self.rng.choice(EDGE_NUMBERS)))
+                    d[b:e] = b"%d" % n
             else:
                 d.append(self.rng.randrange(256))
         return bytes(d[:self.payload_max])
@@ -253,6 +282,48 @@ class Fuzzer:
         return e["case"]
 
 
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def issue_receipt(receipt, best, original, campaign, machine):
+    """A verified crash's bundle, its input, and, once both are on the disk,
+    the laplace.fuzz-receipt-v1 that names them (LAPLACE-INV-03)."""
+    d, meta = receipt["path"], receipt["meta"]
+    case = best if meta["recording"] == "minimized" else original
+    bundle = os.path.join(d, receipt["name"] + ".laplace")
+    man = laplace_bundle.pack(bundle, os.path.join(d, "disk.img"), kernel=machine["kernel"], seed=machine["seed"],
+                              memory=machine["memory"], append=machine["append"],
+                              extra={"tool": "laplace-fuzz", "crash": receipt["name"]})
+    with open(os.path.join(d, "input.bin"), "wb") as f:
+        f.write(case.payload)
+    crash = meta["crash"]
+    r = {
+        "schema": "laplace.fuzz-receipt-v1",
+        "name": receipt["name"],
+        "target": campaign["target"],
+        "campaign": {"seed": campaign["seed"], "found_at_exec": meta["found_at_exec"]},
+        "crash": {"exit": meta["exit"], "signal": crash.get("signal", 0), "pid": crash.get("pid", 0),
+                  "rip": f"{crash.get('rip', 0):#x}", "addr": f"{crash.get('addr', 0):#x}"},
+        "input": {"file": "input.bin", "sha256": sha256(case.payload), "size": len(case.payload),
+                  "original_size": len(original.payload), "minimized": meta["recording"] == "minimized",
+                  "case": {"file": "case.fc1", "sha256": sha256(case.encode()), "preemptions": len(case.preempt),
+                           "clock": len(case.clock), "entropy": len(case.entropy), "faults": len(case.faults)}},
+        "replay": {"accel": man["verify"]["accel"], "epochs": man["verify"]["epochs"],
+                   "epochs_diverged": man["verify"]["epochs_diverged"], "end": man["verify"]["end"]},
+        "bundle": {"file": os.path.basename(bundle), "sha256": laplace_bundle.sha256_file(bundle),
+                   "size": os.path.getsize(bundle)},
+    }
+    tmp = os.path.join(d, ".receipt.json")
+    with open(tmp, "w") as f:
+        json.dump(r, f, indent=2, sort_keys=True)
+        f.write("\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, os.path.join(d, "receipt.json"))
+    return r
+
+
 def emit_usage(f, fz, t_start, last):
     now = time.time()
     rate = (fz.execs - last[1]) / max(now - last[0], 1e-6)
@@ -267,6 +338,9 @@ def emit_usage(f, fz, t_start, last):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--run", default="musl_fuzzhttp")
+    ap.add_argument("--program")
+    ap.add_argument("--args", default="")
+    ap.add_argument("--mem", default="256M")
     ap.add_argument("--out", required=True)
     ap.add_argument("--execs", type=int, default=0)
     ap.add_argument("--time", type=float, default=0)
@@ -288,12 +362,29 @@ def main():
     seed = a.seed if a.seed is not None else int(time.time() * 1000) & 0xFFFFFFFF
     rng = random.Random(seed)
     os.makedirs(os.path.join(a.out, "corpus"), exist_ok=True)
-    store = lfp.CrashStore(a.out, verify=lambda img: lfp.verify_replay(img, kernel=a.kernel))
     work = tempfile.mkdtemp(prefix="laplace-fuzz-")
+    target, initrd = {"run": a.run}, None
+    if a.program:
+        inside = "/bin/" + os.path.basename(a.program)
+        if '"' in a.args or not laplace_bundle.PROGRAM_NAME.match(os.path.basename(a.program)):
+            sys.exit("laplace-fuzz: --program: that name or those arguments do not fit on the kernel command line")
+        initrd = lfp.program_seed(a.program, inside, os.path.join(work, "seed.cpio"))
+        cmd = f"{inside} {a.args}".strip()
+        a.run = f'"{cmd}"'
+        with open(a.program, "rb") as f:
+            data = f.read()
+        target = {"run": cmd, "program": os.path.basename(a.program), "sha256": sha256(data)}
+        build_id = laplace_bundle.elf_info(data).get("build_id")
+        if build_id:
+            target["build_id"] = build_id
+    machine = {"kernel": a.kernel, "seed": initrd, "memory": a.mem, "append": f"run={a.run} {a.append}".strip()}
+    campaign = {"seed": seed, "target": target}
+    store = lfp.CrashStore(a.out, verify=lambda img: lfp.verify_replay(img, kernel=a.kernel, initrd=initrd,
+                                                                       memory=a.mem))
     log = print
     log(f"laplace-fuzz: run={a.run} mutate={','.join(kinds)} seed={seed} budget: "
         f"{a.execs or '-'} execs, {a.time or '-'} s")
-    m = lfp.Machine(a.run, workdir=work, append=a.append, kernel=a.kernel)
+    m = lfp.Machine(a.run, workdir=work, append=a.append, kernel=a.kernel, initrd=initrd, memory=a.mem)
     stats_f = open(a.stats_jsonl, "w") if a.stats_jsonl else None
     verified = []
     try:
@@ -356,6 +447,10 @@ def main():
                         f"-> {receipt['status']} ({receipt['path']})")
                     known["status"] = receipt["status"]
                     if receipt["status"] == "verified":
+                        r1 = issue_receipt(receipt, best, case, campaign, machine)
+                        log(f"laplace-fuzz: receipt {receipt['path']}/receipt.json: {r1['input']['original_size']} -> "
+                            f"{r1['input']['size']} bytes, bundle {r1['bundle']['file']} "
+                            f"({r1['bundle']['size'] >> 10} KiB)")
                         verified.append(receipt)
                         if a.stop_on_crash:
                             break

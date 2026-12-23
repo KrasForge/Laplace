@@ -358,13 +358,15 @@ the recording and continues live, still recording.
 - The page pool must hold every distinct page the retained keyframes need:
   resident memory plus what the window's epochs dirtied. A full pool stops the
   recording with a message naming its size; give it a larger disk (or `pool=`
-  for the RAM disk).
+  for the RAM disk). The RAM disk uses the machine's own memory, for as many
+  pages as the retained keyframes hold; when that runs out, a replay says so.
 - An epoch that maps a lot of new memory (a program filling its heap) has a
   keyframe at each end that differ in most pages, so replaying across it
   rereads those pages from the pool.
 - x87, SSE, and AVX are saved (XSAVE with XCR0 = x87|SSE|AVX, or FXSAVE);
   AVX-512 and the XSAVE optimizations (XSAVEOPT, XSAVEC, XGETBV1) are not
-  offered to programs.
+  offered to programs. XSAVE also stores which registers are in use
+  (XSTATE_BV), so programs can see that, and keyframes and replays keep it.
 - Recorded history is read-only: gdb memory and register writes are refused.
 - The workloads are the embedded programs in `user/laplace/` (Laplace ABI) and
   `user/linux/` (unmodified static musl programs, Linux ABI).

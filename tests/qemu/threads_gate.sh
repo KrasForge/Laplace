@@ -89,7 +89,7 @@ q = subprocess.Popen([os.environ.get("QEMU", "qemu-system-x86_64"), "-m", "256M"
                       "-kernel", "build/laplace.elf", "-append",
                       'run="musl_threads race 300000" interval=10 keyframes=64',
                       "-serial", f"file:{console}", "-serial", "null",
-                      "-serial", f"tcp:127.0.0.1:{port},server,nowait"])
+                      "-serial", f"tcp:127.0.0.1:{port},server,nowait,nodelay"])
 ok = True
 def report(good, what):
     global ok
@@ -184,7 +184,7 @@ port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); pr
 console=$(mktemp)
 "$QEMU" -m 256M -display none -no-reboot -kernel build/laplace.elf \
     -append 'run="musl_threads race 300000" interval=10 keyframes=64' -serial "file:$console" \
-    -serial "tcp:127.0.0.1:$port,server,nowait" -serial null &
+    -serial "tcp:127.0.0.1:$port,server,nowait,nodelay" -serial null &
 qpid=$!
 for _ in $(seq 1200); do grep -q "monitor: stopped" "$console" 2>/dev/null && break; sleep 0.5; done
 gdir=$(mktemp -d)

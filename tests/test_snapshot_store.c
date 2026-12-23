@@ -115,8 +115,8 @@ int main(void) {
         CHECK(write_checkpoint(&store, 100, 1, 3) == SNAPSHOT_OK, "commit epoch 100");
 
         /* Snapshot slot 0 bytes, then write checkpoint B (epoch 200). */
-        uint32_t slot0_base = 1;                      /* base + 1 */
-        uint32_t slot1_base = 1 + slot_sectors;       /* base + 1 + slot_sectors */
+        uint32_t slot0_base = SNAPSHOT_SB_SECTORS;
+        uint32_t slot1_base = SNAPSHOT_SB_SECTORS + slot_sectors;
         uint8_t slot0_before[slot_sectors * SNAPSHOT_SECTOR_SIZE];
         memcpy(slot0_before, g_mock.data + (size_t)slot0_base * SNAPSHOT_SECTOR_SIZE,
                sizeof(slot0_before));
@@ -195,7 +195,7 @@ int main(void) {
         CHECK(write_checkpoint(&store, 100, 1, 3) == SNAPSHOT_OK, "commit epoch 100");
 
         /* Corrupt a byte inside slot 0's first page record (a data sector). */
-        uint32_t slot0_base = 1;
+        uint32_t slot0_base = SNAPSHOT_SB_SECTORS;
         size_t corrupt = (size_t)(slot0_base + 1 + 1) * SNAPSHOT_SECTOR_SIZE + 10;
         g_mock.data[corrupt] ^= 0xFF;
 

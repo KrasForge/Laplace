@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""laplace-seeds: try schedule seeds until one breaks a program (#283).
+
+  tools/laplace-seeds --run "musl_aba 300" --seeds 1-200
+  tools/laplace-seeds --run "/bin/server" --seed-image my.cpio --seeds 1-1000 --all
+
+Each seed is one boot with `sched_seed=S` (include/core/det.h): the thread
+switches, the clock, and entropy are functions of the seed alone, so a seed that
+fails fails every time, at the same instruction. The search ends at the first
+one that does (--all: goes on), confirms it with a second boot, and prints how
+to record it for gdb:
+
+  tools/laplace-run --kvm --schedule-seed 17 'run="musl_aba 300"'
+
+A run fails when it stops for anything but its last process exiting (an abort,
+a fault, a fatal signal, a deadlock), when --match TEXT appears on its console,
+or when it takes more than --timeout seconds.
+
+  --jobs N        machines at a time (default: a quarter of the CPUs, at most 8)
+  --quantum N     sched_quantum: the longest quantum, in conditional branches
+  --json FILE     every seed's result
+  --append ARGS   more kernel command line
+QEMU and QEMU_ACCEL=kvm are taken from the environment.
+"""
+
+import argparse
+import concurrent.futures
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import laplace_fuzz_proto as lfp  # noqa: E402
+
+STOP = re.compile(r"monitor: stopped \((.*)\) at epoch (\d+) step (\d+);")
+
+
+def run_seed(seed, a, kernel=None):
+    """One seeded boot: {"seed", "failed", "stop", "epoch", "step", "console"}."""
+    initrd = a.seed_image or lfp.default_seed()
+    append = f'sched_seed={seed} run="{a.run}" exit {a.append}'
+    if a.quantum:
+        append += f" sched_quantum={a.quantum}"
+    args = [lfp.qemu_bin(), *lfp.accel_args(), "-m", a.memory, "-display", "none", "-no-reboot",
+            "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+            "-kernel", kernel or lfp.default_kernel(), "-append", append,
+            *(["-initrd", initrd] if initrd else []), "-nic", "none",
+            "-serial", "stdio", "-serial", "null", "-serial", "null"]
+    try:
+        out = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             timeout=a.timeout).stdout
+        late = False
+    except subprocess.TimeoutExpired as e:
+        out, late = e.stdout or b"", True
+    text = out.decode(errors="replace").replace("\r", "")
+    m = STOP.search(text)
+    # The program's own output: between the boot messages and the monitor's.
+    lines = [x for x in text.split("\n") if x and not re.match(r"(boot|timetravel|monitor|det|files|Laplace)\b", x)]
+    r = {"seed": seed, "stop": m[1] if m else "timeout" if late else "no stop",
+         "epoch": int(m[2]) if m else None, "step": int(m[3]) if m else None, "console": "\n".join(lines),
+         "unseeded": "is not its seed's" in text}
+    r["failed"] = not r["stop"].startswith("exit:") or bool(a.match and a.match in r["console"])
+    return r
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--run", required=True)
+    ap.add_argument("--seeds", default="1-100", help="A-B")
+    ap.add_argument("--seed-image")
+    ap.add_argument("--memory", default="256M")
+    ap.add_argument("--timeout", type=float, default=60)
+    ap.add_argument("--jobs", type=int, default=max(1, min(8, (os.cpu_count() or 4) // 4)))
+    ap.add_argument("--quantum", type=int, default=0)
+    ap.add_argument("--match")
+    ap.add_argument("--all", action="store_true")
+    ap.add_argument("--json")
+    ap.add_argument("--append", default="")
+    a = ap.parse_args()
+    lo, _, hi = a.seeds.partition("-")
+    seeds = range(int(lo), int(hi or lo) + 1)
+    results, stop = [], threading.Event()
+
+    def one(s):
+        return None if stop.is_set() else run_seed(s, a)
+
+    with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
+        for r in pool.map(one, seeds):
+            if r is None:
+                break
+            results.append(r)
+            if r["failed"]:
+                print(f"seed {r['seed']}: {r['stop']} at epoch {r['epoch']} step {r['step']}", flush=True)
+                if not a.all:
+                    stop.set()
+                    break
+    bad = [r for r in results if r["failed"]]
+    tail = f" sched_quantum={a.quantum}" if a.quantum else ""
+    print(f"{len(results)} seeds run, {len(bad)} failed")
+    ok = True
+    if bad:
+        again = run_seed(bad[0]["seed"], a)
+        ok = again == bad[0]
+        print(f"seed {again['seed']} again: " + ("the same stop, output, and position" if ok else f"DIFFERENT: {again}"))
+        print(bad[0]["console"])
+        kvm = "--kvm " if lfp.accel_args() else ""
+        print(f"record it: tools/laplace-run {kvm}--schedule-seed {again['seed']} 'run=\"{a.run}\"{tail}'")
+    if a.json:
+        with open(a.json, "w") as f:
+            json.dump(results, f, indent=1)
+    return 0 if bad and ok else 2 if ok else 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())

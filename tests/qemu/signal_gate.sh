@@ -63,7 +63,7 @@ port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); pr
 console=$(mktemp)
 "$QEMU" -m 256M -display none -no-reboot -kernel build/laplace.elf \
     -append 'run="musl_sigprobe null"' -serial "file:$console" \
-    -serial "tcp:127.0.0.1:$port,server,nowait" -serial null &
+    -serial "tcp:127.0.0.1:$port,server,nowait,nodelay" -serial null &
 qpid=$!
 for _ in $(seq 100); do grep -q "monitor: stopped" "$console" 2>/dev/null && break; sleep 0.2; done
 gdbout=$(timeout 60 gdb -batch -nx build/user/musl_sigprobe.elf \

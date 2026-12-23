@@ -14,6 +14,9 @@
 
 #define LAPLACE_COV_SIZE 65536
 
+#ifdef __cplusplus
+extern "C"
+#endif
 unsigned char* laplace_cov_map(void);
 
 #endif

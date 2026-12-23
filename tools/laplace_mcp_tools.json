@@ -1,0 +1,15 @@
+[
+{"name": "list_checkpoints", "description": "Retained keyframe window (the rewind horizon): oldest and newest epoch.", "inputSchema": {"type": "object", "properties": {}}},
+{"name": "where", "description": "Current position (epoch, offset = kernel entries into the epoch, insn), the current process, its instruction pointer, and why the machine stopped.", "inputSchema": {"type": "object", "properties": {}}},
+{"name": "rewind_to", "description": "Reconstruct a past moment by restoring the nearest keyframe and re-executing: epoch, offset (kernel entries into it), optional insn (0 = at that entry, 1 = right after it was handled, k = after k-1 more instructions).", "inputSchema": {"type": "object", "properties": {"epoch": {"type": "integer"}, "offset": {"type": "integer"}, "insn": {"type": "integer"}}, "required": ["epoch"]}},
+{"name": "reverse_step", "description": "Step one kernel entry backward through recorded history.", "inputSchema": {"type": "object", "properties": {}}},
+{"name": "step_forward", "description": "Step one kernel entry forward through recorded history.", "inputSchema": {"type": "object", "properties": {}}},
+{"name": "reverse_stepi", "description": "Step one instruction backward.", "inputSchema": {"type": "object", "properties": {}}},
+{"name": "stepi", "description": "Step one instruction forward.", "inputSchema": {"type": "object", "properties": {}}},
+{"name": "read_memory", "description": "Read up to 256 bytes of a process's memory at the current position.", "inputSchema": {"type": "object", "properties": {"pid": {"type": "integer"}, "addr": {"type": ["integer", "string"], "description": "address, e.g. 1073746176 or \"0x40001100\""}, "len": {"type": "integer"}}, "required": ["pid", "addr", "len"]}},
+{"name": "get_registers", "description": "A thread's registers at the current position: general registers, fs_base and gs_base, mxcsr, and xmm0-15.", "inputSchema": {"type": "object", "properties": {"pid": {"type": "integer"}}, "required": ["pid"]}},
+{"name": "list_processes", "description": "Threads alive at the current position, each with its pid (a thread id) and, for a thread other than its process's first, thread_of=<the process>.", "inputSchema": {"type": "object", "properties": {}}},
+{"name": "watch_last_write", "description": "Find where len bytes at addr in process pid last changed, at or before the current position, and land there: the exact instruction after the write (or the system call that wrote them).", "inputSchema": {"type": "object", "properties": {"pid": {"type": "integer"}, "addr": {"type": ["integer", "string"]}, "len": {"type": "integer", "minimum": 1, "maximum": 8}}}},
+{"name": "verify_replay", "description": "Re-execute every retained epoch from its keyframe and compare the reconstructed state (memory, registers, process table, scheduler) with the checksums recorded live.", "inputSchema": {"type": "object", "properties": {}}},
+{"name": "resume", "description": "Leave recorded history and run the machine live (recording) until it stops again.", "inputSchema": {"type": "object", "properties": {}}}
+]

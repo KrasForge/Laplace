@@ -17,7 +17,8 @@
  * retained window intact. The index is a cache: if it is torn or absent at
  * boot, the ring is rebuilt by scanning the region superblocks (each is
  * self-describing with its epoch), so the retained window is never lost to a
- * torn index.
+ * torn index. An intact index that disagrees with a region superblock is stale
+ * (a crash between the two writes) and is rebuilt as well (#281).
  *
  * Pure and host-testable: it talks to storage only through a
  * fat_block_device_t (for the index sectors) and through snapshot_store /
@@ -53,7 +54,7 @@ typedef struct {
     uint32_t index_sectors;       /* sectors reserved for the packed ring index */
     uint32_t capacity;            /* N retained keyframes */
     uint32_t region_slot_sectors; /* per-slot sectors inside each region store */
-    uint32_t region_sectors;      /* derived: 1 + 2 * region_slot_sectors */
+    uint32_t region_sectors;      /* derived: 2 + 2 * region_slot_sectors */
     uint32_t kernel_version;      /* stamped into every region store (#139) */
     keyframe_ring_t ring;         /* in-memory index, persisted to the index sectors */
     snapshot_store_t region;      /* scratch store, re-pointed per region */
@@ -110,6 +111,10 @@ int keyframe_store_load_latest(keyframe_store_t* ks, snapshot_reader_t* reader,
                                uint64_t* epoch_out);
 
 /* The in-memory ring index (retained epochs, horizon), for logging and tests. */
+/* Drop a retained keyframe that turned out to be unreadable from the ring
+ * (in memory; the next commit rewrites the index). */
+void keyframe_store_forget(keyframe_store_t* ks, uint64_t epoch);
+
 const keyframe_ring_t* keyframe_store_ring(const keyframe_store_t* ks);
 
 /* Select the nearest retained keyframe at or before `target` and open its

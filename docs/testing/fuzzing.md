@@ -51,8 +51,8 @@ qemu-system-x86_64 -m 256M -display none -kernel build/laplace.elf \
     -append "run=musl_fuzzhttp"
 # ... fuzz: stopped: 1000 resets, 0 kept, median reset ... us, ..., 0 disk sectors written since the pin
 qemu-system-x86_64 -m 256M -display none -kernel build/laplace.elf \
-    -drive file=build/fuzz.img,format=raw,if=ide -serial stdio -serial tcp::1235,server,nowait \
-    -serial tcp::1236,server,nowait -append "inspect verify"
+    -drive file=build/fuzz.img,format=raw,if=ide -serial stdio -serial tcp::1235,server,nowait,nodelay \
+    -serial tcp::1236,server,nowait,nodelay -append "inspect verify"
 # inspect: verify rc=0: 2 epochs replayed, 0 diverged; gdb and MCP at the crash
 ```
 
@@ -143,9 +143,11 @@ tools/laplace-fuzz --run musl_fuzzmaze --mutate bytes --execs 4000 --out out/
   that found it: a race may not reproduce from its inputs alone, but its
   recording always replays.
 - **Fail closed:** no bundle is written before a cold boot of its disk image
-  passes `verify_replay()`. `OUT/verified_crashes/NAME/` holds `case.fc1`,
-  `disk.img`, and `replay_receipt.json`. A crash that does not verify goes to
-  `OUT/quarantine/`.
+  passes `verify_replay()`. `OUT/verified_crashes/NAME/` holds `input.bin` (the
+  minimized payload), `case.fc1` (with the schedule and entropy), `disk.img`,
+  `NAME.laplace` (the recording as a [bundle](../bundle.md)), and `receipt.json`
+  (`schemas/laplace.fuzz-receipt-v1.json`), which is written last and names the
+  files by SHA-256. A crash that does not verify goes to `OUT/quarantine/`.
 - A campaign needs a budget (`--execs` or `--time`). Otherwise the driver refuses
   to start (`unbounded_fuzz_spec`). `--stats-jsonl` writes one usage line a
   second (`execs_total`, `execs_per_sec`, `edges_covered`, `unique_crashes`,
@@ -153,6 +155,24 @@ tools/laplace-fuzz --run musl_fuzzmaze --mutate bytes --execs 4000 --out out/
 
 Gate: `tests/qemu/fuzz_driver_gate.py`. It finds the heisenbug from an empty case
 and verifies it, and checks that coverage grows on the maze.
+
+### Native C++ targets (#286, #287)
+
+Any `LLVMFuzzerTestOneInput` runs in Laplace. `fuzz/build` compiles it with
+coverage, libstdc++'s bounds checks, and undefined-behaviour traps, and
+`--program` puts it into the machine with the libraries it needs:
+
+```sh
+fuzz/build /tmp/plan fuzz/plan_parser.cpp
+QEMU_ACCEL=kvm tools/laplace-fuzz --program /tmp/plan --time 60 --stop-on-crash --out out/
+tools/laplace-bundle open out/verified_crashes/NAME/NAME.laplace
+```
+
+`tests/qemu/fuzz_native_gate.py` goes from an empty campaign to the crash, its
+minimized input, and, through `watch_last_write`, the line that wrote past the
+end. AddressSanitizer does not run in Laplace: its shadow needs terabytes of
+address space. A heap overflow that no check stops is found when it breaks
+something; the recording then leads back to the store.
 
 ### Limits
 

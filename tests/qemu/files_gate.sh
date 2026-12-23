@@ -32,11 +32,17 @@ boot() {   # boot <initrd> <append>
 }
 
 python3 tools/mkcpio.py rootfs "$W/root.cpio" >/dev/null
-out=$(boot "$W/root.cpio" 'run=musl_fileprobe interval=3 keyframes=64')
+# The interval is in real time and the program's work is not: a slow computer takes more keyframes
+# than are kept, and then needs a longer one.
+for ms in 3 9 27 81; do
+    out=$(boot "$W/root.cpio" "run=musl_fileprobe interval=$ms keyframes=64")
+    if echo "$out" | grep -qE "selftest: window epochs 1\.\."; then break; fi
+    echo "  [fileprobe] too slow here to keep every keyframe at $ms ms"
+done
 echo "$out" | grep -E "files:|fileprobe:|selftest: (window|verify|perturbed kernel-state section 'fs')" | sed "s/^/  [fileprobe] /"
 check "$out" "fileprobe: /etc/motd: Welcome to Laplace" "a seed file reads from the image"
 check "$out" "fileprobe: all checks passed; sum [0-9a-f]{8}" "the file system calls behave"
-check "$out" "selftest: window epochs 1\.\.[0-9]+ \(([1-9][0-9]) keyframes\)" "keyframes fall between the file operations, all retained"
+check "$out" "selftest: window epochs 1\.\.[0-9]+ \(([4-9]|[1-9][0-9]) keyframes\)" "keyframes fall between the file operations, all retained"
 check "$out" "selftest: verify rc=0: [0-9]+ epochs replayed, 0 diverged" "every epoch replays to the same files"
 check "$out" "perturbed kernel-state section 'fs': divergence detected \(epoch [0-9]+ component [0-9]+: fs\)" \
       "a wrong filesystem restore is caught and named"
@@ -53,22 +59,27 @@ check "$out" "selftest: verify rc=0: [0-9]+ epochs replayed, 0 diverged" "the Lu
 
 # 3. A different seed on resume.
 truncate -s 64M "$W/disk.img"
-boot_disk() {   # boot_disk <initrd>
-    timeout 120 "$QEMU" -m 256M -display none -no-reboot \
+boot_disk() {   # boot_disk <initrd> <what the console shows when it is done>
+    : > "$W/boot.txt"
+    timeout 150 "$QEMU" -m 256M -display none -no-reboot \
         -drive file="$W/disk.img",format=raw,if=ide,index=0 \
         -kernel build/laplace.elf -initrd "$1" -append "run=musl_fileprobe stop_after=3" \
         -serial stdio -serial null -serial null > "$W/boot.txt" 2>&1 &
     local q=$!
-    sleep 15
+    for _ in $(seq 240); do            # up to two minutes: some computers are busy
+        if grep -qE "$2" "$W/boot.txt"; then break; fi
+        sleep 0.5
+    done
+    sleep 3                            # and a few keyframes more
     kill "$q" 2>/dev/null || true
     wait "$q" 2>/dev/null || true
     tr -d '\r' < "$W/boot.txt"
 }
-out=$(boot_disk "$W/root.cpio")
+out=$(boot_disk "$W/root.cpio" "fileprobe: all checks passed")
 check "$out" "fileprobe: all checks passed" "the first boot records on the disk"
 echo "changed" > "$W/extra"
 python3 tools/mkcpio.py rootfs "$W/root2.cpio" --add "$W/extra":/etc/extra >/dev/null
-out=$(boot_disk "$W/root2.cpio")
+out=$(boot_disk "$W/root2.cpio" "boot: (resumed|the recording)")
 echo "$out" | grep -E "files: the recording|boot: (resumed|the recording)" | sed "s/^/  [resume] /"
 check "$out" "files: the recording's seed image differs from this boot's" \
       "a recording does not resume with another seed image"

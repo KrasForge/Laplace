@@ -67,7 +67,8 @@ def seed_image(adds):
 
 
 def qemu_args(initrd, append, mem):
-    a = [QEMU, "-m", mem, "-display", "none", "-no-reboot", "-kernel", os.path.join(ROOT, "build", "laplace.elf")]
+    accel = ["-enable-kvm", "-cpu", "host"] if os.environ.get("QEMU_ACCEL") == "kvm" else []
+    a = [QEMU, *accel, "-m", mem, "-display", "none", "-no-reboot", "-kernel", os.path.join(ROOT, "build", "laplace.elf")]
     if initrd:
         a += ["-initrd", initrd]
     return a + ["-append", append]
@@ -123,8 +124,8 @@ class Machine:
         os.close(fd)
         args = qemu_args(initrd, append, mem) + [
             "-serial", f"file:{self.console}",
-            "-serial", f"tcp:127.0.0.1:{self.gdb_port},server,nowait",
-            "-serial", f"tcp:127.0.0.1:{self.mcp_port},server,nowait"]
+            "-serial", f"tcp:127.0.0.1:{self.gdb_port},server,nowait,nodelay",
+            "-serial", f"tcp:127.0.0.1:{self.mcp_port},server,nowait,nodelay"]
         self.q = subprocess.Popen(args, cwd=ROOT)
         for _ in range(3600):
             time.sleep(0.5)

@@ -2,6 +2,7 @@
  * See include/core/files.h. */
 
 #include "core/files.h"
+#include "core/sim.h"
 #include "core/procfs.h"
 #include "core/linux.h"
 #include "core/kstate.h"
@@ -55,6 +56,7 @@ static int64_t would_block(uint32_t reason, uint64_t obj) {
 #define O_EXCL       0200
 #define O_TRUNC      01000
 #define O_APPEND     02000
+#define O_SYNC       04010000          /* with O_DSYNC, a bit of it */
 #define O_NONBLOCK   04000
 #define O_DIRECTORY  0200000
 #define O_NOFOLLOW   0400000
@@ -83,7 +85,12 @@ enum { OF_FREE = 0, OF_CONSOLE, OF_FILE, OF_DIR, OF_NULL, OF_ZERO, OF_RANDOM, OF
        OF_SOCKET, OF_EPOLL,
        OF_EVENT,                /* eventfd: the count is `off`; `ino` 1 is EFD_SEMAPHORE */
        OF_LIST,                 /* a directory of /proc: `ino` holds its entries */
-       OF_MEM };                /* /proc/PID/mem: `ino` is the pid */
+       OF_MEM,                  /* /proc/PID/mem: `ino` is the pid */
+       OF_PAIR };               /* one end of a socketpair (#282): two pipes. It reads from pipe `ino`
+                                 * and writes to the one in the low half of `off`; PAIR_* say which
+                                 * directions it has shut down */
+#define PAIR_NO_RD (1ULL << 32)
+#define PAIR_NO_WR (1ULL << 33)
 
 typedef struct {
     uint32_t refs;
@@ -208,6 +215,13 @@ static void pipe_end_closed(uint32_t id, bool write_end) {
         kfree(q->buf);
         memset(q, 0, sizeof(*q));
     }
+}
+
+static void pair_shut(ofile_t* o, uint64_t how) {
+    how &= ~o->off;                          /* once: the pipe may be another's afterwards */
+    if (how & PAIR_NO_RD) pipe_end_closed(o->ino, false);
+    if (how & PAIR_NO_WR) pipe_end_closed((uint32_t)o->off, true);
+    o->off |= how;
 }
 
 /* ---- Shared mappings of unnamed files (include/core/files.h) ---- */
@@ -373,6 +387,7 @@ static void of_put(int32_t id) {
         memfs_open_ref(&g_fs, o->ino, -1);
     }
     if (o->kind == OF_PIPE_R || o->kind == OF_PIPE_W) pipe_end_closed(o->ino, o->kind == OF_PIPE_W);
+    if (o->kind == OF_PAIR) pair_shut(o, PAIR_NO_RD | PAIR_NO_WR);
     if (o->kind == OF_SOCKET) {
         net_close((int32_t)o->ino);
         g_changed = true;
@@ -495,12 +510,30 @@ void files_exec(process_t* p) {
 
 static int64_t mfs_err(int rc) { return (int64_t)rc; }   /* memfs errnos are Linux's */
 
+/* A simulated node (core/sim.h) has its own /data and /tmp: they are in /node<i>. */
+static bool of_node(const char* path) {
+    bool data = path[0] == '/' && path[1] == 'd' && path[2] == 'a' && path[3] == 't' && path[4] == 'a';
+    bool tmp = path[0] == '/' && path[1] == 't' && path[2] == 'm' && path[3] == 'p';
+    char end = data ? path[5] : tmp ? path[4] : 'x';
+    return !end || end == '/';
+}
+
+static int64_t node_path(process_t* p, char* path, uint32_t len, uint32_t cap) {
+    if (!of_node(path)) return 0;
+    char pre[16];
+    uint32_t n = (uint32_t)ksnprintf(pre, sizeof(pre), "/node%u", p->node);
+    if (len + n >= cap) return err(E_ENAMETOOLONG);
+    memmove(path + n, path, len + 1);
+    memcpy(path, pre, n);
+    return 0;
+}
+
 /* A NUL-terminated path from user memory. */
 static int64_t get_path(process_t* p, uint64_t upath, char* out, uint32_t cap) {
     if (!upath) return err(LX_EFAULT);
     for (uint32_t i = 0; i < cap; i++) {
         if (!uaccess_read(p->address_space, upath + i, &out[i], 1)) return err(LX_EFAULT);
-        if (!out[i]) return i == 0 ? err(LX_ENOENT) : 0;
+        if (!out[i]) return i == 0 ? err(LX_ENOENT) : p->node ? node_path(p, out, i, cap) : 0;
     }
     return err(E_ENAMETOOLONG);
 }
@@ -546,7 +579,8 @@ static int64_t write_console(process_t* p, uint64_t buf, uint64_t len) {
         if (!uaccess_read(p->address_space, buf + done, tmp, n)) {
             return done ? (int64_t)done : err(LX_EFAULT);
         }
-        machine_device_write(MACHINE_DEV_CONSOLE, tmp, n);
+        if (p->node) sim_console(p, tmp, (uint32_t)n);
+        else machine_device_write(MACHINE_DEV_CONSOLE, tmp, n);
         done += n;
     }
     return (int64_t)done;
@@ -594,6 +628,35 @@ static int64_t pipe_write(process_t* p, ofile_t* o, uint64_t buf, uint64_t len) 
     q->len += (uint32_t)n;
     g_changed = true;
     return (int64_t)n;
+}
+
+static ofile_t pair_end(const ofile_t* o, bool write, uint32_t flags) {
+    ofile_t e = *o;
+    if (write) e.ino = (uint32_t)o->off;
+    if (flags & 0x40 /* MSG_DONTWAIT */) e.flags |= O_NONBLOCK;
+    return e;
+}
+
+static int64_t pair_recv(process_t* p, ofile_t* o, uint64_t buf, uint64_t len, uint32_t flags) {
+    if (o->off & PAIR_NO_RD) return 0;
+    ofile_t e = pair_end(o, false, flags);
+    pipe_t* q = &g_pipes[e.ino];
+    uint32_t head = q->head, n = q->len;
+    int64_t r = pipe_read(p, &e, buf, len);
+    if (r > 0 && (flags & 0x2 /* MSG_PEEK */)) {
+        q->head = head;
+        q->len = n;
+    }
+    return r;
+}
+
+static int64_t pair_send(process_t* p, ofile_t* o, uint64_t buf, uint64_t len, uint32_t flags) {
+    if ((o->off & PAIR_NO_WR) || !g_pipes[(uint32_t)o->off].rd) {
+        if (!(flags & 0x4000 /* MSG_NOSIGNAL */)) ksig_send(p, SIG_SIGPIPE, 0, 0);
+        return err(LX_EPIPE);
+    }
+    ofile_t e = pair_end(o, true, flags);
+    return pipe_write(p, &e, buf, len);
 }
 
 /* ---- Sockets (#253): user memory in and out of core/net.h ---- */
@@ -698,6 +761,8 @@ static int64_t do_read(process_t* p, ofile_t* o, uint64_t buf, uint64_t len, int
     }
     case OF_PIPE_R:
         return pipe_read(p, o, buf, len);
+    case OF_PAIR:
+        return pair_recv(p, o, buf, len, 0);
     case OF_SOCKET:
         return sock_recv(p, o, buf, len, 0, 0, 0);
     case OF_NULL:
@@ -770,6 +835,7 @@ static int64_t do_write(process_t* p, ofile_t* o, uint64_t buf, uint64_t len, in
         return 8;
     }
     case OF_SOCKET: return sock_send(p, o, buf, len, 0, 0, 0);
+    case OF_PAIR: return pair_send(p, o, buf, len, 0);
     case OF_NULL: case OF_ZERO: case OF_RANDOM: return (int64_t)len;
     case OF_DIR: case OF_LIST: return err(LX_EISDIR);
     case OF_MEM: return mem_rw(p, o, buf, len, off, true);
@@ -802,6 +868,10 @@ static int64_t do_write(process_t* p, ofile_t* o, uint64_t buf, uint64_t len, in
     }
     if (bad) return done ? (int64_t)done : bad;
     if (off < 0) o->off += done;
+    if (p->node && done) {
+        sim_disk_write(p, o->ino);
+        if (o->flags & O_SYNC) sim_disk_fsync(p, o->ino);
+    }
     return (int64_t)done;
 }
 
@@ -898,7 +968,7 @@ void files_fd_path(process_t* p, int32_t fd, char* out) {
     case OF_EPOLL: append(out, 0, "anon_inode:[eventpoll]"); return;
     case OF_EVENT: append(out, 0, "anon_inode:[eventfd]"); return;
     case OF_PIPE_R: case OF_PIPE_W: what = "pipe:["; break;
-    case OF_SOCKET: what = "socket:["; break;
+    case OF_SOCKET: case OF_PAIR: what = "socket:["; break;
     default: return;
     }
     char num[16];
@@ -1065,13 +1135,16 @@ static int64_t sys_memfd_create(process_t* p, uint64_t uname, uint64_t flags) {
 
 /* ---- Opening ---- */
 
+static int make(process_t* p, uint32_t dir, const char* path, uint16_t type, uint16_t mode, const char* target,
+                uint32_t* out);
+
 static int64_t sys_openat(process_t* p, int64_t dirfd, uint64_t upath, uint64_t flags, uint64_t mode) {
     char path[MEMFS_PATH_MAX];
     int64_t rc = get_path(p, upath, path, sizeof(path));
     if (rc < 0) return rc;
     bool cloexec = (flags & O_CLOEXEC) != 0;
     uint32_t acc = (uint32_t)flags & O_ACCMODE;
-    uint32_t keep = acc | ((uint32_t)flags & (O_APPEND | O_NONBLOCK));
+    uint32_t keep = acc | ((uint32_t)flags & (O_APPEND | O_NONBLOCK | O_SYNC));
     if ((flags & O_TMPFILE) == O_TMPFILE) return err(E_EOPNOTSUPP);
     proc_relative(p, dirfd, path, sizeof(path));
     pf_node_t n;
@@ -1085,7 +1158,7 @@ static int64_t sys_openat(process_t* p, int64_t dirfd, uint64_t upath, uint64_t 
     if (pf && PF_IS_FD(&n)) {
         ofile_t* o = of_get(n.t, n.fd);
         if (o->kind != OF_FILE && o->kind != OF_DIR) {           /* a pipe, the console, a socket: itself */
-            if (o->kind == OF_SOCKET || o->kind == OF_EPOLL) return err(6 /* ENXIO */);
+            if (o->kind == OF_SOCKET || o->kind == OF_PAIR || o->kind == OF_EPOLL) return err(6 /* ENXIO */);
             o->refs++;
             return install(p, (int32_t)(o - g_of), cloexec);
         }
@@ -1109,7 +1182,7 @@ static int64_t sys_openat(process_t* p, int64_t dirfd, uint64_t upath, uint64_t 
             memfs_create(&g_fs, MEMFS_ROOT, "/dev", MEMFS_DIR, 0755, 0, &d);
             memfs_create(&g_fs, MEMFS_ROOT, "/dev/shm", MEMFS_DIR, 01777, 0, &d);
         }
-        r = memfs_create(&g_fs, dir, path, MEMFS_REG, (uint16_t)(mode & ~fdt(p)->umask & 07777), 0, &ino);
+        r = make(p, dir, path, MEMFS_REG, (uint16_t)(mode & ~fdt(p)->umask & 07777), 0, &ino);
     }
     if (r < 0) return mfs_err(r);
     memfs_stat_t st;
@@ -1182,7 +1255,7 @@ static void dev_stat(uint32_t kind, uint64_t out[18]) {
     out[1] = 1000 + kind;
     out[2] = 1;
     bool fifo = kind == OF_PIPE_R || kind == OF_PIPE_W;
-    out[3] = kind == OF_SOCKET ? S_IFSOCK | 0777 : fifo ? S_IFIFO | 0600 : S_IFCHR | 0666;
+    out[3] = kind == OF_SOCKET || kind == OF_PAIR ? S_IFSOCK | 0777 : fifo ? S_IFIFO | 0600 : S_IFCHR | 0666;
     out[5] = fifo ? 0 : kind == OF_CONSOLE ? 0x0501 : 0x0103;
     out[7] = 4096;
 }
@@ -1298,7 +1371,8 @@ static int64_t sys_statx(process_t* p, int64_t dirfd, uint64_t upath, uint64_t f
 static int64_t sys_lseek(process_t* p, int64_t fd, int64_t off, uint64_t whence) {
     ofile_t* o = of_get(p, fd);
     if (!o) return err(LX_EBADF);
-    if (o->kind == OF_CONSOLE || o->kind == OF_PIPE_R || o->kind == OF_PIPE_W || o->kind == OF_SOCKET) {
+    if (o->kind == OF_CONSOLE || o->kind == OF_PIPE_R || o->kind == OF_PIPE_W || o->kind == OF_SOCKET ||
+        o->kind == OF_PAIR) {
         return err(LX_ESPIPE);
     }
     if (o->kind != OF_FILE && o->kind != OF_DIR) return 0;
@@ -1391,6 +1465,11 @@ static int64_t sys_getcwd(process_t* p, uint64_t buf, uint64_t size) {
     char path[MEMFS_PATH_MAX];
     int n = memfs_path(&g_fs, fdt(p)->cwd, path, sizeof(path));
     if (n < 0) return n;
+    int pre = p->node ? ksnprintf(0, 0, "/node%u", p->node) : 0;
+    if (pre && n > pre && of_node(path + pre)) {
+        n -= pre;
+        memmove(path, path + pre, (uint64_t)n + 1);
+    }
     if ((uint64_t)n + 1 > size) return err(LX_ERANGE);
     return uaccess_write(p->address_space, buf, path, (uint64_t)n + 1) ? n + 1 : err(LX_EFAULT);
 }
@@ -1412,6 +1491,35 @@ static int64_t sys_chdir(process_t* p, uint64_t upath) {
     return r < 0 ? mfs_err(r) : set_cwd(p, ino);
 }
 
+/* The filesystem's names change through these, so that a simulated node's disk
+ * hears of it (core/sim.h). */
+static bool split(uint32_t dir, const char* path, uint32_t* d, char* last) {
+    const char* name;
+    uint32_t len;
+    if (memfs_parent(&g_fs, dir, path, d, &name, &len) < 0) return false;
+    memcpy(last, name, len);
+    last[len] = 0;
+    return true;
+}
+
+static int make(process_t* p, uint32_t dir, const char* path, uint16_t type, uint16_t mode, const char* target,
+                uint32_t* out) {
+    uint32_t ino, d;
+    char last[MEMFS_NAME_MAX + 1];
+    int rc = memfs_create(&g_fs, dir, path, type, mode, target, &ino);
+    if (rc >= 0 && out) *out = ino;
+    if (rc >= 0 && p->node && split(dir, path, &d, last)) sim_disk_name(p, d, last, ino, false);
+    return rc;
+}
+
+static int do_rename(process_t* p, uint32_t da, const char* a, uint32_t db, const char* b) {
+    uint32_t d, d2;
+    char last[MEMFS_NAME_MAX + 1], last2[MEMFS_NAME_MAX + 1];
+    int rc = memfs_rename_at(&g_fs, da, a, db, b);
+    if (rc >= 0 && p->node && split(da, a, &d, last) && split(db, b, &d2, last2)) sim_disk_rename(p, d, last, d2, last2);
+    return rc;
+}
+
 /* The *at() calls that take one path. */
 static int64_t at_path(process_t* p, int64_t dirfd, uint64_t upath, char* path, uint32_t* dir) {
     int64_t rc = get_path(p, upath, path, MEMFS_PATH_MAX);
@@ -1425,8 +1533,7 @@ static int64_t sys_mkdirat(process_t* p, int64_t dirfd, uint64_t upath, uint64_t
     uint32_t dir;
     int64_t rc = at_path(p, dirfd, upath, path, &dir);
     if (rc < 0) return rc;
-    return mfs_err(memfs_create(&g_fs, dir, path, MEMFS_DIR,
-                                (uint16_t)(mode & ~fdt(p)->umask & 07777), 0, 0));
+    return mfs_err(make(p, dir, path, MEMFS_DIR, (uint16_t)(mode & ~fdt(p)->umask & 07777), 0, 0));
 }
 
 static int64_t sys_unlinkat(process_t* p, int64_t dirfd, uint64_t upath, uint64_t flags) {
@@ -1434,7 +1541,11 @@ static int64_t sys_unlinkat(process_t* p, int64_t dirfd, uint64_t upath, uint64_
     uint32_t dir;
     int64_t rc = at_path(p, dirfd, upath, path, &dir);
     if (rc < 0) return rc;
-    return mfs_err(memfs_unlink(&g_fs, dir, path, (flags & AT_REMOVEDIR) != 0));
+    int r = memfs_unlink(&g_fs, dir, path, (flags & AT_REMOVEDIR) != 0);
+    uint32_t d;
+    char last[MEMFS_NAME_MAX + 1];
+    if (r >= 0 && p->node && split(dir, path, &d, last)) sim_disk_name(p, d, last, 0, false);
+    return mfs_err(r);
 }
 
 static int64_t sys_renameat(process_t* p, int64_t ofd, uint64_t from, int64_t nfd, uint64_t to,
@@ -1447,32 +1558,7 @@ static int64_t sys_renameat(process_t* p, int64_t ofd, uint64_t from, int64_t nf
     if (flags & ~1ULL) return err(LX_EINVAL);                    /* only RENAME_NOREPLACE */
     uint32_t ino;
     if ((flags & 1) && memfs_lookup(&g_fs, db, b, false, &ino) == 0) return err(LX_EEXIST);
-    if (da != db) {
-        /* memfs resolves both from one directory: make them absolute. */
-        char abs_a[MEMFS_PATH_MAX], abs_b[MEMFS_PATH_MAX];
-        const char* pa = a;
-        const char* pb = b;
-        if (a[0] != '/') {
-            int n = memfs_path(&g_fs, da, abs_a, sizeof(abs_a) - 1 - MEMFS_NAME_MAX);
-            if (n < 0) return n;
-            uint32_t i = 0;
-            if (n > 1) abs_a[n++] = '/';
-            while (a[i] && (uint32_t)n < sizeof(abs_a) - 1) abs_a[n++] = a[i++];
-            abs_a[n] = 0;
-            pa = abs_a;
-        }
-        if (b[0] != '/') {
-            int n = memfs_path(&g_fs, db, abs_b, sizeof(abs_b) - 1 - MEMFS_NAME_MAX);
-            if (n < 0) return n;
-            uint32_t i = 0;
-            if (n > 1) abs_b[n++] = '/';
-            while (b[i] && (uint32_t)n < sizeof(abs_b) - 1) abs_b[n++] = b[i++];
-            abs_b[n] = 0;
-            pb = abs_b;
-        }
-        return mfs_err(memfs_rename(&g_fs, MEMFS_ROOT, pa, pb));
-    }
-    return mfs_err(memfs_rename(&g_fs, da, a, b));
+    return mfs_err(do_rename(p, da, a, db, b));
 }
 
 static int64_t sys_linkat(process_t* p, int64_t ofd, uint64_t from, int64_t nfd, uint64_t to) {
@@ -1482,7 +1568,13 @@ static int64_t sys_linkat(process_t* p, int64_t ofd, uint64_t from, int64_t nfd,
     if (rc < 0) return rc;
     if ((rc = at_path(p, nfd, to, b, &db)) < 0) return rc;
     if (da != db && (a[0] != '/' || b[0] != '/')) return err(E_EXDEV);  /* rare; keep simple */
-    return mfs_err(memfs_link(&g_fs, da, a, b));
+    int r = memfs_link(&g_fs, da, a, b);
+    uint32_t d, ino;
+    char last[MEMFS_NAME_MAX + 1];
+    if (r >= 0 && p->node && split(da, b, &d, last) && memfs_lookup(&g_fs, da, b, false, &ino) == 0) {
+        sim_disk_name(p, d, last, ino, true);
+    }
+    return mfs_err(r);
 }
 
 static int64_t sys_symlinkat(process_t* p, uint64_t utarget, int64_t dirfd, uint64_t upath) {
@@ -1491,7 +1583,7 @@ static int64_t sys_symlinkat(process_t* p, uint64_t utarget, int64_t dirfd, uint
     if (rc < 0) return rc;
     uint32_t dir;
     if ((rc = at_path(p, dirfd, upath, path, &dir)) < 0) return rc;
-    return mfs_err(memfs_create(&g_fs, dir, path, MEMFS_LNK, 0777, target, 0));
+    return mfs_err(make(p, dir, path, MEMFS_LNK, 0777, target, 0));
 }
 
 static int64_t sys_readlinkat(process_t* p, int64_t dirfd, uint64_t upath, uint64_t buf, uint64_t size) {
@@ -1648,7 +1740,7 @@ static int64_t ioctl(process_t* p, int64_t fd, uint64_t req, uint64_t arg) {
         return 0;
     }
     if (o->kind == OF_CONSOLE && tty_ioctl(p, req, arg, &r)) return r;   /* the tty (#249) */
-    if (req == 0x541B && o->kind == OF_PIPE_R) {           /* FIONREAD */
+    if (req == 0x541B && (o->kind == OF_PIPE_R || (o->kind == OF_PAIR && !(o->off & PAIR_NO_RD)))) {           /* FIONREAD */
         int32_t n = (int32_t)g_pipes[o->ino].len;
         return uaccess_write(p->address_space, arg, &n, 4) ? 0 : err(LX_EFAULT);
     }
@@ -1681,6 +1773,42 @@ static int64_t sys_pipe2(process_t* p, uint64_t ufds, uint64_t flags) {
     return 0;
 }
 
+/* socketpair: AF_UNIX streams. No descriptors are passed over them. */
+static int64_t sys_socketpair(process_t* p, uint64_t domain, uint64_t type, uint64_t ufds) {
+    if (domain != 1) return err(97);                                /* EAFNOSUPPORT */
+    if ((type & 0xF) != 1) return err(94);                          /* ESOCKTNOSUPPORT */
+    int32_t a = pipe_alloc(), b = a < 0 ? -1 : pipe_alloc();
+    if (b < 0) {
+        if (a >= 0) { pipe_end_closed((uint32_t)a, false); pipe_end_closed((uint32_t)a, true); }
+        return err(LX_ENOMEM);
+    }
+    uint32_t st = O_RDWR | ((uint32_t)type & O_NONBLOCK);
+    int32_t of[2] = { of_alloc(OF_PAIR, (uint32_t)a, st), -1 };
+    if (of[0] >= 0) {
+        g_of[of[0]].off = (uint32_t)b;
+        of[1] = of_alloc(OF_PAIR, (uint32_t)b, st);
+    }
+    if (of[1] < 0) {
+        /* Close every end once: the first description's through it. */
+        if (of[0] >= 0) of_put(of[0]);
+        else { pipe_end_closed((uint32_t)a, false); pipe_end_closed((uint32_t)b, true); }
+        pipe_end_closed((uint32_t)a, true);
+        pipe_end_closed((uint32_t)b, false);
+        return err(LX_ENOMEM);
+    }
+    g_of[of[1]].off = (uint32_t)a;
+    bool cx = (type & O_CLOEXEC) != 0;
+    int64_t f0 = fd_install(p, of[0], 0, cx);
+    int64_t f1 = f0 < 0 ? f0 : fd_install(p, of[1], 0, cx);
+    int32_t fds[2] = { (int32_t)f0, (int32_t)f1 };
+    if (f1 < 0 || !uaccess_write(p->address_space, ufds, fds, sizeof(fds))) {
+        if (f0 >= 0) fd_close(p, f0); else of_put(of[0]);
+        if (f1 >= 0) fd_close(p, f1); else of_put(of[1]);
+        return f1 < 0 ? f1 : err(LX_EFAULT);
+    }
+    return 0;
+}
+
 #define POLLIN   0x001
 #define POLLPRI  0x002
 #define POLLOUT  0x004
@@ -1702,6 +1830,14 @@ static uint32_t ready_mask(ofile_t* o) {
     case OF_PIPE_W: {
         pipe_t* q = &g_pipes[o->ino];
         return (q->len < PIPE_CAP ? POLLOUT | POLLWRNORM : 0) | (q->rd ? 0 : POLLERR);
+    }
+    case OF_PAIR: {
+        uint32_t m = 0;
+        bool eof = (o->off & PAIR_NO_RD) || !g_pipes[o->ino].wr;
+        if (eof || g_pipes[o->ino].len) m |= POLLIN | POLLRDNORM;
+        bool gone = (o->off & PAIR_NO_WR) || !g_pipes[(uint32_t)o->off].rd;
+        if (gone || g_pipes[(uint32_t)o->off].len < PIPE_CAP) m |= POLLOUT | POLLWRNORM;
+        return eof && gone ? m | POLLHUP : m;
     }
     case OF_SOCKET:
         return net_ready((int32_t)o->ino);
@@ -1939,7 +2075,7 @@ static int64_t install_socket(process_t* p, int32_t id, uint64_t flags) {
 static int64_t sys_socket(process_t* p, uint64_t domain, uint64_t type, uint64_t proto) {
     (void)proto;
     if (domain != 2) return err(97);                                /* EAFNOSUPPORT: AF_INET only */
-    int32_t id = net_socket((int)(type & 0xF));
+    int32_t id = net_socket((int)(type & 0xF), p->node);
     if (id < 0) return id;
     return install_socket(p, id, type);
 }
@@ -1974,25 +2110,34 @@ static int64_t sys_accept(process_t* p, int64_t fd, uint64_t ua, uint64_t ualen,
 }
 
 /* sendmsg / recvmsg: the iovecs through the same paths, one at a time. */
+static ofile_t* pair_of(process_t* p, int64_t fd) {
+    ofile_t* o = of_get(p, fd);
+    return o && o->kind == OF_PAIR ? o : 0;
+}
+
 static int64_t sys_msg(process_t* p, int64_t fd, uint64_t umsg, uint64_t flags, bool send) {
     int64_t e;
-    ofile_t* o = sock_of(p, fd, &e);
+    ofile_t* pair = pair_of(p, fd);
+    ofile_t* o = pair ? pair : sock_of(p, fd, &e);
     if (!o) return e;
     uint64_t m[7];                                                  /* struct msghdr */
     if (!uaccess_read(p->address_space, umsg, m, sizeof(m))) return err(LX_EFAULT);
     uint64_t name = m[0], namelen = (uint32_t)m[1], iov = m[2], iovlen = m[3];
     if (iovlen > 1024) return err(LX_EINVAL);
+    if (pair && send && m[4] && m[5]) return err(95);               /* EOPNOTSUPP: SCM_RIGHTS */
     int64_t total = 0;
     for (uint64_t i = 0; i < iovlen; i++) {
         uint64_t v[2];
         if (!uaccess_read(p->address_space, iov + 16 * i, v, 16)) return total ? total : err(LX_EFAULT);
         if (!v[1]) continue;
-        int64_t n = send ? sock_send(p, o, v[0], v[1], (uint32_t)flags, total ? 0 : name, namelen)
+        if (pair && total) flags |= MSG_DONTWAIT;                   /* what is there is enough */
+        int64_t n = pair ? (send ? pair_send(p, o, v[0], v[1], (uint32_t)flags) : pair_recv(p, o, v[0], v[1], (uint32_t)flags))
+                  : send ? sock_send(p, o, v[0], v[1], (uint32_t)flags, total ? 0 : name, namelen)
                          : sock_recv(p, o, v[0], v[1], (uint32_t)flags, total ? 0 : name,
                                      total || !name ? 0 : umsg + 8);
         if (n < 0) return total ? total : n;
         total += n;
-        if ((uint64_t)n < v[1] || (!send && net_type((int32_t)o->ino) == NET_SOCK_DGRAM)) break;
+        if ((uint64_t)n < v[1] || (!send && !pair && net_type((int32_t)o->ino) == NET_SOCK_DGRAM)) break;
     }
     if (!send) {
         uint64_t zero = 0;
@@ -2005,11 +2150,14 @@ static int64_t sys_msg(process_t* p, int64_t fd, uint64_t umsg, uint64_t flags, 
 static int64_t sys_sockopt(process_t* p, int64_t fd, uint64_t level, uint64_t opt, uint64_t uval,
                            uint64_t ulen, bool get) {
     int64_t e;
-    ofile_t* o = sock_of(p, fd, &e);
+    ofile_t* pair = pair_of(p, fd);
+    ofile_t* o = pair ? pair : sock_of(p, fd, &e);
     if (!o) return e;
     if (!get) return 0;                                             /* accepted, not applied */
     int32_t v = 0;
-    if (level == 1) {                                               /* SOL_SOCKET */
+    if (pair && level == 1) {
+        v = opt == 3 || opt == 39 ? 1 : opt == 7 || opt == 8 ? PIPE_CAP : 0;    /* SOCK_STREAM, AF_UNIX */
+    } else if (level == 1) {                                        /* SOL_SOCKET */
         if (opt == 4) v = net_take_error((int32_t)o->ino);          /* SO_ERROR */
         else if (opt == 3) v = net_type((int32_t)o->ino);           /* SO_TYPE */
         else if (opt == 7 || opt == 8) v = 65536;                   /* SO_SNDBUF, SO_RCVBUF */
@@ -2024,6 +2172,13 @@ static int64_t sys_sockopt(process_t* p, int64_t fd, uint64_t level, uint64_t op
 
 static int64_t sys_sockname(process_t* p, int64_t fd, uint64_t ua, uint64_t ualen, bool peer) {
     int64_t e;
+    if (pair_of(p, fd)) {                                           /* unnamed: the family alone */
+        uint32_t cap, full = 2;
+        uint16_t family = 1;
+        if (!uaccess_read(p->address_space, ualen, &cap, 4)) return err(LX_EFAULT);
+        return uaccess_write(p->address_space, ua, &family, cap < 2 ? cap : 2) &&
+               uaccess_write(p->address_space, ualen, &full, 4) ? 0 : err(LX_EFAULT);
+    }
     ofile_t* o = sock_of(p, fd, &e);
     if (!o) return e;
     net_addr_t a;
@@ -2188,6 +2343,7 @@ static int64_t dispatch(process_t* p, uint64_t nr, bool* handled) {
             if (m) a = m->end_addr;
             else r = err(LX_ENOMEM);
         }
+        if (r == 0 && p->node && (a2 & 4)) sim_disk_sync(p);                     /* MS_SYNC: all of it */
         break;
     case 319: r = sys_memfd_create(p, a0, a1); break;
     case 16:  r = ioctl(p, (int64_t)a0, a1, a2); break;
@@ -2204,11 +2360,16 @@ static int64_t dispatch(process_t* p, uint64_t nr, bool* handled) {
     case 292: r = sys_dup3(p, (int64_t)a0, (int64_t)a1, a2, false); break;       /* dup3 */
     case 72:  r = sys_fcntl(p, (int64_t)a0, a1, a2); break;
     case 73:                                                                     /* flock */
-    case 74: case 75:                                                            /* fsync, fdatasync */
+    case 74: case 75: {                                                          /* fsync, fdatasync */
+        ofile_t* o = of_get(p, (int64_t)a0);
+        r = o ? 0 : err(LX_EBADF);
+        if (o && (o->kind == OF_FILE || o->kind == OF_DIR)) sim_disk_fsync(p, o->ino);
+        break;
+    }
     case 221:                                                                    /* fadvise64 */
         r = of_get(p, (int64_t)a0) ? 0 : err(LX_EBADF);
         break;
-    case 162: case 306: r = 0; break;                                            /* sync, syncfs */
+    case 162: case 306: r = 0; sim_disk_sync(p); break;                          /* sync, syncfs */
     case 76:  r = sys_truncate_path(p, a0, (int64_t)a1); break;
     case 77:  r = sys_ftruncate(p, (int64_t)a0, (int64_t)a1); break;
     case 217: r = sys_getdents64(p, (int64_t)a0, a1, a2); break;
@@ -2259,12 +2420,14 @@ static int64_t dispatch(process_t* p, uint64_t nr, bool* handled) {
     case 288: r = sys_accept(p, (int64_t)a0, a1, a2, a3); break;                 /* accept4 */
     case 44: {                                                                   /* sendto */
         int64_t e;
+        if (pair_of(p, (int64_t)a0)) { r = pair_send(p, of_get(p, (int64_t)a0), a1, a2, (uint32_t)a3); break; }
         ofile_t* o = sock_of(p, (int64_t)a0, &e);
         r = o ? sock_send(p, o, a1, a2, (uint32_t)a3, a4, a5) : e;
         break;
     }
     case 45: {                                                                   /* recvfrom */
         int64_t e;
+        if (pair_of(p, (int64_t)a0)) { r = pair_recv(p, of_get(p, (int64_t)a0), a1, a2, (uint32_t)a3); break; }
         ofile_t* o = sock_of(p, (int64_t)a0, &e);
         r = o ? sock_recv(p, o, a1, a2, (uint32_t)a3, a4, a5) : e;
         break;
@@ -2273,6 +2436,11 @@ static int64_t dispatch(process_t* p, uint64_t nr, bool* handled) {
     case 47:  r = sys_msg(p, (int64_t)a0, a1, a2, false); break;                 /* recvmsg */
     case 48: {                                                                   /* shutdown */
         int64_t e;
+        if (pair_of(p, (int64_t)a0)) {
+            r = a1 > 2 ? err(LX_EINVAL) : 0;
+            if (!r) pair_shut(of_get(p, (int64_t)a0), (a1 != 1 ? PAIR_NO_RD : 0) | (a1 != 0 ? PAIR_NO_WR : 0));
+            break;
+        }
         ofile_t* o = sock_of(p, (int64_t)a0, &e);
         r = o ? net_shutdown((int32_t)o->ino, (int)a1) : e;
         g_changed |= net_changed();
@@ -2280,7 +2448,7 @@ static int64_t dispatch(process_t* p, uint64_t nr, bool* handled) {
     }
     case 51:  r = sys_sockname(p, (int64_t)a0, a1, a2, false); break;            /* getsockname */
     case 52:  r = sys_sockname(p, (int64_t)a0, a1, a2, true); break;             /* getpeername */
-    case 53:  r = err(97); break;                                                /* socketpair: AF_UNIX */
+    case 53:  r = sys_socketpair(p, a0, a1, a3); break;                          /* socketpair */
     case 54:  r = sys_sockopt(p, (int64_t)a0, a1, a2, a3, a4, false); break;     /* setsockopt */
     case 55:  r = sys_sockopt(p, (int64_t)a0, a1, a2, a3, a4, true); break;      /* getsockopt */
     case 284: r = sys_eventfd(p, a0, 0); break;
@@ -2313,6 +2481,43 @@ bool files_syscall(process_t* p, uint64_t nr, int64_t* ret) {
     }
     if (g_changed) files_retry_waiters();
     return true;
+}
+
+/* ---- Simulated nodes (core/sim.h) ---- */
+
+memfs_t* files_fs(void) { return &g_fs; }
+
+int files_node_dirs(uint32_t node, uint32_t* live, uint32_t* shadow) {
+    static const char* const dirs[] = { "", "/tmp", "/data", "/.disk" };
+    uint32_t ino = 0;
+    for (uint32_t i = 0; i < 4; i++) {
+        char path[32];
+        ksnprintf(path, sizeof(path), "/node%u%s", node, dirs[i]);
+        int rc = memfs_create(&g_fs, MEMFS_ROOT, path, MEMFS_DIR, i == 1 ? 01777 : 0755, 0, &ino);
+        if (rc == -MEMFS_EEXIST) rc = memfs_lookup(&g_fs, MEMFS_ROOT, path, true, &ino);
+        if (rc < 0) return rc;
+        if (i == 2) *live = ino;
+    }
+    *shadow = ino;
+    return 0;
+}
+
+static void clear_dir(uint32_t dir) {
+    while (g_fs.inodes[dir].nents) {
+        const memfs_dirent_t* e = &g_fs.inodes[dir].ents[g_fs.inodes[dir].nents - 1];
+        char name[MEMFS_NAME_MAX + 1];
+        memcpy(name, e->name, e->len + 1u);
+        bool is_dir = g_fs.inodes[e->ino].type == MEMFS_DIR;
+        if (is_dir) clear_dir(e->ino);
+        if (memfs_unlink(&g_fs, dir, name, is_dir) < 0) return;
+    }
+}
+
+void files_node_clear_tmp(uint32_t node) {
+    char path[32];
+    uint32_t ino;
+    ksnprintf(path, sizeof(path), "/node%u/tmp", node);
+    if (memfs_lookup(&g_fs, MEMFS_ROOT, path, false, &ino) == 0) clear_dir(ino);
 }
 
 /* ---- Times ---- */

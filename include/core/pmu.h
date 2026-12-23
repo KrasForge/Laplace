@@ -39,9 +39,25 @@ bool pmu_counting(void);
 /* A segment starts: count from zero; with `defer` > 0, an overflow NMI after
  * that many branches. */
 void pmu_segment_start(uint64_t defer);
+/* A segment starts with the counter as it runs: an overflow asked for before
+ * still comes where it would have (it counts user code only). */
+void pmu_segment_continue(void);
+/* The same segment goes on: its count stays, and the overflow comes after
+ * `defer` more (0: none). */
+void pmu_segment_rearm(uint64_t defer);
 /* Branches since the segment started; false when not counting. */
 bool pmu_segment_count(uint64_t* n);
 /* In the NMI handler: was it the deferred overflow? It stops interrupting. */
 bool pmu_take_overflow(void);
+
+/* A second counter, of retired user instructions, for positions inside a
+ * segment (#284): a replay runs at full speed to shortly before the
+ * instruction it wants, and single-steps from there. Started where a segment
+ * starts or goes on; `defer` as above. False: no such counter. */
+bool pmu_insn_available(void);
+bool pmu_insn_start(uint64_t defer);
+bool pmu_insn_count(uint64_t* n);
+bool pmu_insn_take_overflow(void);
+void pmu_insn_stop(void);
 
 #endif /* CORE_PMU_H */

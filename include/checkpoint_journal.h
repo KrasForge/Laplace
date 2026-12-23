@@ -14,8 +14,9 @@
  * On-disk layout mirrors the snapshot store (snapshot_store.h): a superblock
  * sector plus two double-buffered slots. A new journal is always written to the
  * INACTIVE slot; the single superblock-sector write that flips the active slot
- * is the one and only commit point, so a crash before that write leaves the
- * previous journal fully intact. Every slot is protected by CRC32.
+ * is the one and only commit point. The superblock has two copies, written in
+ * turn (ab_superblock.h, #281), so a crash before that write, or at any byte
+ * of it, leaves the previous journal fully intact. Every slot is protected by CRC32.
  *
  * Like checkpoint_disk.c, this core is dependency-free and host-testable: it
  * talks to storage only through a fat_block_device_t and carries its own sector
@@ -37,7 +38,8 @@
 /* On-disk magic numbers */
 #define JOURNAL_SB_MAGIC          0x494B4F534A524E4CULL /* "IKOSJRNL" */
 #define JOURNAL_SLOT_MAGIC        0x494B4F534A534C54ULL /* "IKOSJSLT" */
-#define JOURNAL_FORMAT_VERSION    1
+#define JOURNAL_FORMAT_VERSION    2   /* 2: A/B superblocks (#281) */
+#define JOURNAL_SB_SECTORS        2   /* the superblock's A and B copies */
 
 /* Sentinel for "no valid journal yet" in the superblock. */
 #define JOURNAL_NO_SLOT           0xFFFFFFFFu
@@ -125,8 +127,8 @@ typedef struct {
 
 /* ----- API ----- */
 
-/* Bind a journal to a block-device region. base_sector holds the superblock;
- * the two slots follow it. slot_sectors must be >= 2 (one header sector plus at
+/* Bind a journal to a block-device region. base_sector holds the first of
+ * the two superblock copies; the two slots follow them. slot_sectors must be >= 2 (one header sector plus at
  * least one event sector). Writes nothing. */
 int journal_store_init(journal_store_t* store, fat_block_device_t* dev,
                        uint32_t base_sector, uint32_t slot_sectors);

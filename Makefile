@@ -35,7 +35,7 @@ KCFLAGS := -m64 $(ISA) -std=gnu11 -O2 -g -ffreestanding -fno-pic -fno-pie -mcmod
            -fno-stack-protector -fno-omit-frame-pointer -mno-red-zone \
            -mgeneral-regs-only -fno-tree-loop-distribute-patterns \
            -Wall -Wextra -Werror -Iinclude
-KLDFLAGS := -nostdlib -z max-page-size=0x1000 -z noexecstack --no-warn-rwx-segments -T kernel/core/laplace.ld
+KLDFLAGS := -nostdlib -z max-page-size=0x1000 -z noexecstack --no-warn-rwx-segments --build-id=sha1 -T kernel/core/laplace.ld
 
 # The bootable core (#219, #220): boot, memory, processes, the machine engine,
 # recording/replay integration, and the debug monitor.
@@ -44,8 +44,9 @@ CORE_C   := kernel/core/main.c kernel/core/cpu.c \
             kernel/core/console.c kernel/core/klib.c kernel/core/mm.c \
             kernel/core/proc.c kernel/core/machine.c kernel/core/timetravel.c \
             kernel/core/monitor.c kernel/core/gdb_target.c kernel/core/kjournal.c kernel/core/fpu.c \
-            kernel/core/clock.c kernel/core/linux.c kernel/core/vm.c kernel/core/kstate.c kernel/core/files.c kernel/core/kio.c kernel/core/pctl.c kernel/core/ptrace.c kernel/core/procfs.c kernel/core/ksig.c kernel/core/preempt.c kernel/core/ahci.c kernel/core/bmide.c kernel/core/pmu.c kernel/core/tty.c kernel/core/e1000.c kernel/core/net.c \
-            kernel/core/kfpages.c kernel/core/fuzz.c kernel/core/fuzzshm.c
+            kernel/core/clock.c kernel/core/det.c kernel/core/linux.c kernel/core/vm.c kernel/core/kstate.c kernel/core/files.c kernel/core/kio.c kernel/core/pctl.c kernel/core/ptrace.c kernel/core/procfs.c kernel/core/ksig.c kernel/core/preempt.c kernel/core/ahci.c kernel/core/bmide.c kernel/core/pmu.c kernel/core/tty.c kernel/core/e1000.c kernel/core/net.c \
+            kernel/core/kfpages.c kernel/core/fuzz.c kernel/core/fuzzshm.c kernel/core/sim.c \
+            kernel/core/branch.c
 
 # The time-travel and persistence modules (host-tested; see tests/) and their
 # kernel adapters.
@@ -61,7 +62,7 @@ TT_C := kernel/checkpoint.c kernel/snapshot_store.c kernel/checkpoint_extstate.c
         kernel/rewind.c kernel/rewind_sync.c kernel/reverse.c kernel/reverse_sync.c \
         kernel/revbreak.c kernel/revbreak_sync.c kernel/gdbstub.c kernel/gdbstub_sync.c \
         kernel/gdb_serial.c kernel/mcp.c kernel/mcp_sync.c kernel/mcp_server.c \
-        kernel/kstate_format.c kernel/page_store.c kernel/memfs.c kernel/iorec.c kernel/pmatch.c kernel/insn.c kernel/fuzz_proto.c
+        kernel/kstate_format.c kernel/page_store.c kernel/memfs.c kernel/iorec.c kernel/pmatch.c kernel/insn.c kernel/fuzz_proto.c kernel/simplan.c kernel/vdisk.c
 
 KERNEL_C    := $(CORE_C) $(TT_C)
 KERNEL_OBJS := $(patsubst %.asm,$(KBUILD)/%.o,$(CORE_ASM)) \
@@ -74,13 +75,13 @@ USER_ELFS  := $(patsubst %,$(UBUILD)/%.elf,$(USER_PROGS))
 
 # Linux programs (#238): plain C built against musl, unmodified.
 MUSL_CC     ?= musl-gcc
-LINUX_PROGS := hello sysprobe vmprobe bigmem fileprobe inputprobe sleeper forkexec sigprobe spinner threads benchcpu benchalloc pipeline httpd netloop wiped antidebug loaders fuzzhttp fuzzmaze
+LINUX_PROGS := hello sysprobe vmprobe bigmem fileprobe inputprobe sleeper forkexec sigprobe spinner threads benchcpu benchalloc pipeline httpd netloop wiped antidebug loaders fuzzhttp fuzzmaze aba corrupt ledger lease
 LINUX_ELFS  := $(patsubst %,$(UBUILD)/musl_%.elf,$(LINUX_PROGS))
 UCFLAGS := -m64 $(ISA) -std=gnu11 -O2 -g -ffreestanding -fno-pic -fno-pie \
            -fno-stack-protector -fno-omit-frame-pointer \
            -fno-tree-loop-distribute-patterns -Wall -Wextra -Werror \
            -Iinclude -Iuser/laplace
-ULDFLAGS := -nostdlib -static -z max-page-size=0x1000 -z noexecstack \
+ULDFLAGS := -nostdlib -static -z max-page-size=0x1000 -z noexecstack --build-id=sha1 \
             -T user/laplace/user.ld
 
 .PHONY: all kernel user run selftest test iso dist dist-test clean
@@ -130,11 +131,11 @@ $(UBUILD)/musl_laplace_cov.o: user/fuzzcov/laplace_cov.c user/fuzzcov/laplace_co
 $(UBUILD)/musl_fuzzmaze.elf: user/linux/fuzzmaze.c $(UBUILD)/musl_laplace_cov.o
 	@mkdir -p $(dir $@)
 	$(MUSL_CC) $(ISA) -static -O2 -g $(COV_FLAGS) -c $< -o $(UBUILD)/musl_fuzzmaze.o
-	$(MUSL_CC) $(ISA) -static -o $@ $(UBUILD)/musl_fuzzmaze.o $(UBUILD)/musl_laplace_cov.o
+	$(MUSL_CC) $(ISA) -static -Wl,--build-id=sha1 -o $@ $(UBUILD)/musl_fuzzmaze.o $(UBUILD)/musl_laplace_cov.o
 
 $(UBUILD)/musl_%.elf: user/linux/%.c
 	@mkdir -p $(dir $@)
-	$(MUSL_CC) $(ISA) -static -O2 -g -o $@ $<
+	$(MUSL_CC) $(ISA) -static -O2 -g -Wl,--build-id=sha1 -o $@ $<
 
 # The boot banner names the version.
 $(KBUILD)/kernel/core/main.o: VERSION
@@ -176,8 +177,8 @@ HTTP_PORT ?= 8080
 run: kernel $(DISK) $(BUILD)/rootfs.cpio
 	$(QEMU) $(QEMU_FLAGS) -kernel $(BUILD)/laplace.elf -initrd $(BUILD)/rootfs.cpio -append "$(APPEND)" \
 	    -drive file=$(DISK),format=raw,if=ide,index=0 $(NET_FLAGS) \
-	    -serial mon:stdio -serial tcp:127.0.0.1:$(GDB_PORT),server,nowait \
-	    -serial tcp:127.0.0.1:$(MCP_PORT),server,nowait
+	    -serial mon:stdio -serial tcp:127.0.0.1:$(GDB_PORT),server,nowait,nodelay \
+	    -serial tcp:127.0.0.1:$(MCP_PORT),server,nowait,nodelay
 
 # Record the heisenbug until it fires, then verify every retained epoch
 # byte-exact, check that a perturbed replay is caught, and find the clobbering
@@ -217,6 +218,15 @@ test: all selftest
 	python3 tests/qemu/loaders_gate.py
 	python3 tests/qemu/go_gate.py
 	python3 tests/qemu/dynamic_gate.py
+	python3 tests/qemu/torn_gate.py
+	python3 tests/qemu/bundle_gate.py
+	python3 tests/qemu/seed_gate.py
+	python3 tests/qemu/lastwrite_gate.py
+	python3 tests/qemu/runtimes_gate.py
+	python3 tests/qemu/fuzz_native_gate.py
+	python3 tests/qemu/sim_gate.py
+	python3 tests/qemu/transcript_gate.py
+	python3 tests/qemu/multiverse_gate.py
 	python3 tests/qemu/timetravel_e2e.py
 	bash scripts/test/qemu_persistence_demo.sh
 	LAPLACE_DISK=ahci bash scripts/test/qemu_persistence_demo.sh

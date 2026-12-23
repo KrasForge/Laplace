@@ -3,7 +3,7 @@
 #include "journal_ring.h"
 
 uint32_t journal_ring_total_sectors(uint32_t capacity, uint32_t slot_sectors) {
-    return capacity * (1 + 2 * slot_sectors);
+    return capacity * (JOURNAL_SB_SECTORS + 2 * slot_sectors);
 }
 
 int journal_ring_init(journal_ring_t* jr, fat_block_device_t* dev,
@@ -15,7 +15,7 @@ int journal_ring_init(journal_ring_t* jr, fat_block_device_t* dev,
     jr->base_sector = base_sector;
     jr->capacity = capacity;
     jr->slot_sectors = slot_sectors;
-    jr->region_sectors = 1 + 2 * slot_sectors;
+    jr->region_sectors = JOURNAL_SB_SECTORS + 2 * slot_sectors;
     jr->initialized = true;
     return JOURNAL_RING_OK;
 }

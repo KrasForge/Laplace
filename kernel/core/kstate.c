@@ -55,6 +55,7 @@ static void procs_save(ksf_writer_t* w, void* ctx) {
         ksf_put_u32(w, p->wait_status);          /*     a zombie's status (#248) */
         ksf_put_u32(w, p->tgid);                 /* v4: the thread group (#251) */
         ksf_put_u32(w, p->exe_ino);              /* v5: the file it runs */
+        ksf_put_u32(w, p->node);                 /* v6: the simulated node (#288) */
         if (!proc_space_owner(p)) {
             ksf_put_u32(w, SHARES_SPACE);        /* the space of an earlier thread */
             continue;
@@ -75,7 +76,7 @@ static void procs_save(ksf_writer_t* w, void* ctx) {
 
 static int procs_restore(ksf_reader_t* r, uint32_t version, void* ctx) {
     (void)ctx;
-    if (version < 1 || version > 5) return -1;
+    if (version < 1 || version > 6) return -1;
     vmm_switch_address_space(0);
     proc_destroy_all();
     uint32_t n = ksf_get_u32(r);
@@ -105,6 +106,7 @@ static int procs_restore(ksf_reader_t* r, uint32_t version, void* ctx) {
         }
         if (version >= 4) p->tgid = ksf_get_u32(r);
         if (version >= 5) p->exe_ino = ksf_get_u32(r);
+        if (version >= 6) p->node = ksf_get_u32(r);
         uint32_t nreg = ksf_get_u32(r);
         if (nreg == SHARES_SPACE) {
             /* A thread: its group's address space, restored with an earlier
@@ -237,7 +239,7 @@ static uint32_t probe_sum(void* ctx) {
 
 void kstate_init(void) {
     static const ksf_subsys_t builtin[] = {
-        { KS_ID_PROCS,   "procs",   5, procs_save,   procs_restore,   0, 0 },
+        { KS_ID_PROCS,   "procs",   6, procs_save,   procs_restore,   0, 0 },
         { KS_ID_CPUID,   "cpuid",   1, cpuid_save,   cpuid_restore,   0, 0 },
         { KS_ID_CLOCK,   "clock",   1, clock_save,   clock_restore,   0, 0 },
         { KS_ID_MACHINE, "machine", 1, machine_save, machine_restore, 0, 0 },

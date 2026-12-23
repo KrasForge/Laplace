@@ -1,0 +1,9 @@
+{
+  "name": "lease",
+  "about": "three nodes elect a leader with a lease and store fenced records (user/linux/lease.c)",
+  "run": ["musl_lease", "musl_lease", "musl_lease"],
+  "end": ["40s", "fail"],
+  "oracles": ["fencing", "healthy"],
+  "states": ["^(promised|leads|stores) gen=\\d+", "^up"],
+  "faults": {"horizon": "30s", "net": [1, 2, 3], "power": [1, 2, 3], "pause": [1, 2, 3]}
+}

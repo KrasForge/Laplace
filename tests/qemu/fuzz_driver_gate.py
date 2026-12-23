@@ -12,6 +12,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -41,10 +42,17 @@ def main():
     work = tempfile.mkdtemp(prefix="fuzz-driver-gate-")
 
     print("==> 1. the heisenbug, found by schedule and entropy mutation")
-    out = os.path.join(work, "heisenbug")
-    rc, text = fuzz(out, "--run", "heisenbug,noise,noise", "--mutate", "schedule,entropy",
-                    "--time", os.environ.get("HEISENBUG_BUDGET_S", "900"), "--stop-on-crash",
-                    "--seed", os.environ.get("FUZZ_SEED", "269"))
+    seed = int(os.environ.get("FUZZ_SEED", "269"))
+    for attempt in range(5):
+        out = os.path.join(work, f"heisenbug{attempt}")
+        rc, text = fuzz(out, "--run", "heisenbug,noise,noise", "--mutate", "schedule,entropy",
+                        "--time", os.environ.get("HEISENBUG_BUDGET_S", "900"), "--stop-on-crash",
+                        "--seed", str(seed + attempt))
+        if not re.search(r"crash \S+ after 1 execs", text):
+            break
+        # The first case is the empty one. A busy computer's own timing can be enough for the bug,
+        # and then no mutation found it and there is nothing to minimize.
+        print("  the unmutated run crashed by itself: once more, with another seed")
     vdir = os.path.join(out, "verified_crashes")
     bundles = sorted(os.listdir(vdir)) if os.path.isdir(vdir) else []
     check(rc == 0 and bundles and bundles[0].startswith("assert-"),

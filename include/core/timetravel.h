@@ -31,6 +31,8 @@ typedef struct {
     uint32_t keyframes;          /* retained keyframes (rewind horizon) */
     uint32_t stop_after;         /* stop for the debugger after N keyframes (0: never) */
     uint32_t dirty_pages;        /* also take one when an epoch dirties this many (0: never) */
+    bool     keep_geometry;     /* a recording on the disk keeps its own keyframe count (#281) */
+    bool     no_format;         /* never provision: a disk with no recording stays as it is */
 } tt_config_t;
 
 /* Arm the stores on `dev` (formatting it if it holds none). Returns 0. Sets
@@ -42,6 +44,8 @@ bool tt_ready(void);
 void tt_bind_verbs(void);
 /* A RAM-backed block device for when no disk is attached (volatile). */
 fat_block_device_t* tt_ram_device(uint32_t sectors);
+/* Whole pages of it that nothing refers to any more. No-op with a real disk. */
+void tt_ram_discard(uint32_t sector, uint32_t n);
 uint32_t tt_required_sectors(uint32_t keyframes, uint32_t pool_mib);
 
 /* ---- Machine hooks (live recording) ---- */
@@ -189,6 +193,8 @@ int  tt_fuzz_restore(uint64_t epoch, const uint8_t* blob, uint32_t len,
                      void (*load_ctx)(void* ctx), void* ctx);
 /* Write the epoch's journal as it stands (the iteration is kept). */
 int  tt_fuzz_flush(void);
+/* Keep this state, at a live entry, to branch from (#292, core/branch.h). */
+uint64_t tt_branch_take(void);
 /* The machine is stopped at the end of a recording on the disk, not run:
  * make that end the recording's end (inspecting a recording, `inspect`). */
 int  tt_adopt_end(void);

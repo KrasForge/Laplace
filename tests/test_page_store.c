@@ -49,6 +49,9 @@ static ps_run_t* grow(ps_run_t* old, uint32_t old_cap, uint32_t need) {
 /* The current id of each page, as the kernel's reference manifest knows it. */
 static uint32_t g_cur[RESIDENT];
 
+static uint32_t freed_n, freed_id;
+static void note_freed(uint32_t id) { freed_n++; freed_id = id; }
+
 int main(void) {
     printf("=== Page store (#244) unit test ===\n");
 
@@ -57,6 +60,7 @@ int main(void) {
         ps_pool_t p;
         void* mem = malloc(ps_pool_bytes(8));
         ps_pool_init(&p, 8, mem);
+        p.on_free = note_freed;
         uint32_t a = ps_alloc(&p), b = ps_alloc(&p), c = ps_alloc(&p);
         CHECK(a == 0 && b == 1 && c == 2, "fresh slots are consecutive");
         ps_ref(&p, b);
@@ -64,6 +68,7 @@ int main(void) {
         CHECK(p.refs[b] == 1 && p.used == 3, "a slot stays while referenced");
         ps_unref(&p, b);
         CHECK(p.refs[b] == 0 && p.used == 2, "the last reference frees it");
+        CHECK(freed_n == 1 && freed_id == b, "and says so once");
         ps_set_crc(&p, a, 1234);
         uint32_t crc = 0;
         CHECK(ps_get_crc(&p, a, &crc) && crc == 1234 && !ps_get_crc(&p, c, &crc),

@@ -35,15 +35,25 @@ done
 mkdir -p "$W/v2"
 cp "$W/musl_args_pie.elf" "$W/v2/musl_args.elf"
 truncate -s 64M "$W/disk.img"
-boot_disk() {   # boot_disk <module>
-    timeout 20 "$QEMU" -m 256M -display none -no-reboot -kernel build/laplace.elf \
+boot_disk() {   # boot_disk <module> <what the console shows when it is done>
+    : > "$W/boot.txt"
+    timeout 150 "$QEMU" -m 256M -display none -no-reboot -kernel build/laplace.elf \
         -initrd "$1" -append "run=\"/musl_args.elf one two\"" \
         -drive "file=$W/disk.img,format=raw,if=ide,index=0" \
-        -serial stdio -serial null -serial null 2>&1 | tr -d '\r' || true
+        -serial stdio -serial null -serial null > "$W/boot.txt" 2>&1 &
+    local q=$!
+    for _ in $(seq 240); do            # up to two minutes: some computers are busy
+        if grep -qE "$2" "$W/boot.txt"; then break; fi
+        sleep 0.5
+    done
+    sleep 3                            # and a few keyframes more
+    kill "$q" 2>/dev/null || true
+    wait "$q" 2>/dev/null || true
+    tr -d '\r' < "$W/boot.txt"
 }
-out=$(boot_disk "$W/musl_args.elf")
+out=$(boot_disk "$W/musl_args.elf" "args: argc 3")
 check "$out" "args: argc 3" "the first boot records musl_args to the disk"
-out=$(boot_disk "$W/v2/musl_args.elf")
+out=$(boot_disk "$W/v2/musl_args.elf" "boot: (resumed|the recording)")
 echo "$out" | grep -E "timetravel: the recording|boot: (resumed|the recording)" | sed "s/^/  /"
 check "$out" "the recording ran .*musl_args.elf, which this boot has in a different version" \
       "a changed binary is detected"
