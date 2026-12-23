@@ -71,8 +71,12 @@ void monitor_live_stopped(void) {
         sig = (int)st->code;
         break;
     case STOP_EXITED:
-        ksnprintf(g_stop_text, sizeof(g_stop_text), "exit: pid %u is the last process and is exiting",
-                  st->pid);
+        if (st->code & 0xFF) {
+            ksnprintf(g_stop_text, sizeof(g_stop_text), "exit: pid %u is the last process and is exiting with status %lu",
+                      st->pid, st->code & 0xFF);
+        } else {
+            ksnprintf(g_stop_text, sizeof(g_stop_text), "exit: pid %u is the last process and is exiting", st->pid);
+        }
         break;
     case STOP_DIVERGED:
         ksnprintf(g_stop_text, sizeof(g_stop_text), "diverged: pid %u made an input call the "

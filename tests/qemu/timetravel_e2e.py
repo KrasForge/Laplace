@@ -233,6 +233,15 @@ def main():
         check(not err and "byte-exact" in ver and checked >= 1,
               f"every retained epoch ({checked}) re-executes byte-exact")
 
+        at, _ = mcp.tool("where")
+        receipt = json.loads(mcp.tool("export_replay_receipt")[0])
+        check(receipt["epochs_diverged"] == 0 and receipt["epochs_checked"] == checked
+              and [receipt["epoch"], receipt["step"], receipt["insn"], int(receipt["rip"], 16)]
+              == [field(at, k) for k in ("epoch", "offset", "insn", "rip")],
+              "export_replay_receipt names the same position and epochs, none diverged")
+        check(re.fullmatch("[0-9a-f]{64}", receipt["registers_hash"]) is not None
+              and receipt["disk_superblock_crc"] is None, "  ...with the registers' hash, and no disk it was not given")
+
         say("\n[gdb ] stock gdb attaches to the same machine")
         script = os.path.join(work, "session.gdb")
         with open(script, "w") as f:

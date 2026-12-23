@@ -16,6 +16,8 @@
 #     tools/laplace-seeds   schedule seeds until one breaks a program
 #     tools/laplace-fuzz    the fuzz driver; fuzz/build makes its targets
 #     tools/laplace-sim     clusters under faults (aether/)
+#     tools/laplace-session one program in a machine of its own, for a debugger
+#     tools/laplace-check   does a program still fail, under many schedules?
 #     tools/laplace-gateway MCP over HTTPS, for clients on another machine
 #     README.md LICENSE CHANGELOG.md
 #
@@ -54,6 +56,7 @@ cp build/ext/lua "$STAGE/programs/lua.elf"
 cp build/ext/sqlite3 "$STAGE/programs/sqlite3.elf"
 cp build/ext/dist/hello_dyn "$STAGE/programs/hello_dyn.elf"
 cp tools/laplace-run tools/laplace-mcp tools/laplace-gateway tools/laplace-bundle tools/laplace-seeds \
+    tools/laplace-session tools/laplace-check tools/laplace_session.py \
     tools/laplace-fuzz tools/laplace-sim tools/laplace_bundle.py tools/laplace_fuzz_proto.py \
     tools/laplace_mcp_host.py tools/laplace_mcp_tools.json tools/mkcpio.py "$STAGE/tools/"
 # What they need, at the places they look for it.

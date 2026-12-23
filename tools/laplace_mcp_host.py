@@ -6,7 +6,7 @@ front of it, for tools/laplace-mcp (stdio) and tools/laplace-gateway (HTTPS):
   - it relays the kernel's tools;
   - it adds the tools that need files or symbols on the host: load_bundle,
     verify_bundle_determinism, continue_reverse, inspect_backtrace,
-    evaluate, read_memory_and_regs, read_spill;
+    evaluate, read_memory_and_regs, export_replay_receipt, read_spill;
   - no result is larger than LIMIT bytes. A longer one goes to a file, and the
     client gets its beginning and an id to read the rest with, in pages.
 
@@ -15,6 +15,7 @@ under a private directory, its kernel runs in QEMU without a network card, its
 ports are on 127.0.0.1, and gdb loads no scripts from it.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -59,6 +60,47 @@ class ToolError(Exception):
     pass
 
 
+CRC32C = []
+for _n in range(256):
+    for _ in range(8):
+        _n = _n >> 1 ^ (0x82F63B78 if _n & 1 else 0)
+    CRC32C.append(_n)
+
+
+def crc32c(data):
+    crc = 0xFFFFFFFF
+    for b in data:
+        crc = crc >> 8 ^ CRC32C[(crc ^ b) & 0xFF]
+    return crc ^ 0xFFFFFFFF
+
+
+def newest_superblock(disk):
+    """(epoch, checksum) of the superblock of the newest keyframe on a recording's disk, or None. The label in
+    sector 0 (tt_label_t) gives the layout; each keyframe's region starts with two copies of its superblock, of
+    which the valid one with the higher number counts (include/ab_superblock.h, include/snapshot_store.h)."""
+    def word(data, at, size=4):
+        return int.from_bytes(data[at:at + size], "little")
+    with open(disk, "rb") as f:
+        label, found = f.read(512), []
+        if label[:8] != b"LLAPACE1" or not 1 <= word(label, 12) <= 4096:
+            return None
+        base, step = word(label, 24) + 4, 2 + 2 * word(label, 16)       # KF_INDEX_SECTORS, region_sectors
+        for i in range(word(label, 12)):
+            f.seek((base + i * step) * 512)
+            both = f.read(1024)
+            good = [c for c in (both[:512], both[512:]) if c[504:508] == b"LAB2" and word(c, 508) == crc32c(c[:508])]
+            if good:
+                now = max(good, key=lambda c: word(c, 496, 8))
+                if word(now, 12) <= 1:                                  # active_slot: it holds a keyframe
+                    found.append((word(now, 16, 8), f"{word(now, 508):#010x}"))
+    return max(found) if found else None
+
+
+def superblock_crc(disk):
+    newest = newest_superblock(disk)
+    return newest and newest[1]
+
+
 def schema(required=(), **props):
     return {"type": "object", "properties": props, "required": list(required)}
 
@@ -84,14 +126,27 @@ def free_ports(n):
     return ports
 
 
+def connect(host, port):
+    if port is not None:
+        return socket.create_connection((host, port), 10)
+    s = socket.socket(socket.AF_UNIX)
+    try:
+        s.settimeout(10)
+        s.connect(host)
+    except BaseException:
+        s.close()
+        raise
+    return s
+
+
 class Link:
-    """The kernel's MCP port: one request at a time."""
+    """The kernel's MCP port: one request at a time. With port None, host is the path of a Unix socket."""
 
     def __init__(self, host, port, timeout=1800.0, wait=10.0):
         deadline = time.monotonic() + wait
         while True:
             try:
-                self.sock = socket.create_connection((host, port), 10)
+                self.sock = connect(host, port)
                 break
             except OSError:
                 if time.monotonic() >= deadline:
@@ -195,7 +250,33 @@ class Machine:
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
+class Opened:
+    """A program recorded in a machine of its own, stopped where it faulted or ended."""
+    path = None                                             # no bundle
+
+    def __init__(self, session, stop, seed, bad, alone):
+        self.session, self.stop, self.seed, self.bad = session, stop, seed, bad
+        self.gdb_port, self.files, self.sysroot = session.gdb, {"disk": session.disk, "programs": []}, None
+        if alone:                                           # otherwise gdb asks the machine for each program's files
+            self.sysroot = session.sysroot()
+            self.files["programs"] = [self.sysroot + session.files[0][1]]
+
+    def close(self):
+        self.session.close()
+
+
 HOST_TOOLS = [
+    ("open_program", "Record a program of the workspace in a machine of its own until it faults or exits, and stop there. "
+     "All other tools then work on that recording. With seeds, it runs under one thread schedule after another until one "
+     "breaks it: the same seed gives the same run.",
+     schema(["path"], path={"type": "string", "description": "an x86-64 Linux program, relative to the workspace; build it with -g"},
+            args={"type": "array", "items": {"type": "string"}},
+            files={"type": "object", "description": "files for it: path in the workspace -> absolute path in the machine",
+                   "additionalProperties": {"type": "string"}},
+            seeds={"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2, "description": "[first, last], at most 64"},
+            beside={"type": "array", "items": {"type": "string"}, "description": "programs of Laplace to run at the same time, such as noise"},
+            stop_after={"type": "integer", "description": "end the recording after so many keyframes: for a program that never ends"},
+            seconds={"type": "integer", "description": "for each run, 1 to 600; default 60"})),
     ("load_bundle", "Open a .laplace bundle (a recorded crash or run, from laplace-bundle or laplace-fuzz): its hashes "
      "are checked and its machine starts, stopped at the end of the recording. All other tools then work on it.",
      schema(["path"], path={"type": "string", "description": "the bundle's file name"})),
@@ -218,6 +299,9 @@ HOST_TOOLS = [
     ("read_memory_and_regs", "A thread's general registers and, with addr, up to 256 bytes of its memory, at the current "
      "position.", schema(pid={"type": "integer", "description": "a thread id; default: the current one"}, addr=NUM,
                          len={"type": "integer"})),
+    ("export_replay_receipt", "A receipt of the recording as JSON, for a validator: where the machine is and why it "
+     "stopped, a hash of the current thread's registers, how many epochs replay byte-exact (all are replayed), and the "
+     "checksum of the newest keyframe's superblock on the disk (null where this server does not have the disk).", schema()),
     ("read_spill", "More of a result that was too long to return: a page of it, from a byte offset.",
      schema(["id"], id={"type": "string"}, offset={"type": "integer"})),
 ]
@@ -226,12 +310,14 @@ HOST_TOOLS = [
 class Host:
     """An MCP server. handle(message) gives the reply, or None."""
 
-    def __init__(self, link=None, gdb=None, bundles=None, notify=None, extra=()):
-        """link: a machine that runs already, and gdb: its gdb port. bundles:
+    def __init__(self, link=None, gdb=None, bundles=None, notify=None, extra=(), disk=None, workspace=None):
+        """link: a machine that runs already, gdb: its gdb port or Unix socket, disk: its disk image.
+        workspace: the directory open_program takes programs from (None: it is off). bundles:
         the only directory bundles are read from (None: any path; "" : none,
         load_bundle is off). notify(message): sends one to the client. extra:
         more tools, as (name, description, schema, function(host, args))."""
         self.link, self.gdb_port, self.bundles, self.notify = link, gdb, bundles, notify
+        self.disk, self.workspace = disk, workspace
         self.dir = tempfile.mkdtemp(prefix="laplace-mcp-")
         self.machine = None
         self.spills = 0
@@ -336,7 +422,7 @@ class Host:
             with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "laplace_mcp_tools.json")) as f:
                 tools = json.load(f)
         for name, about, form in HOST_TOOLS:
-            if name == "load_bundle" and self.bundles == "":
+            if (name == "load_bundle" and self.bundles == "") or (name == "open_program" and self.workspace is None):
                 continue
             tools.append({"name": name, "description": about, "inputSchema": form})
         tools += [{"name": n, "description": a, "inputSchema": s} for n, a, s, _ in self.extra.values()]
@@ -424,13 +510,7 @@ class Host:
         except OSError:
             new.close()
             raise
-        if self.link:
-            self.link.close()
-        if self.machine:
-            self.machine.close()
-        self.machine, self.link, self.gdb_port = new, link, new.gdb_port
-        if self.notify:
-            self.notify({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
+        self._switch(new, link)
         man = new.manifest
         v = man.get("verify")
         names = [p["file"][9:] for p in man["programs"]]
@@ -441,13 +521,75 @@ class Host:
             f"programs: {', '.join(names) or 'in the seed image or the kernel'}",
             self.ask_kernel("where"), self.ask_kernel("list_checkpoints")])
 
+    def _switch(self, new, link):
+        if self.link:
+            self.link.close()
+        if self.machine:
+            self.machine.close()
+        self.machine, self.link, self.gdb_port, self.disk = new, link, new.gdb_port, new.files["disk"]
+        if self.notify:
+            self.notify({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
+
+    def tool_open_program(self, args):
+        if self.workspace is None:
+            raise ToolError("open_program is off (laplace-mcp --workspace DIR)")
+        words, files, seeds, beside = (args.get(k) or d for k, d in (("args", []), ("files", {}), ("seeds", None), ("beside", [])))
+        after, seconds = number(args, "stop_after", 0), number(args, "seconds", 60)
+        if not all(isinstance(x, list) and all(isinstance(w, str) for w in x) for x in (words, beside)) \
+                or not isinstance(files, dict) or not all(isinstance(to, str) for to in files.values()):
+            raise ToolError("args and beside are arrays of strings, files is an object of strings")
+        if seeds is not None and (not isinstance(seeds, list) or len(seeds) != 2 or any(type(s) is not int for s in seeds)
+                                  or not 0 <= seeds[0] <= seeds[1] < seeds[0] + 64):
+            raise ToolError("seeds: [first, last], at most 64")
+        if not 1 <= seconds <= 600 or after < 0:
+            raise ToolError("seconds: 1 to 600; stop_after: 0 or more")
+        import laplace_session as ls
+        with tempfile.TemporaryDirectory(prefix="copy-", dir=self.dir) as copy:
+            try:
+                new = self._record(ls, copy, args.get("path"), words, files, seeds, beside, after, seconds)
+                try:
+                    link = Link(new.session.mcp, None)
+                except OSError:
+                    new.close()
+                    raise
+            except ls.SessionError as e:
+                raise ToolError(str(e)) from None
+        self._switch(new, link)
+        tried = "" if seeds is None else f" with schedule seed {new.seed}" + ("" if new.bad else f"; none of {seeds[0]} to {seeds[1]} broke it")
+        return "\n".join([f"recorded {args['path']}{tried}: {'it failed' if new.bad else 'a good end'} ({new.stop['stop']})",
+                          "it printed: " + (new.session.output()[-600:] or "nothing"),
+                          self.ask_kernel("where"), self.ask_kernel("list_checkpoints")])
+
+    def _record(self, ls, copy, path, words, files, seeds, beside, after, seconds):
+        os.mkdir(os.path.join(copy, "program"))
+        program = os.path.join(copy, "program", os.path.basename(path) if isinstance(path, str) and os.path.basename(path) else "x")
+        ls.copy_from(self.workspace, path, program)
+        given = []
+        for i, (here, to) in enumerate(files.items()):
+            ls.copy_from(self.workspace, here, os.path.join(copy, str(i)))
+            given.append((os.path.join(copy, str(i)), to))
+        for seed in range(seeds[0], seeds[1] + 1) if seeds else [None]:
+            session = ls.Session(program, words, dir=self.dir, seed=seed, stop_after=after, beside=beside, files=given)
+            try:
+                stop = session.stopped(seconds)
+                if stop is None:
+                    raise ls.SessionError(f"the program has not stopped after {seconds} s{'' if seed is None else f' (seed {seed})'}: "
+                                          "it hangs, or needs stop_after")
+                bad = not ls.good_stop(stop["stop"], after)
+                if bad or seeds is None or seed == seeds[1]:
+                    return Opened(session, stop, seed, bad, not beside)
+            except BaseException:
+                session.close()
+                raise
+            session.close()
+
     def tool_verify_bundle_determinism(self, args):
         times = number(args, "times", 1)
         if not 1 <= times <= 100:
             raise ToolError("times: 1 to 100")
         if args.get("path"):
             path = self.bundle_path(args["path"])
-        elif self.machine:
+        elif self.machine and self.machine.path:
             path = self.machine.path
         else:
             raise ToolError("no bundle is loaded: give its path")
@@ -463,18 +605,19 @@ class Host:
         argv = ["gdb", "-nx", "-batch", "-iex", "set auto-load off", "-iex", "set debuginfod enabled off",
                 "-iex", f"set remotetimeout {GDB_TIMEOUT}", "-iex", "set may-call-functions off", "-iex", "set width 0", "-iex", "set height 0",
                 "-iex", "set print elements 64", "-iex", "set print repeats 8"]
-        if self.machine:
+        if self.machine and self.machine.sysroot:
             argv += ["-iex", f"set sysroot {self.machine.sysroot}"]
             if len(self.machine.files["programs"]) == 1:
                 argv.append(self.machine.files["programs"][0])
         argv += ["-ex", "python exec(%r)" % LIBSTDCXX]
-        argv += ["-ex", f"target remote 127.0.0.1:{self.gdb_port}", "-ex", "echo \\n@@@\\n"]
+        argv += ["-ex", "target remote " + (self.gdb_port if isinstance(self.gdb_port, str) else f"127.0.0.1:{self.gdb_port}"),
+                 "-ex", "echo \\n@@@\\n"]
         for c in commands:
             argv += ["-ex", c]
         r = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            timeout=GDB_TIMEOUT, cwd=self.dir)
         out = r.stdout.decode(errors="replace")
-        if self.machine:
+        if self.machine and self.machine.sysroot:
             out = out.replace(self.machine.sysroot, "")
         if "@@@" not in out:
             raise ToolError("gdb could not attach: " + out[-600:])
@@ -564,6 +707,22 @@ except gdb.error as e:
         if not 1 <= n <= 256:
             raise ToolError("len: 1 to 256")
         return regs + "\n" + self.ask_kernel("read_memory", pid=pid, addr=number(args, "addr"), len=n)
+
+    def tool_export_replay_receipt(self, args):
+        at = self.ask_kernel("where")
+        here = {k: int(v, 0) for k, v in re.findall(r"\b(epoch|offset|insn|pid|rip)=(0x[0-9a-f]+|\d+)", at)}
+        stop = re.search(r"\bstop=(.*?)(?: \(end of the recording\))?$", at.splitlines()[0])
+        regs = self.ask_kernel("get_registers", pid=here["pid"]) if here.get("pid") else None
+        text, _ = self._call("verify_replay", {})
+        verdict = re.search(r"epochs_checked=(\d+) epochs_diverged=(\d+)", text)
+        if not verdict:
+            raise ToolError(text)
+        return json.dumps({
+            "schema": "laplace.replay-receipt-v1", "stop_reason": stop[1] if stop else None, "pid": here.get("pid"),
+            "epoch": here["epoch"], "step": here["offset"], "insn": here["insn"], "rip": f"{here.get('rip', 0):#x}",
+            "registers_hash": hashlib.sha256(regs.encode()).hexdigest() if regs is not None else None,
+            "epochs_checked": int(verdict[1]), "epochs_diverged": int(verdict[2]),
+            "disk_superblock_crc": superblock_crc(self.disk) if self.disk else None}, indent=1)
 
     def tool_read_spill(self, args):
         name = args.get("id")

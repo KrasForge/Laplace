@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""laplace-check: does a program still fail? For validators, such as Praxis' laplace-replay (KrasForge/Praxis#287).
+
+  tools/laplace-check --seeds 1-4 -- ./racy
+  tools/laplace-check --seeds 1-4 --beside noise,noise --stop-after 20 -- ./heisenbug
+
+The program runs once per schedule seed (tools/laplace-seeds). Thread switches, the clock and entropy are
+functions of the seed, so a seed that broke the program is its repro. Every run is recorded, and the
+recording is replayed from a cold boot. The receipt, laplace.check-receipt-v1, goes to standard output.
+
+A run is good when the last process exits with status 0, or, with --stop-after N, when the program is still
+running after N keyframes. A fault, an abort, another status, a deadlock, no end within --timeout seconds,
+and a replay that is not byte-exact all fail it.
+
+Exit status: 0 every run is good; 1 one is not; 2 the program could not be tried.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import signal
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import laplace_fuzz_proto as lfp  # noqa: E402
+import laplace_mcp_host as host  # noqa: E402
+import laplace_session as ls  # noqa: E402
+
+
+def seeds(text):
+    lo, _, hi = text.partition("-")
+    found = range(int(lo), int(hi or lo) + 1)
+    if not 1 <= len(found) <= 1000 or found[0] < 0:
+        raise argparse.ArgumentTypeError("A-B, at most 1000 seeds")
+    return found
+
+
+def judge(stop, stop_after, verdict):
+    """Why a run is not good, or None."""
+    if stop is None:
+        return "timeout"
+    if not ls.good_stop(stop, stop_after):
+        return "program_failed"
+    return None if verdict["ok"] else "replay_diverged" if verdict["epochs_diverged"] else "replay_failed"
+
+
+def one(a, seed):
+    session = ls.Session(a.program, a.args, dir=a.dir, memory=a.memory, seed=seed, stop_after=a.stop_after,
+                         beside=[x for x in a.beside.split(",") if x], files=[tuple(f.split(":", 1)) for f in a.file],
+                         debug=False)
+    try:
+        at = session.stopped(a.timeout) or {"stop": None, "epoch": None, "step": None}
+        verdict = {"ok": False, "epochs": 0, "epochs_diverged": 0}
+        crc = None
+        if at["stop"] is not None:
+            session.proc.wait(60)
+            crc = host.superblock_crc(session.disk)
+            verdict = lfp.verify_replay(session.disk, initrd=session.seed_image, memory=a.memory)
+        why = judge(at["stop"], a.stop_after, verdict)
+        return {"seed": seed, "ok": why is None, "reason": why, "stop_reason": at["stop"], "epoch": at["epoch"],
+                "step": at["step"], "epochs_checked": verdict["epochs"], "epochs_diverged": verdict["epochs_diverged"] or 0,
+                "disk_superblock_crc": crc, "output": session.output()[-400:]}
+    finally:
+        session.close()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--seeds", type=seeds, default=seeds("1-4"), help="A-B")
+    ap.add_argument("--dir")
+    ap.add_argument("--file", action="append", default=[], metavar="HERE:THERE")
+    ap.add_argument("--beside", default="")
+    ap.add_argument("--memory", default="256M")
+    ap.add_argument("--stop-after", type=int, default=0)
+    ap.add_argument("--timeout", type=float, default=60, help="seconds for each run")
+    ap.add_argument("program")
+    ap.add_argument("args", nargs=argparse.REMAINDER)
+    a = ap.parse_args()
+
+    def end(*_):
+        raise SystemExit(2)
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(s, end)
+    try:
+        with open(a.program, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        runs = []
+        for seed in a.seeds:
+            runs.append(one(a, seed))
+            if not runs[-1]["ok"]:
+                break                                     # one is enough, and it is its own repro
+    except (ls.SessionError, OSError, ValueError) as e:
+        print(f"laplace-check: {e}", file=sys.stderr)
+        return 2
+    good = all(r["ok"] for r in runs)
+    print(json.dumps({"schema": "laplace.check-receipt-v1", "verdict": "pass" if good else "fail",
+                      "program": {"name": os.path.basename(a.program), "sha256": digest}, "args": a.args,
+                      "beside": a.beside, "stop_after": a.stop_after, "seeds": [a.seeds[0], a.seeds[-1]],
+                      "epochs_checked": sum(r["epochs_checked"] for r in runs),
+                      "epochs_diverged": sum(r["epochs_diverged"] for r in runs), "runs": runs}, indent=1))
+    return 0 if good else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

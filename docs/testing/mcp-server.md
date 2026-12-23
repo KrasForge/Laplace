@@ -34,6 +34,9 @@ All clients debug the one machine; their requests are answered one after another
 A request that arrives while the machine is running live stops it at its next
 kernel entry, then gets answered from the stopped machine.
 
+`tools/laplace-mcp --unix-socket DIR/mcp.sock` reaches a machine of
+`tools/laplace-session` ([sessions.md](sessions.md)).
+
 `tools/laplace-mcp --no-machine` connects to none: it is for opening bundles
 ([bundle.md](../bundle.md)) and for the cluster simulator
 ([simulator.md](simulator.md)).
@@ -65,12 +68,14 @@ symbols (`tools/laplace_mcp_host.py`, `aether/mcp_tools.py`):
 
 | Tool | Arguments | What it does |
 |------|-----------|--------------|
+| `open_program` | `path`, `args`, `files`, `seeds`, `beside`, `stop_after`, `seconds` | Record a program of the workspace ([sessions.md](sessions.md#an-agents-workspace)). Only with `--workspace` |
 | `load_bundle` | `path` | Open a recording; the other tools then work on it |
 | `verify_bundle_determinism` | `path`?, `times`? | Replay all of it from cold boots and compare every epoch |
 | `continue_reverse` | `break`, or `watch` and `len` | Run backward to a breakpoint or a write (without either, to the start), with source line and frames |
 | `inspect_backtrace` | `pid`, `frames`, `locals`, `frame` | The call stack at the current position |
 | `evaluate` | `expression`, `frame`, `pid` | A C or C++ expression as in the source, also with the standard library's containers (`parts_[i]->alive`, `v.size()`; gdb's helpers for libstdc++ on the host compute them). It calls no functions of the program and changes nothing |
 | `read_memory_and_regs` | `pid`?, `addr`, `len` | Registers, and up to 256 bytes of memory |
+| `export_replay_receipt` | | The recording as JSON, for a validator ([sessions.md](sessions.md#receipts)). It replays every epoch |
 | `read_spill` | `id`, `offset` | More of a result that was too long |
 | `run_dst_scenario` | `scenario`, `seeds`, `faults`, `mode`, `seconds`, `run` | Run a cluster under fault schedules. What breaks comes back shrunk, with a transcript and a bundle |
 | `replay_fault_transcript` | `path`, `run`, `other_seeds`, `log` | The same faults on the programs as they are now |
