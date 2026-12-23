@@ -135,8 +135,11 @@ def main():
             good &= tg.check(m is not None and int(m[1]) == TIMES,
                              f"{name}: {TIMES} replays in a row, epochs_diverged=0")
             if name == "python":
-                good &= tg.check(re.search(r"== close keyframes[\s\S]*verify rc=0: 6[34] epochs replayed, 0 diverged", out)
-                                 is not None, "python: 64 keyframes 10 ms apart in 512 MiB all replay")
+                # Up to 64 are kept; a fast computer is done before it has taken as many.
+                m = re.search(r"== close keyframes[\s\S]*?window epochs \d+\.\.\d+ \((\d+) keyframes\)"
+                              r"[\s\S]*?verify rc=0: (\d+) epochs replayed, 0 diverged", out)
+                good &= tg.check(m is not None and int(m[1]) >= 40 and int(m[2]) >= int(m[1]) - 1,
+                                 f"python: {m and m[1]} keyframes 10 ms apart in 512 MiB all replay")
             if not good:
                 print("\n".join(x[:200] for x in out.splitlines()[-30:]))
     print("FAILED" if tg.FAILS else "PASSED")

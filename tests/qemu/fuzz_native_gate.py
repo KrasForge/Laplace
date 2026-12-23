@@ -58,7 +58,9 @@ def hunt(program, seeds, out, seconds):
         jobs[d] = log, subprocess.Popen(
             [sys.executable, os.path.join(ROOT, "tools/laplace-fuzz"), "--program", program, "--seeds", seeds, "--mutate",
              "bytes", "--out", d, "--seed", str(seed), "--time", str(seconds), "--stop-on-crash"],
-            stdout=log, stderr=subprocess.STDOUT)
+            stdout=log, stderr=subprocess.STDOUT,
+            # A shell's background job ignores SIGINT, and its children with it.
+            preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
     try:
         while True:
             over = [d for d, (_, p) in jobs.items() if p.poll() is not None]

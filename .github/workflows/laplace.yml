@@ -229,24 +229,34 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           sudo chmod 666 /dev/kvm
       - name: Build
+        id: build
         run: make
       - name: Power cut at any moment of a commit leaves the keyframe before it (#281)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 tests/qemu/torn_gate.py
       - name: A bundle carries a recording; an agent finds a heap corruption in one (#281, #285)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 tests/qemu/bundle_gate.py
       - name: C++, Rust, CPython, and the JVM replay byte-exact, again and again (#282)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: TIMES=20 python3 tests/qemu/runtimes_gate.py
       - name: A schedule seed finds an ABA race, the same one each time (#283)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 tests/qemu/seed_gate.py
       - name: watch_last_write and gdb agree over millions of instructions (#284)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 tests/qemu/lastwrite_gate.py
       - name: A native C++ parser fuzzed, from the crash to the store that caused it (#286, #287)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: RATE=200 python3 tests/qemu/fuzz_native_gate.py
       - name: An hour of three nodes; 200 schedules of many faults; planted bugs found (#288, #289, #291)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 tests/qemu/sim_gate.py
       - name: 10,000 faults shrink to a few; transcripts survive a rebuild; Logos runs; MCP (#290, #293)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 tests/qemu/transcript_gate.py
       - name: Branching from deep states is right, and faster (#292)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 tests/qemu/multiverse_gate.py
 
   # The QEMU of Ubuntu 24.04 (8.2), whose emulator differs from 10's where
