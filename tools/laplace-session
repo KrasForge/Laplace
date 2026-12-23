@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""laplace-session: record one program until it stops, and leave it open for a debugger (#265).
+
+  tools/laplace-session --dir WORKSPACE -- ./server --port 80
+  tools/laplace-session --schedule-seed 17 -- ./racy          # the same run each time
+  tools/laplace-session --beside noise,noise -- build/user/heisenbug.elf
+
+The program and the libraries it needs are packed into a seed image, on a disk that lasts as long as the
+session. When the program faults or exits, one line of JSON says so:
+
+  {"schema": "laplace.session-v1", "stop": "...", "epoch": 3, "step": 5544, "dir": "...", "mcp": ".../mcp.sock",
+   "gdb": ".../gdb.sock", "console": ".../console.log"}
+
+  tools/laplace-mcp --unix-socket .../mcp.sock                # an MCP server for this machine
+  gdb -ex 'target remote .../gdb.sock'
+
+There are no TCP ports, so sessions do not get in each other's way. SIGTERM, SIGINT, or the end of the parent
+end the machine and remove its files.
+
+  --dir DIR          where the session's directory is made (default: the temporary directory)
+  --file HERE:THERE  a file for the program, at the absolute path THERE (repeatable)
+  --beside NAMES     programs of Laplace's own that run at the same time
+  --stop-after N     stop after N keyframes: for a program that never ends
+  --timeout S        give up when the program has not stopped after S seconds (default 300)
+QEMU and QEMU_ACCEL=kvm are taken from the environment.
+"""
+
+import argparse
+import json
+import os
+import signal
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import laplace_session as ls  # noqa: E402
+
+
+def options(description):
+    ap = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dir")
+    ap.add_argument("--file", action="append", default=[], metavar="HERE:THERE")
+    ap.add_argument("--beside", default="")
+    ap.add_argument("--memory", default="256M")
+    ap.add_argument("--stop-after", type=int, default=0)
+    ap.add_argument("--timeout", type=float, default=300)
+    ap.add_argument("program")
+    ap.add_argument("args", nargs=argparse.REMAINDER)
+    return ap
+
+
+def main():
+    ap = options(__doc__)
+    ap.add_argument("--schedule-seed", type=int)
+    a = ap.parse_args()
+
+    def end(*_):
+        raise SystemExit(0)
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(s, end)
+    session = None
+    try:
+        session = ls.Session(a.program, a.args, dir=a.dir, memory=a.memory, seed=a.schedule_seed, stop_after=a.stop_after,
+                             beside=[x for x in a.beside.split(",") if x], files=[tuple(f.split(":", 1)) for f in a.file])
+        stop = session.stopped(a.timeout)
+        if stop is None:
+            raise ls.SessionError(f"the program has not stopped after {a.timeout:g} s (--stop-after N ends the recording)")
+        print(json.dumps({"schema": "laplace.session-v1", **stop, "dir": session.dir, "mcp": session.mcp,
+                          "gdb": session.gdb, "console": session.console}), flush=True)
+        session.proc.wait()
+        raise ls.SessionError("the machine ended")
+    except (ls.SessionError, OSError, ValueError) as e:
+        print(f"laplace-session: {e}", file=sys.stderr)
+        return 1
+    finally:
+        for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(s, signal.SIG_IGN)
+        if session is not None:
+            session.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
