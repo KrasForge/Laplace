@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:675092ebc42f9a080260df18f477b826b09224aa42a7ec49ba3878ee9ff34b6e",
+  "claims": [
+    {
+      "id": "claim_af2a15e8daf341918fcff4f529087900",
+      "statement": "make run boots the demo in QEMU with gdb and MCP on loopback TCP ports and a disk for the recording.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L151-L156",
+          "version": "repo-lines-v1:sha256:97ba78def3506aa957b407ef3b6fb10b2168cd448c09c28fc163b95d389d44c6:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTUzZjUwZDIyYzI2NmQ3NWZiYmYzMGMyYTc5N2M3YjRjOTAzMDQ4MGQ1MTcyODM0YWMxNGE4ZTM4ZWUxNjljMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzdiOGRmNjMxOGZhNjAwZTcyODU0MDU2ODY0YTFlMjVjMzEwOWQ1Nzg2MTBhOWYxMDA2NTMzM2UyYmVlNjk0NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDFhZGM5NTNiNmMwMTEwZjdjNzkyZGJmNmYyOGNlODkxYjI1YzQ0ZDU1NzZhMzJjZDE5ODhkZmI5ZmMwMjQwOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjk4N2I5M2RkNmM1NGVlYWIwM2NjZWZiZTM2NDQwYTJmNGM2ZTA5NWZhMjg4OGY1OWM1MzFiNjAzNzE4YmJiZiJ9"
+        },
+        {
+          "resource": "repo://Makefile#L177-L181",
+          "version": "repo-lines-v1:sha256:f925d49395713d377170c02ac1b7dae5373d3410ff2829982ea1bab30b0e52ef:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTBmODI3YmU0N2M4NGVkOGM0YmRmMmIyODE2NjAxZmM0YjM4OGNjMmEyZmNlMmI5MDcyNjU4NmU5OGYxYWY3OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGVlZWQyZDc1MmJhN2M5MGE0ODJmMzM5MjBlMjQzZTg3ZGMwYzc4NjYxOThlN2U0NTUxZTdiYTM5NjRmOWQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjRlZTMwMmI1ZGJlYTBjNjVlZGQ1N2EyNTRlYmMwYjRjMDJmZWRmMGE1ODA2YjUzNjU5MWE0NWFiYzY2ZTQ2OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzcxMmFiYWZkNzdkZDljZmQ4MDg5OGM0ZmFhYjllZWQyYzZhZmVmODVhMDMyY2EyNmMzYmZiMTIwMzViYTRmOSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_2a4f7534c32047c0b3439f3b40f61fde",
+      "statement": "make selftest records, verifies every retained epoch, and turns QEMU's exit status into pass or fail.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L183-L193",
+          "version": "repo-lines-v1:sha256:6613a0fa5c6107840878a046b6dd3f3beaf4346c50c4188b8558ed4701f8b3aa:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEyNTgzZTIxNTgzNmIxNTQxYjNkNWZlNWRmMjg1MzRjZDBmNGIzYjc4OTgxM2Y3ZjRmZjQ0NzA0MTIzYjhhYWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBmYTZhOWRhMGQxYjE1MGQ3NzIyODU1YmUxZjcxMjlhMmM2MTQ3YmI1NDc0MTU4Yjk3Njg2MjI3NjMwZTllYjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU0NWQzNzczODAwYjUxZDJkMzg2NzMxYWI3M2YxYzNkZmMwNWQ1MDU3OTQ2MTc2NzI0NzllN2Q3NDU5YzA3MGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg1MzQzOTdkYjhmMWVmNzYxNTYwZjU5MmMzODRhYzI5ZWUzNmE3ZGMzNmQzNDRjOGUxNTIwMWZjZWZmYjdlMjYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_450e309b743d411d94a1d6ca4d0d0765",
+      "statement": "Without run=, the machine starts heisenbug and two noise programs.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/main.c#L138-L144",
+          "version": "repo-lines-v1:sha256:5952e553f527626344a2f8467f1133d9f1a173d7022cd6bc12896e2c24eeb387:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDNhOGRmZDA3YmJkMzljNzljNWRjMDc3NjkyNWQ0ZGMzZTI4ZDdiYTFmYTIzODc3MjFjMTY5NzY5NzQ5ODQ3MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDBjOGVmMzI2NGZlZjIxZGE3NDE0NzcxZWVhOGJiMzc0Y2YxM2Y1MjBhOTlkZWM2NzNlZjM2ZmUzMTBjOWVkMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzZiYjVlOTYwMmQ5ZjVmZWYyOTRiNjY1ZjI5MDJkNDgyYTJhNDE3MTQ3ZmJiMjkxYWM3Nzk2ZjZmODlmNTIzZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTEzNjJhOTFjZjY2NmVmMGQ1Y2Y2N2IxNjVmNmJjN2JhOWU3OGUyZjRhMzM0MjJkN2MyYjQxY2Q4MzU4ZmQ1NiJ9"
+        },
+        {
+          "resource": "repo://kernel/core/main.c#L4-L4",
+          "version": "repo-lines-v1:sha256:ef6c6c5bc294affa1f55e0de98d528c59a5b10e5b12b5f71e2305c9ef5b75ab7:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWY2YzZjNWJjMjk0YWZmYTFmNTVlMGRlOThkNTI4YzU5YTViMTBlNWIxMmI1ZjcxZTIzMDVjOWVmNWI3NWFiNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWY2YzZjNWJjMjk0YWZmYTFmNTVlMGRlOThkNTI4YzU5YTViMTBlNWIxMmI1ZjcxZTIzMDVjOWVmNWI3NWFiNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiY2I5N2QxNmI1YTJkMzJhMjJiZjIxY2Y4MGZkMDgzYjYzMzNlNzMzY2I4ZWY2NGRiYWE2NTgwMjdjN2QxNzNkMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTUwMGRlOGIxNjIzZWRlOGM5ZmMyN2I4YjBjMTA3YTM0MzYwNjI2MWI1ZmUyNDA3Y2I2N2IxNDhmN2RhMmE3ZSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_e2c402e19bcd438c9aa3211e693e3f31",
+      "statement": "Context switches happen only at kernel entries, and inputs are journaled there, so a restored keyframe can be executed again exactly.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/kio.h#L3-L12",
+          "version": "repo-lines-v1:sha256:edee5433f9c7f65c59dddc7d4190b31be72a49651ba4bbd79d92d60de1f6aae5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljYTk0NzZkMjYzZTBmMzJkMjMxMWMxYTVlNTU4Zjc0YTViNWU3OWQ1MjljMDliZmYwNWYxNjI4YzAwZDU4NWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc5MGI3YzEzNGYzN2Y4MjE3M2Q2NTFiMGE4NmE3ZTIyYzk5NjIzMjgwOWFmZTA2NmM3MjQyYjhiM2U3ODVjOGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBmMDRlMzAzY2U1NTUyZTFlNDI4NzA3ZWRiNDY3MWMwYjU2ZTc4NDc4Mjc0NWRjMjU5MmM0YzA2NDk1MWZlYjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY1YTJjZGI3ZGYzNzllYWE0ZGEzM2I0OTE0Zjg3ZGRiNWJhN2E4ODYxMmNhOTEzNGRhMTAzYzQyYmMxODdlOTIifQ"
+        },
+        {
+          "resource": "repo://include/core/machine.h#L3-L16",
+          "version": "repo-lines-v1:sha256:7f0fef3b48877982023ad415285fe9f75a0852238d0f83e56787c3cdc83e8b63:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAwOTgxZjU2NWE4MWQzZmVjMzAzMDZmM2YxMzI5NGQ5NzVkMTIyYjRkMDZjZTQ3YmJjODZhY2RkMDA5MDlmNzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNjZWFlNzZhZGQwODIwOWQ0M2JmYTM2ZDQyNGZjMzk2YWI4NDU5NmUxMTZkODIxMTFlZmU5ZjdhNDQ5NjMxOTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI2OThhZTBkNzRkN2E5MmM1NWI3YmNmYTVkMzEwNWYzYTVhYWVhNjI0Njk0YThkM2EyNmE0MWYyNjY3MzQzMDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA0M2NlMWRlOGVlMjMzMDc3NDNhNGU2ZTViZDkzNTU3NmUwMmU2ZDk5Y2I5MjRlY2JiN2VlN2Y3Yzk1ZGQwMzgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a1b177ed2c88432dbcb6d97b6fc8378d",
+      "statement": "Keyframes hold the whole machine, and navigation restores one and re-executes from it.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/timetravel.h#L4-L15",
+          "version": "repo-lines-v1:sha256:695ec01ed548ea7ce8dbb562567e383ee700272d2dcf591fdc302a0ef2a532a4:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmMWMwNDI3NDZkNzc3ZTc0ZmYxZDRlODVjN2I3YTJlZjgyZDdmZTliNmJiN2IwMDkyYTZlYmEyZDZjOGRmMzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU5ZGNhMjBkNDdlNzAzMzQ1OGE5OTg4MjEwMWQ1ZWYxMzYxMTI3NWM2YmNkNWJiMTI5NGIyMDQ5Mzc0NzA1NTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgzODE1YzEwMGZkZDdmNDkwMDg3Y2FkMmM2OGM0NGEzMjFkYzMyYzFlZTJjMzhkNjQ3M2M4MDY4ZGYyMzgwMDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRmM2Y2NDU5MTYzNDlhNjQwY2Q3YzAwZWEyMzlhZWU5MGZhOTlhZWJiODYzYzg3OWVhYmE0YjgxYzNlZWFiZWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_faf12c11d8c7439abf4367991162f98a",
+      "statement": "laplace-session records a program of the host in a machine of its own.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-session#L2-L9",
+          "version": "repo-lines-v1:sha256:68aa9ba8586a3e8a1b0079acc42087979010fccccbaebc0ad2011c727b1d40d0:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDlkODFhMTY2ZWE0NzY2Njc1NTVhYmNlY2U2NmRiNWFlMDI1YjFiMzc4MjhiNDBiNDk3M2RhZWZiYTE1NDlmZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODI3YmQ0M2FlZDQwYmVhMDExMDMzZDI4M2I2NDhjYzI1OTI2NTgxYzZiNmQ4YTk1YTFlMTlmZTUyZjYwMjQ5YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjEsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDY4MmNiZGI0YzhiMDc1MThiZjQ4NmM1ODk5MGZjMzkxNzgzYWEyMGE5MTZiZmIyN2FkMjExZWIxZDVjMzY0MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGQ3ODRkODQ0NTMzNDEyOTQ0YTAzMDEwMDVlMmNkM2RhZWM3MDkyYzQ5NjY3ZTM4MjYzODRmMWY1YjkxODcxMiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-23T23:52:45.400Z"
+  }
+}

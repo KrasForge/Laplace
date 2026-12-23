@@ -16,7 +16,7 @@
  * per-epoch step count comes from an injected epoch_len (the journal's event
  * count for that epoch). The kernel adapter (reverse_sync.c) binds the globals.
  *
- * See docs/architecture/time-travel.md.
+ * See openwiki/architecture/record-and-replay.md.
  */
 
 #ifndef REVERSE_H

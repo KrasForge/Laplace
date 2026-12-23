@@ -18,7 +18,7 @@
  * kernel adapter (replay_driver_sync.c) wires the real journal store, keyframe
  * store, and scheduler.
  *
- * See docs/architecture/time-travel.md.
+ * See openwiki/architecture/record-and-replay.md.
  */
 
 #ifndef REPLAY_DRIVER_H

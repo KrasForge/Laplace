@@ -13,7 +13,7 @@
  * (divergence_sync.c) supplies the concrete component ids and a global detector
  * the replay driver drives at each epoch boundary.
  *
- * See docs/architecture/time-travel.md.
+ * See openwiki/architecture/record-and-replay.md.
  */
 
 #ifndef DIVERGENCE_H

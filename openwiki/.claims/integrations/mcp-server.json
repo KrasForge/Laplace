@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:7549b8c4735dbc027f96579b0e6ea20c6e266555f20952a7e76acb896835166e",
+  "claims": [
+    {
+      "id": "claim_6ead4b6717344a3f8b48ef16eba174dd",
+      "statement": "The kernel answers MCP on its third serial port, and laplace-mcp relays its tools over stdio and adds host tools.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-mcp#L4-L20",
+          "version": "repo-lines-v1:sha256:8e20a2a01a2565ccd9cf740ef5607e0285a8ccc2f71666e39bbe71fc3ae29df0:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVjNDVjZjQwMjM0MDI2YzMxNWMxNGQyY2I2YTUzZjM3MTZlZGY1OGM0YmNhMTU1YWRhNjgzNjUyN2RhN2Q2N2QiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRiOTUyNGUxMTg0ZDQyOGZlMjRjYmMxNzdiZjIwZDJkZjlkZDhhMDIxYzhjYzY1ZDgzNGFhZDljYzEwZjA0ZTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk2YmQ1NmFmNWU2MDg4MTU3OWQzYTcyMTIxZGFlOGIyZThlNTcxZjMxOWU2M2FkZGFjOTU4ZWNjZGM4OTc0YTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg0NDgxMzE0NWFlNzI3ZDYwY2U0MWNlMmIzNDkzMTM0ODRmODBhYWNlZDFjNzJhZWFhOWY5ZmUwY2FlZmY1ODMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_67ccc4327c8445f89a581d5fe1c2a88a",
+      "statement": "The kernel's tools include navigation, memory and register reads, watch_last_write, verify_replay, and resume.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/mcp.c#L278-L314",
+          "version": "repo-lines-v1:sha256:3bbbb366d0eaac04858c4fe39c29eb7eff8d1f415d8892791a977dfc295056e3:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJjNzZiMDg5ZGUzZDRiOGM2MjcxZjYxZGQ0OTlmNTEwYWYzMjY5MDkyODc2ZjU1M2ZlNmVkMDEyZmQ5YmUwMTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhMWQxYTYzMzkwMjI5Yzc5ODM0N2U4M2EwNDA1NDQxYzk0MDAwMzUyODRhZDE2OGMxYmY2Y2RmMWQ3MGEzNzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY2ODk5NmEzYjllYzUxMWY2Y2FlZTE0OTY0YWZhNjMwMmI4YWI1Njk2MjM3NzhmM2QxOGU4ZDU1ZDU5NWJmMzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUyNWIxYWYzOGM4MzEzNDVkYTlmZGU1ZjdjMTQ4ODBkNWEwNTgyMGE4YjQzMjhlZTliNjUzOTJlNjM3ZmFkYjAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_71aabf54aa704ef8be5215d67c067c46",
+      "statement": "The host adds load_bundle, verify_bundle_determinism, continue_reverse, inspect_backtrace, evaluate, read_memory_and_regs, export_replay_receipt, and read_spill, and open_program only with a workspace.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L533-L535",
+          "version": "repo-lines-v1:sha256:0b675345d42f33e8cccfd1565108ade380580506e806af892c10a952031c9369:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTU5MTI3ODQ1NTlkNmJmYTM3NTdhZGM1NTdmYmUyYmQyZmZjNmMwODEyNmMyM2ZiZGExOTA2ZDEyMDQ4NjliMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjAzMjk4MzEyMDMyNWM5NzI3MWM3MWJjMzQ3MjlkNmNiZTk3MjlhYjU0ZGNlYTk4Y2M4MzRiNzAzNDg5YTYxOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTMyMjM3MDAzODRjODc1MTE1Mzk4NGUwNzQ3MDcwNWY3MDE5MTU4NzU2OGE0NGRkY2YxMzIwNmYwMDI2MTdmMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDlmODhjNGM4ZTJmZDUxZDA0MDkyYWNjY2RjMTg3YTdjMmE4MWM1NDJlMGJjYWFlNjljNzJjYTE0MzZiYjM0OCJ9"
+        },
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L6-L9",
+          "version": "repo-lines-v1:sha256:4c1905cbc30f121d66102afc43f290f68940e1b23c49641000995f508cd50714:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTE3OTQ2MTk2Yzg4YzQ1ZWZhZDc1MzdlNTNiZTYwN2FlNGMzZDRlZDE3YzgzNGIwNWNiZjQzZDEwMDdkMWQ2OCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjUwYTc5NzgzYTg0ZTE2NTFkNWViYWFhNjQxY2ZjN2FjOWMyNjFlNDliNWJiNjM3ZjUxOTA2OTc4NDI0NzA3NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWU3YmVhNmVhZTAwYjE0MjljOWY4NzBlOTAwZjFjN2IxNjgwMDBlZjNhOTI3MGQ3ZGJjN2MyMzY4YzU2ZjllNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2I5MTc1NGRkNzQ1NGY2NzU4NDk0YzAyYmZkNWVhYWE5YjQ3MThlYjNhNjk4Y2Q0NjQ3NDVjZTYwNjdjYmVhYyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c5f7c36750154af8836d3eb9db967b80",
+      "statement": "Results over 2048 bytes go to a file that read_spill pages through.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L34-L35",
+          "version": "repo-lines-v1:sha256:03b801b4b0b51bf862f9a38a6d9c54efc5842db0503a811f48ab962556beb4b3:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjQwZjFhMGY4OTJhNzcxODhhODdkNWNhOTE0MzUzZDNhMTk3ODc0ZGJmMjVkOWU1ZmJiNjBkMWY2MTU3Mzk5YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWY1NWFjNDg1ZDlkYzUwNGFmZmUxMmYzZmZlMDUxYmVhOTVjNzJiMmZkZWM5ZGMyNjhiYzYwZGIyMjU1Y2FmOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTRlNDQxZDI4NDU5OTNhNmY5OGM4ZjBkY2IwNjM3N2Y1YzQ2YTFkNGM0Y2I4ODBiMmM3NDI3YWU4MzAzN2QwMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTc5YzNiYjVlMjFkMDcwZGM4ZWE3YThjNDAxYTNmZjI0NWM2OTRhMjM4YjQ2YmY1OGQ1YjUxYjdlYmFkZDUzMCJ9"
+        },
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L431-L440",
+          "version": "repo-lines-v1:sha256:b77cd45ba38a0d1c258ca7889ce6b4ec340fb0616c1ae9dfb7366c9301666c6c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ0NDA1MjA1ZTE5NDljNzI5NWU4YzM5ZGI3YTgyNmExM2ZmOTI5YTYyYmE3OTU4NzUwNDY2NGUyOWJiY2IxZmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMzOTQwMTE4NzQxM2RhZjU1NTA5M2U4MWUzN2ZlZWRkODUyNmYwOGQxZDYxOWU2NGJmZWQyZmE3ODYwOTQzODMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA5YjhiYThiMDQ5NmFmOGQ2YTE4Y2NhZjdmNDE0MWFiYTU4YmZlYzhjYTk4YzI4ZTUxZDBmNjJhNTYzMzA5MmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdlOGY2YWYyMzY4NjRhZDEyZTIxM2MxYzY2MTlkNDM3YTlmZmQzNTNjZjFhNjk1YThiNTJiZmUzOWMzOWQ4OTgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_255328fc745c49ddbdd62555062ccf5c",
+      "statement": "resume is answered when the machine stops, and the arrival of the next request stops it.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L342-L366",
+          "version": "repo-lines-v1:sha256:00dcd504f896c9060b1f97c11ba3ec2f9225a268d951b772c86c9135edea5f9b:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjYWM3MDQ1YzQ3ZWNjMmFmYmQzMWI3M2E2YzM2ZjNiMDJhMGJjMjEyYjM3MWE3ZjAyNjg1Njg2N2EzOTllZGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhM2QyYjQ0YmY4YjdkMzI2MDRjMDliMGMyMThlNTc3ZjU2ZTIyYmEwYzNmODEzZWE5ZDdjZDBlNjdmNzUwOWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJlNGMwNDNkMTE0Y2ZjNmVkY2I2Y2NiY2ZmNDA3YjkxNjQxZDEyNDUyNzM3N2JkM2U5Zjc3YTJiOGZlY2FkMjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU2MWE5YjFlODQwM2I1OGRlYzhmM2M0NWY3MDE0MTYxOWVjNDVmOWU2MzcyNjQ2YTU0MTVlZjIxNTc3YmMyNWUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0d857837db7f4ec0aa9d38a03dddf3a6",
+      "statement": "verify_replay returns to the client's position, and a search that finds nothing leaves it unchanged.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L469-L474",
+          "version": "repo-lines-v1:sha256:5e4d4236dec3cc9e84543b0fa691d8e9db25596506492f5684a7a34e13788832:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTQ1NTZjYTFiZmNhYjFmMmUwNTZjZWVlYTdmZDU3MmVjYThjYmE4NmQ4MTBhODdkN2E0ZGY2Y2U4MjIxOTY2OCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjNiYTk5ZDQ4NzVkMDU0MTQxYTY2NjFiMTkyYzhhMGJlNjFiMTAyM2QxZTU4MTUwMTIwODJjZDAxNGNjOTViYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYmE3ZjBhZTYxNmU1MGQ3NDBkOTU0MTYzZThkNTA5NTlkMWI5ZWNiNzU1ZTM3NjM2YjU4OWEwOTdiYmVjYjI0YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWY1NDJkMWFkOWI3NmI1OGI1ODJjYzNkOTYyMjAzOGQwMDc1NmU5MmM4NThiODFmMmM5M2RhOGVkMmY5MDY1ZiJ9"
+        },
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L659-L662",
+          "version": "repo-lines-v1:sha256:11ddfc899d9b872dfd4879e66a8ec8e829f4ec03c3262aef755b2b2a5b01562a:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGVhY2FiYTk4ZDY0ZjRiOWZhNGMxMDBmY2FjMGMyYjYzZDk0ZWUzMDIwM2FjMDNlYTA5MDI1NDQwMjU3MmRiZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzMxNzgzYmFkNGZiZDI4NjNhN2VlZjlmY2ZmNmNhZDg3NTgwNzc4NzA3ZDFiYzFlNDQwMjU2ZjYyYWNlNDRmNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDM0NTE1ZTdlMGEzNDE4Y2Y4ZGZkYTEzZmU0ZGZlNWUyOTgzYjQwMzQ0NjI1NGRjNmEyMTQxMjQxNzM2ZTljOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWU1NDQ0NTRlMzU2MTNjYjQzNzI4Y2IwMzYwYzA2YTg1ZjhlYjc2M2M3NGE4Mjg4MTExMWQ1YjRiNjVjN2YyNyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_ad31ceeaf413401f878d94d886f8084c",
+      "statement": "The gateway requires a client certificate and a bearer token of at least 32 characters, and serves one request at a time.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-gateway#L152-L172",
+          "version": "repo-lines-v1:sha256:6f5895adb7933051353469dadc9335689d777d6ca690f52f22c687f50f115da8:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3NmNhNDJmZjRjMzA2MmJhY2IxM2RjMDA4MWEwNDQxOWZiMGFiODM1ZjBjYTlmYjFkMmY2MDY0ZjhmMDQ3YTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVlNWQ1NWE3ZjE3YmNhMTIyMzc2MTM1Y2IzMDIwZjVhNGIyN2VkNjIzYThkOTBlODg0MjczMzkyNzZlYmZjNjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI4OWEyMWIxOTZkNTA1NDYzMTBhYjY2OTMxYTZhMTA2YzI2ZDJiYTNiYzVkZmRhOGY0OWIxNDEzYzc1ODM3OGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg5M2JkNjZlMmJiNzFmM2I4YTkyNDA2NGJiZjdiMDdjNTkwM2E3NzNmYTRmOGMzNTQ2MDYwMzg2NjcxZDNhNzMifQ"
+        },
+        {
+          "resource": "repo://tools/laplace-gateway#L188-L191",
+          "version": "repo-lines-v1:sha256:11b071e9afe42602ce247f1eca46cd30a6dfecae61bf1f5c42a9a01e9060a2ad:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDJlMmRkMmVkNzQ1NTBhYjQyYTNkODRmODQyNjJlZWM3YTZjOWRhNWNmY2VhNWMxMThiZWQ0YTkwNmFkZTQ1MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFlMTY4NWJkYmRjYjNhOTJmOTMxMjhkNWM2YTNmMTBiZjc1YzdlYzAzOWVmMmZjNzA2ZWY5M2VlMDdlZTMxYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWRjN2U4ZjZjNWFlOWQ3ZTM5Yjc1M2QzYzgwZGMyMzRmYjEzNjA4ZTVhM2JkZTU0ZGQ0NTg4NzVlMGZjY2IxMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmIyY2Q2NTk4Mzc0MzI4YzEwN2FlZjQ3YTBiMGM5MmE4NDBhOTU2OTE0MGM1Nzk2NTM0Y2Q0NjI2ZTIyZGY2OSJ9"
+        },
+        {
+          "resource": "repo://tools/laplace-gateway#L4-L15",
+          "version": "repo-lines-v1:sha256:98a38fd8adf15a8bddadcbc9a91f27a25fcf83a4c40746e21afc16c1f93040cc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhNTRjZWExMDFmYTNiN2NmZDVhMGEzNDYxYzNkYzRmNzJiNmEzZGFkMWRiNzU5YWJmYjdlMTIzNmUzOTUwNzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1OWU1YjgyNzExNzYwYjNiOWUyNjQwMGYyNWI4ZmM5MDI2NjVmZDcxYzE0YjdhYzI1ZDA0ZjU1ODhmYmUzZDUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhkNWZjNDQwYWYzNzdkMjFlMGRkZTgwNWEzM2RiYmY3OGYyMTM5YTJiMjRjNjIxYjFlN2Y0MzY1MjQxNTUxYzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg0NDgxMzE0NWFlNzI3ZDYwY2U0MWNlMmIzNDkzMTM0ODRmODBhYWNlZDFjNzJhZWFhOWY5ZmUwY2FlZmY1ODMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5a4af550bf49432a8ddf44a1fd14dc4f",
+      "statement": "The gateway offers bundles and simulator tools only with --bundles, and paths outside that directory are refused.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-gateway#L43-L46",
+          "version": "repo-lines-v1:sha256:64a92ea6db735d56cb176d0a2d8a6d9cef63e5cbd68a313eeaa9d02817404d5c:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzFmNGFjYjI4NjlkYzBhNzYyZGUyMjJkODQxMWI2OWUyODZmMzAzZTc4ZjlhYmI0YTkxZmQ1YmUxNTE2NjllOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDAxZGNiYzU2MmRjZGZlZDg4OTAzODc1ZjFkNDA2MGUzZDlkYTBmODcyNmM5NDZlMmJkY2E1YjdkOWExM2I2MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGQ1OGQ1NGM1N2UyNTY3ZWMwZjNiOTMzOWYwYzZiMGM1ODAyMjg1MTdhNDZmMzJlYzI5MzM0N2NiMzNmNTIxMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2I2YTA1MGY5MWM2MTQwOWY1MDc5Y2YwMzI4ZjZiYjlmOTlmMDNiYWMxOGQ1MjNmYjVjMDE4ODFmNjZmY2I5MyJ9"
+        },
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L492-L503",
+          "version": "repo-lines-v1:sha256:3da468e55065d921da6c7fee418d4a5cf2f340f1d045c6c90d75ae7e5e49ccbd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyNjA0NWEzNzhjZGIwOTUwNjJiYzZjZWQ4OTA4NDFmNDhhYzk4ZjYyNGIyMWY3NjkzZjcxZDc4MmNkYjNlN2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3NjFhNWI2YjFjMzExMjliZTVhODdlZTE0MzAyZTZmZTM5ODc3ZTgyOTQwNTAyMDZmZDRkYzM1MTczY2FlOWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFmODFmYzFiOTFhZmUyYWFmNjgyOGU1ZGE2ZGQwOTNjYzIzZjBmZTY2NzVjZDgzZmEwMTFiZjRkZGZkNWJjNzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFlZjIwN2JmMTJhYjIzYTI2MWE4NjI0MjllMjIxYzgzYzBiNGM1M2QwNTllMjc2NTAxYjdjZWY0YjkwZTA0ZjcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4e3bd1bc602c47ad8e2095317ce0309e",
+      "statement": "A bundle is treated as untrusted: checked, extracted privately, run without a network card, with no gdb scripts loaded.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L13-L15",
+          "version": "repo-lines-v1:sha256:e391a9afeae8a4f9c6aae25e423ca5a72db4b9c7629765e32ca85f42a55b78b1:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjJhOWRjNWM1YTc3NmM5ZWIzYjZhMWZiYzI0NzdkZDRmMjhlMGNlNTFjNzg5YmQ5NWE5ZDU3MjhlZTdjNmQ5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGQ0ZmY1OTI2MTEyODI4NzliMTU0NjAzNjA4MTkzNmZhNDYxZWY2NWMyMGRhNGU5ZDg2NmNiZjc5YTJjYjM5YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2I5MTc1NGRkNzQ1NGY2NzU4NDk0YzAyYmZkNWVhYWE5YjQ3MThlYjNhNjk4Y2Q0NjQ3NDVjZTYwNjdjYmVhYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTZmZjFlMjc4MmUzYzFjYzg4NTUyMDcyODcyM2E1MGM5NjcxODE5YTg3Nzk2NGVkZDdiMDA4YTBkZDNkMWYxNiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_26de427c5f604cc69e81778d2a9598f4",
+      "statement": "evaluate accepts only expressions that match a whitelist of characters.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L38-L39",
+          "version": "repo-lines-v1:sha256:2c9631251dc672e383b36c808cfcf327c18653682f20f694ca8a22846a2fb8aa:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODc0YWQ4ZTVhNGE0NDc0MGQwNTBhMGI0NmNmNzUwMGRhNDhlMzRkNWIzMDlhMzIwNWVhNjU1ODkzNjQ5YzQ1YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWRmYjYwODU0OTdiMjA0ZWIyYjYwZmFkNDdlYzFhZTRlMDIxNDAyYTE3ZTYxZmM0MjQ2MmQ1YThkYzY5NzBhYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmM0YjQxMTE5NWM2N2EzNzVjZmNlOGNmN2I2MDBlOTQ0MGM5N2ZiMThmNTA0NmIwZDY1ZWNhZjY2YTA0NGE3YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzc0MWJiNTdiODlkYWY2ODg4NDI4ZmExNzY4ZGM1YzY0Mjk2M2FlMjRiMzJlNmQyODk2MGNmNjU0M2JmZmI5MyJ9"
+        },
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L685-L688",
+          "version": "repo-lines-v1:sha256:a2afd1358c4e49db2269327c2083af1027aee676bc6cabdd5262d0444080a203:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGRjMDQ2NmFhNmRkYTFjZjY3NzIyNTU3MTZhZGQyMDVjMzcxMDE0NmY0ZWJhOTczZGE2OGI3MDMyMzViMmZjNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2Y3ZDY4M2IyNjEzMTYwMmI3YWZhMDllMWI3Y2U4NjAyNWExYzJhNTc1ZDAzZDI0YjM4MGY3NjY5YjNiZTc3NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjM3NTNhY2Y0NjFkZThlNWIyZTA5NGRiZWQwNzk2ZmQyMDc2NzUxYjY0NDBjYmY3NTkxMzVmZmEyY2FlNTlmNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDgyODA5NjVjYjk4NGNjMTA3Y2ExZmFlZjc2MTEyNjZlY2ZlZGU2YzcwN2Y0ZTk0NGFiZjc3OTZkMzIzM2YxZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_6e14414074ca46bf8fcd353b8ecd8284",
+      "statement": "Before a machine is connected the kernel's tools are listed from laplace_mcp_tools.json.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L416-L423",
+          "version": "repo-lines-v1:sha256:84094f7e47a2c2142cac0e94c869ecaa054226e5a9ac2e475585668c13931252:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmFjZWM2MjZmNzA4NThmZDdiYjhiZjI5YTg1YzhkYmU1MDNjMjM4YTk5NTk4ZmVhZDNiMDRmYzgwNWMzMTc1MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTRlMTAzYzQxYmM1NmRlODhkNDUzZDM3MTQ5NjIwMjI1YzQ2NDczNWZiNzBkYmU2MzMyNjFjNzY0MGYwMjQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTEzNTE2MWFlNmNkNDllNDJjMWU2YjY1ODg1YWY4NTkxYTJhODQ5NTgwYjE4NTA5Njk1ODIwYWJkYTI4MWE1NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWUzYjFjZDBmNTljMTBmZWYwYmJkMjAzYmRkZTM0NDMxZmJkMzQ0NWExMDIzNDUxMmZlODgwNDBlNDE1MjA4MSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-23T23:52:45.400Z"
+  }
+}

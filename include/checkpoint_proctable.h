@@ -12,7 +12,7 @@
  *     into the portable form and apply it back (declared here, defined in the
  *     kernel-only sync module).
  *
- * See docs/architecture/orthogonal-persistence-v2.md §3.
+ * See openwiki/architecture/keyframes-and-storage.md.
  */
 
 #ifndef CHECKPOINT_PROCTABLE_H

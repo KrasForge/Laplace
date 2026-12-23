@@ -11,6 +11,6 @@
   exercise the time-travel modules outside the kernel, and
   `qemu_persistence_demo.sh`, which cuts the power of a booted machine
   (`LAPLACE_DISK=ahci` for an AHCI disk).
-- `bench/overhead.py`: the overhead table (docs/benchmarks.md).
+- `bench/overhead.py`: the overhead table (openwiki/testing/gates-and-ci.md).
 
 The gates that boot the kernel are under `tests/qemu/`.

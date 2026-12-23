@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:d3a9ffb6e3c6b799252c1d12580d3215002d5400c56ec8307af04e6fb0bd98d8",
+  "claims": [
+    {
+      "id": "claim_25659d6465134f4d8e4319909ebe6967",
+      "statement": "With nodes, each run entry is a machine of its own with a simulated network, private disk, and one virtual clock that jumps to the next deadline.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/sim.h#L3-L22",
+          "version": "repo-lines-v1:sha256:4a6d98075fb9ba158782441b7ff29ba96e7790e04a12c400690487e73ac5135a:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBmMTYwMWMxZDJhYjZmMTYyYzY5N2U2NDcxOWJmYzdhOWE0M2FiMDRiZWZlNWVhNjUzYjJkZDQwZGQwZDQ5YWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVmMzIxZjhhMzI1NjM3NDAwMTRlZjhmNDNiYWJiZmM3ODQ2Y2QzOGZkN2Y5NmEyNTE2OGYwMjY1NGZlMzI2YmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImExMDRjNmYxNGE1ZTA5ZjU4OGRlM2Y0MWFhMGUwZWViYjk1N2ZiNjVkZGYxN2IyMzdhZTdlYmY5NDY4YWE4MzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVmZWY0YTZhYTVmNjhhYTJmYzMwMjgxODc3OGZlY2I5MmNjZTI5OTE5MWQ2YmIzYjNlNTQ0OGE3MzkwOTdhZjQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5175442da62a489b8f3caa84d56a9b43",
+      "statement": "A power cut keeps synced data, a seeded prefix of name changes, and seeded old, new, or torn versions of unsynced pages.",
+      "evidence": [
+        {
+          "resource": "repo://include/vdisk.h#L3-L16",
+          "version": "repo-lines-v1:sha256:aa6d2faf42f4d795e107a6f423dbc360c129293bbe2fddc2f76a8dbff352a78c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTBiNmQyNWViZWE4NjkxODQ2NWIzNjU4Y2ZkZjQ4OGZkMzAyYTgwMTM0MTQ3NTVhZGMzNGU3MDAyMzAyOWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI2NWU5NWFkYmY5NDgzMmU4N2RlNTczNWQ3NTQ5NzY1M2EzNWY5OTUwZGQzZDYzNzM1ZTU5MzE5Y2RlZTQxMzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2OTU3NWJiZWI3M2Y2NjQzNjliNjBlZTc1ZDM2Y2YyMDYxMGMyZTdkODdlZjRjNzUzYmQ3MjJjY2UwNjg5ZTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkzYzJhNjU5NzQwODg1NDRkN2U1ZjlhYTRmNjI5YTZjY2Y5YzQwODg3OTU4MTM5NDc4MDhiMzNjNDU4MzQ5OGEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_206c53deca814443a463283c3624370e",
+      "statement": "A fault plan pairs triggers with actions, and triggers name program behaviour so that a plan survives a rebuild.",
+      "evidence": [
+        {
+          "resource": "repo://include/simplan.h#L3-L35",
+          "version": "repo-lines-v1:sha256:c2aaa0a3c911be8d39465218808cbcdb5e1997282b542505a6f5e8db73e38d7e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhOTUyY2M5OWI2ZDUyMDUzMGFjNjRlNWYzODQ4YTEyMjM4OWE5MDEwMzBhMjRkNmIxZjUyMGM5ZjIzNjdiNGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZjOGIzMGM3NWFmMGU5MGU1M2I2MDUzNDkxYzU5MmQ0Njg2MDJmMjAxNzUwNWY2ZDdmYWY5M2YzYTc0NTIwN2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRkZmMzOGU2NjU4NGUyYzk2YjIyODBlNzNmNjNiNzkzNDFlNWYxNzM2MmJlZmUxZjY5NDI1ZjcwNTE4OGYwODQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE3NTAzMWY3NDgxYzE1ZTdlNjQ1Y2EzNTI2NGY0M2VkMDk1YmE3ZGRhOWZmNmU3MDI5ZjhlNTQ4ZDJjZDE5NTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7422972e26e8437790fa5f31bc19dce9",
+      "statement": "Oracles read what nodes print and return the first violation; fencing, wap, and healthy exist, and never adds patterns.",
+      "evidence": [
+        {
+          "resource": "repo://aether/oracles.py#L1-L12",
+          "version": "repo-lines-v1:sha256:d14a6505d344bd8c853685814d8bffc528a420d5290d7c5a22fc0b309271ec91:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdjODhiOGFjNTdhOWEzY2ZhNWUyMzBjZjdlYzIxNWZjNThhNjVmODIwMzI2NGNiZGY0NmMxNjRkMzFiODY3OTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlhOWE2YTlmZTczZDQ3NmVjZTAwYjFiM2RlNzkzYTZlZWE2YmM1Nzg0YzMyZmVhOGUzYTc5NzRmNDc0Y2Q0Y2IifQ"
+        },
+        {
+          "resource": "repo://aether/oracles.py#L69-L79",
+          "version": "repo-lines-v1:sha256:c3ac006bf7727446920a1501f392b3396816cc20dc01485179b8acd3ebb065ff:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM3NDc1NzRmOTcxMDhkZTJiOWRlYWUyMzBiMWYwYjVkODgyYTcyMjM5NzNkN2I5NzdmZmYwOWQwYWI4OWRlYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY1MGQyZGM0MjZiYzRlYjhjNzA5OWRkOWRiZDdlNjZmOTNmOTIyNTg4MTVhZDEyMzlkNTlhOWQ4ODU2MGU4MWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA5ODU3M2JiYmE2YjQ4MjJkMzEzOWFkNzE1ODgzZGFjYWU4MTRmZWVlMzgwNGM3NWM0YjU1ZTI5YzgxZTliZTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_77ab5844aeb441c599e4f2a665b9cc9a",
+      "statement": "Shrinking drops faults by delta debugging while the same rule breaks, shortens them, and ties timed ones to printed lines.",
+      "evidence": [
+        {
+          "resource": "repo://aether/transcript.py#L107-L120",
+          "version": "repo-lines-v1:sha256:23df42aa68928a62652cad7158e12a958b07ca85b9e68a449b6f01976c561326:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3NGViYmFjOTgwMTUxZTJlM2QxMzAzZjEwMGVkMDdmMmRlYjc4M2E4YzZlZGMxZjEwNWNkMTEzNGM2MDA0NjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmOWFmNDAwM2YzZjAzYTJjODcxNzUwM2Q3YTE4MTYyYTQxZjliZjZmZmIzNjQyMmYxNzFlNmU3N2Y1OWY3MDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFiMDNlZmVhNmEwYjI4NjExZmExZjQzNTJlZGZiODhiMTA2OThkYjMwNzM0YjEyOWU3NGIzMDQwOGU4MjBmMGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMyNDUyZmQxZmM0MDU5YWE3Mzg2YzhmYjVhNDRkOTY4ZjMzMTg1ZjQzZmNlMDkwZjYwZTE0MjZmZmI4NWJjNWUifQ"
+        },
+        {
+          "resource": "repo://aether/transcript.py#L56-L60",
+          "version": "repo-lines-v1:sha256:68ea3499636d31356af98187f1307dcb1131aeef85736a77e4248675b4a80b00:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTI3NTI2ZmUwOWVkOTY5YmJkZDgzNjUxOWY5ODdiMjlkZDk0ZWQ0MDY0NmU5Yjc2ZjU2YTE5YWVjZDNlZWIyMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzIzNmEyMjYxZTQ3MWQzMDIzNDk0MTFkOWI0ZDM2ZTBlMGE5M2Y0ZDliMjk2YmQwMDIyYTdkZjNlZGVhM2ZhYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWJjNmJmMDUxZDI0OWI2OTkyYjU5MDk5MjkwNDM2NDU2YWQ4ZjY0NzA0OWYxMTYxMzI2MDZjYzc4ZGM3OTM2ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjQyNDEzMmVjYWY2NTYxZjJlODJiMGY2MjExNWQxYzBhYzgwZmJjYTEzMDhlNjIyNWYwMWE3OTZjZjVmMGVhZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_5f789e6427f54125b6003beeeefa5f18",
+      "statement": "A host file named by a transcript is used only if its hash matches, unless --image names one.",
+      "evidence": [
+        {
+          "resource": "repo://aether/transcript.py#L170-L185",
+          "version": "repo-lines-v1:sha256:b0e66526f0a815320a1a11ceda6dd58a7c16213db588675049ce1a81682dd533:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc0NDRmNzU4NzY4NzA0YzRiM2NkZjk3NzJkNGEzOTJmYzk3MjU5MzU0NDA5ODllMGQ3ZWNkM2RkNzcwODRjZGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkYTM3NzBjM2QyODA2MjAxY2FlMzNlNjRlZTA1OGIxOWU0M2JlZTU3MzA0MjQyNjlhZTc1ODE2YWE2OTBiOWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJiYjNjMzQ3MjEzYzE0ODJhYmJjNmEzNjdiYmJlMmVkYjcyYWY4MWIwNmU3YzZiMGY0NWFhZTIwMjUzOTJlNzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY1MDRmMWZhZTE1ODFlNTgwODQ1OWY5ZGZkMzBjNDZiZWQwMDY5Y2MyYzMwZDJkOWQwYmRiMDFhNTFlMWY2MmQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_02599b7189e94852b5fcd4a5f618b74b",
+      "statement": "What is kept is recorded and packed as a verified bundle beside the transcript.",
+      "evidence": [
+        {
+          "resource": "repo://aether/campaign.py#L74-L94",
+          "version": "repo-lines-v1:sha256:406f010f5fb65a5176bb89569c7c2769b8301cc18d6e7eeedcd82d1d3c90e4fe:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5MGQ2Y2Y0NWVmMTA1N2UyMTQwN2JiNmFiNjUwYjEwNzRiMjc4NGUwMTFkMmNmYzc1MTFlYWU0MzFiNzczZmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkNzRjZjc2Y2UxYjFhMDM1YjYxZGE1ZDE3YjZlZmRlODhhYzI3ZGNhZTdlNDQyMzk5ZjIxMTQzNDMzYzgwNWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ1YWY4NGNhNTkzNmFhYjY0ZDk5M2ZjOGE3NTE4YTQ4ZWFhZjUyMWFmYjc3MDFiOThiN2VjZDlmYTEwNWE5NWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_55a26928d82147219e87fd58a3a2ffa3",
+      "statement": "Exploration keeps states at new protocol states and continues from them, and reruns findings from a cold boot.",
+      "evidence": [
+        {
+          "resource": "repo://aether/multiverse.py#L1-L16",
+          "version": "repo-lines-v1:sha256:8c1ac9dd0ff56f071fdf9578657f28c0c738bcfbc6ee35a5280a235a9fcb3927:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFjMTEzMzA3MDIxZGUzMWIyOGE4OTcyZTAyMjYyY2QxYjNjNzExYmQ0MzcxMmQ0NzQ2MGM2ODg5NjQ1ZmNiZDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJlNWE3NDUxMjUyZDI0MjRkYzdhZTI2MzFmYmE0NzQyNjM0ZjdhZmFmMzIyZGUyN2JhZGRkNDBmYzU0YjJhYTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_078713317daf45b2b4286daf517f2e6b",
+      "statement": "Kept states live in RAM and nothing is recorded while branching.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/branch.h#L3-L24",
+          "version": "repo-lines-v1:sha256:5d55ac3591cbdfeb25689d81c80322222990e5dfe4234182432af1df426d2c64:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4NzJhYTIyYTFhNjUyZjU0MGU5OTQxNmM4ZmFjNTY4YTI5NmU5NDZiODdkMjI5OTMxYjIwNTUzZGVjZjI4ZDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRhODVmODhkNGJiOTQ5MWJlZjQ2ZDNiYjEzNThjNDNkNDg5MDQ2NWIzZTI4YmIyOWI0ODk3OTE3NjBiNjM0NjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ1NDliZWFlYTJlN2M3MjFkNzY3YWVhYzdiYjkyZDczZDAwODA1YWNhYThlZDFkNmNhYmZlYjk4ZWE0Yzc5NDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkxZDcyNmY2MTA4NzMzOGVhZDYxMGIwMWY2NjNhYjQwM2VjOTNhNDg4ODhjODMzMmQ0YzM1MmVjOGQ0NWNiZGIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_205bd17f254c4fa287ca94beac949d3a",
+      "statement": "A binding maps the actions of a Logos model to faults for a scenario.",
+      "evidence": [
+        {
+          "resource": "repo://aether/logos.py#L1-L17",
+          "version": "repo-lines-v1:sha256:a2e6ef08236afa91bdda367a393465742b11022e35b0a73dc499149230d0d97c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhMDVhOWI5YzRiOWE1MWM2MGM2MWUzZDM0MDcwMWI4ZGNiYzA0YjllMWJlMmQ4NzIzYWQ0MTVjM2JmOGQyZDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ1MDJlYjI4OWU4NmEyZjY4ZDE1OGJkZDUzYmE2ZDZjNTVjNjNmNzA4NTRmMmM5MTg1MmUzYzY2YmJlOTBiY2QifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_412397901a054e3f9a893dade59ce9a2",
+      "statement": "laplace-sim exits with 0 when the rules held, 1 when one was broken, and 2 on an error.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-sim#L22-L22",
+          "version": "repo-lines-v1:sha256:347e541fe26039debe5f5daf9b7c2197291344dda60b0d83dd52b4901bf596cd:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzQ3ZTU0MWZlMjYwMzlkZWJlNWY1ZGFmOWI3YzIxOTcyOTEzNDRkZGE2MGIwZDgzZGQ1MmI0OTAxYmY1OTZjZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzQ3ZTU0MWZlMjYwMzlkZWJlNWY1ZGFmOWI3YzIxOTcyOTEzNDRkZGE2MGIwZDgzZGQ1MmI0OTAxYmY1OTZjZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGNmN2NmOWQ1ODE4M2Y2NjRkYzRmOTIwY2YzMmE5OGMxMTA4NGZlZTNkMTFjZGVmZTYyZmQ5ZGRkNGZhODA5NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGU5NGNmZjEyNzUxOGU4MDU5ZjJhYThiNzNjMzI0Y2U2NGUzMDkyM2FmNWY2NzM4ODRiN2QzNjVkZmQ1MzZkMSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-23T21:27:38.085Z"
+  }
+}

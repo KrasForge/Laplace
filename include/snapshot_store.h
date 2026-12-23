@@ -1,7 +1,7 @@
 /* IKOS Orthogonal Persistence - On-disk Snapshot Store
  *
  * Implements the persistent checkpoint store described in
- * docs/architecture/orthogonal-persistence.md: a superblock plus two
+ * openwiki/architecture/keyframes-and-storage.md: a superblock plus two
  * double-buffered checkpoint slots, each holding one checkpoint as a log of
  * (epoch, pid, virt_addr) -> page records, protected by CRC32.
  *

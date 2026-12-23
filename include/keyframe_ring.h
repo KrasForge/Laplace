@@ -20,7 +20,7 @@
  * frequent writeback. Pick N and the interval for the rewind depth and
  * granularity the deployment needs against its disk budget.
  *
- * See docs/architecture/time-travel.md.
+ * See openwiki/architecture/record-and-replay.md.
  */
 
 #ifndef KEYFRAME_RING_H

@@ -14,7 +14,7 @@
  * the handle step to mcp_handle() over mcp_kernel_ops(), and registers the
  * keyframe ring and the watch probe.
  *
- * See docs/architecture/time-travel.md (Plan 2).
+ * See openwiki/integrations/mcp-server.md.
  */
 
 #ifndef MCP_SERVER_H

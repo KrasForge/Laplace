@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:8ea70c9c0bd8a8a365143b45f45020108d594c7fd302e76f68943ce1d8c622c0",
+  "claims": [
+    {
+      "id": "claim_b35efee2d0d84ff4b1f57cf07313e541",
+      "statement": "TCG guests get QEMU's max CPU, presented as an AMD EPYC 7763 without hypervisor bit, RDRAND, RDSEED, or RDPID.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-run#L48-L50",
+          "version": "repo-lines-v1:sha256:82594fb3106cb1c865ab997cf8a6986c5db00119bf41a80897964622f418220b:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzBhNjg3MzUwMjgwMGNiYTljOTdiOWZmMDAxOTZiMDM3Nzk3NWRlYjdjMDRhMjA1YzYwZjY0MTg2ZDQ2MDE5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTkyYjllN2E5MWIwYjgwZjI0NGMyMDFkMWI0OTdkMmRlYjEyZjIxMmUxZjg0NDRjMTAwNThlZGU3MzJkY2FmYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTgyMmE3ZTgxYjZkYzAwMzZhMjUzZGVlYmFiMjViOGIxM2ZlMzU0YjUxODEzOWFiZGVkNzY1ZTQzZDNmYjZmMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTY1OTZlNjdiZDg4NDAxZTEyMmU3Nzc2MThkZmY4NGQzYmMzYTU0OTk5MzEyYWRlMmRjMzg3Mzc1MTJhOWM2NCJ9"
+        },
+        {
+          "resource": "repo://tools/qemu-tcg-max#L5-L20",
+          "version": "repo-lines-v1:sha256:2933ce37b7e992518394311109ea20c468af8993fe47a65953207c5548fdf7e5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxMTJlODc2OWE0MThiMTI2N2QyNjUwYTg0ZTQxNTAxOTNjOTA4ZmQ4OGM1OGUyODBlNDMwYmJiNDgwNDRhMjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3MDE2MjZiNzZjNjBjYWJmZGE0ZDA0NDQ3ZmFhODA0NDA3NjRiMzMyZDQyYzAzNjNkM2Q0Mzk5OTJhMDUyZTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM3NjFhNmU0ZTQxMWJmMTNkN2VkNTI0MjdkY2ZmNWNmOGE1MGI0NzZiMmU2NTBhNzllMDhmODczMzViZDJlNTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_24542e9a3c8c4b3b8c178a2c45bb6182",
+      "statement": "cpuid faulting is enabled where MSR_PLATFORM_INFO offers it.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/cpu.c#L339-L343",
+          "version": "repo-lines-v1:sha256:8252c5d27ea0645f75fc35e95cb34452ece55eee55c0e3bc3e5f482e2b0165d5:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDk1OTcwMTk5YzMwNzhiMmY2ZjJjZWQzZGNiY2NkNjRiZjEwNTIyNWFiOGQ1ZDJjZjg5OTliNGU4ZTMyYWNmMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjI0OTRjMzJhZTM3MWY4NTU2ZjY1ODQyYWU5NmJjYTAzMDViMTA5NjAzYzY0NDljMTdkZGU2ZWNjNjQ1OGNiYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmVhYTZhMzkwODNmMzI3OTFhZTUxZWY0ZDIwNzQ0YmYxOTA1MTJjNWRiZjI5NWFkNGM4MGNjMTI1NmI1NzlkMiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_8071e6016455423583b4ab2501af1227",
+      "statement": "If cpuid cannot fault, the kernel checks whether the CPU reveals a hypervisor.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/cpu.c#L345-L358",
+          "version": "repo-lines-v1:sha256:ccae3bbeb691cee9f7c8352eac0bacb1a08540e4ba395cd71862b5b5c3085577:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgzOWVjOGU2OGQ2ODUzOTkxMjU4Nzg3ZjMzOTk2OGEzZWExMTY5Njg1OWJjZWRiMjVhYjVhODI0ZjBkNmViYzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ4Y2E5ZTBmOGEwNDJkOWNhMTA3MDUwMjEzNDI0Yjk4Y2NhY2RkNmY3MDVlMGRmZTEwMDYxNTU5ZGJkYzBiNjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxMWQyZWQ5OWQ4MmJjMjcwMjM2YmRkMzJhODlhMzdlYmM2YTk2YzZjM2Q5MjIwYjljN2UxYTVkODQzOGFmZjAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7eb193d2988049f5b43ac6fce44ee619",
+      "statement": "The recording disk is the IDE disk, else an AHCI disk, else a RAM disk.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/main.c#L752-L768",
+          "version": "repo-lines-v1:sha256:f148dcb199d6853e31d66a4611fdc6e0baa255d5a7a3173d789ef43afd4252da:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzNTIzMzUyMDRlZTFjY2I0ZmIwNzhlYWI4NGJhOTY3YWEwODc2MTkxNWZkNWJmYjJmYzViODZjYTVkNDk5N2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNmMTE0NGRhZGUyMzAyNmY1NWRlMzJhZmVkY2VkZDY2ZDc4OTZhMjQ1ZjBjZGI4MzgxN2Q3ZjUwOTM5ZDg2YjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1NmU1YTBlY2FhMzQwZWFmMTVkNzNiMDZhYmUyMzhjMzg4OTMzZWE2NjBlZDAyZjI2NWE3NzNiNjhhNWZjZmEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_025c0b92bd6f435da6bfef1666aefb66",
+      "statement": "The IDE disk moves data by bus-master DMA when the controller has it and a test read matches, else by PIO.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/bmide.h#L20-L23",
+          "version": "repo-lines-v1:sha256:24c3cb73c02a84c14ed2aa478978e3cb0977a9d2531d03890a38a05fa2e6c417:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmU4NDU4ODc0NTAyZGMzNGMwMjFkYWJlZGNlMTA4MTQ4MGViMjUxZGU2MGE3ZjI2ZTBiOGQ0ZWE2OTNmNWQzOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODQ4ODNjYTkyMzE4NDE4ZDE2MzMyMzMyMjhmMDM2M2Y3ODY1MGRlNjAxZjY0NjdmMjcxYTllZGYxMTEwZjRjMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiY2Q4YWEyNTc3MTNlMmFlNDg3OWM4MzkyNTAxMDViZjhjMWY3Y2FiYzY1OWIwNDE4MTRiY2E5NjFiZDA2MGJjOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjEyOWZjYTNmZGY5M2MwM2ZiNmM5YTg1YzQzYTUyNTA0ZTFhMzYyYjczOTU1ZDY0YzVjOTE0OTY2ZDc0OGQ1OSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_6f4f35ec249949d989db9e976a041b04",
+      "statement": "The AHCI driver polls the first SATA disk and flushes the cache after writes.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/ahci.h#L3-L12",
+          "version": "repo-lines-v1:sha256:3af45251be72fd5f1b6d08cc645424c3ae018dcc6b0af7c6c163f090eb4da098:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg4MGZjZjJiZTAxNWQ4ZWJlNTcwNTllNDZiZmQ4NDk5ZjA0NDlmMjIwY2UxNDRlOWIwZTBhNzUwNTM0MjU0MTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk3MmE0MjkzODJiMmUxNDcxOGUwZTM3YjA1NzBhOGExNzAyOTkxZmNkODQ5OGNkODQwNjBhOGJmNGYwNTAxN2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM3YzM0N2E5ZTFjMDdmOGYzMzZiZjFjYzY0Yzg1ZGY5MGM5MDU3MGI4NmQzNTk1ZWFlNTI2NzBlZTU0ZmZlYjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE1ZmI1MzczNGIxZGI3OTQ3MzVhMzgzZGVhMDZmMWE1ZjA3OWU1ZTExOTAyYjAzNWNiZWQ4OTIxNmFiNjZhNGEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_31ef048397cd4b00a340325f2f93d77b",
+      "statement": "The number of retained keyframes is limited to between 2 and 64.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/main.c#L233-L236",
+          "version": "repo-lines-v1:sha256:51720329f7c52ade1169b5399598da3fd12d04ac1aa910b4b9811eb65c2ae6cd:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGIxZDUzZDQ1ZGM3ZjQ3ZDExMzI3YzgyMGYyMzM1OGE0YWMyMGUyY2M2ODVmODExYjczMzU3YzMwMzgyMDU3YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTJiMjM2NzllODk1OTQzNGFkZWM4YWViYTEyMmYwMTY1ZGE0NTg4NTEzNGM5MTYxNzgyNDRmNGFlNzI0ZDc2YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTQ5MzAwYTU5NGQ5YjNhMjkwNjk2N2VjMmZjMjc3YjIyN2Q5NzYzZWYxZDhmYjQzYjk3NzljZjFmZjUzNTQ3ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTgxMDkwMmM0NWJhMjQ1MDZjNTllN2IwOTg2ZDA3ODBkMmZlYTRkNjhkM2U1ZDhlZDk0YjQyMTllMDRkNWJhOSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_04b8c53f0c00482c9dd9c9e4f8c5e29b",
+      "statement": "With exit, QEMU ends with status 1 on success and 3 on failure, which laplace-run maps to 0 and 1.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/main.c#L17-L18",
+          "version": "repo-lines-v1:sha256:9bcb33ff49b2630be734cfc2d37ee406ebec3527a0325100ec806bde437ce417:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYmI3NTg4OWUyNTIxMDEzYmY1YmZhMmY2YjE0NDYzMjc2OWEzYzdkMWZmMzRkMWE2YjczOGQ3OTNiZjc2MDJlYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzI5YzU1OTA3NGM1NzMzNWIxYmU4NDJkMDY2MDlhN2E4NDU1MjgxNzk4NThjYjE1NjhjYTBiZjhkN2EzZmYwOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDQ5YzY1MjUzMDY0MGY3ZDM0YzVjNjk4ODgyMjg5NjBhYzIwY2NiYmJjNjBiMzBjYzJjZjRkNmM2OGU5NzQ4NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjM1ODEyYzZiOGU5ZWY5Nzg5OTExYTQwMTZmMTgyY2I3NTcwOWVmMTBhMGMxMWVlMGY0YzYwMmYwZDA1NDk1YiJ9"
+        },
+        {
+          "resource": "repo://tools/laplace-run#L86-L93",
+          "version": "repo-lines-v1:sha256:d197c3d3a49d823d17dbea6089fdb061a566b13fce07fccd45b243914f0677ca:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGFhMWRjM2FhNjI5MmU5NWE0ZTNmNGM2ZDE2OTY5MmUyZmM4YWYwZWI0ZjU4ZGQyM2FjMWYxNGJjMjNiZTY3NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzRhMmJlY2ZmOGFmYjM0ZGIyNjBkYWJjOTY5MTVmZmVjZmRlODQ4OTI5NTQxYzYxOTNkZTZkMTY0YzIxZThkYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzUxNTRmZGY4ZTA5YzM2MTZiYThjNGRjYTk3M2E4ZGExZDZmNjVmODkzZmZiYjEyOWUxYzE4ZWJmNzQ2ZWRhNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_050574bea2d34c378f1a0fc284749b1a",
+      "statement": "An exact branch counter lets a replay run most of a segment at full speed.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/pmu.h#L32-L37",
+          "version": "repo-lines-v1:sha256:afa21448ce085695d3b5334f876ee0effccd698403969bfe39cc19d3d1957868:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjYyZDhiNWU5ZGQyMjEzYjQ3YTE1YzVlYmNkMDc3ODRiZTJkY2RkYWI3ZDNlZWM1ZWIxNGFiNjdkNWUzZjRmOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2Y5M2RjOTVmZWNiZjk0OWYwODRmM2E3MGI3YzJiMzU0MWJmNzkwYWRmMjI4NThhY2JmYThiNzQ3MzA2NTkxOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTRhZmFiNDZlZWJkNmU0ODE2MTllNTlhYWRhZTk2YjZkOWFmNWRhOWNmMWRjYmVkZDdlM2Q4Mjk2YTYxYTBhZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTZmNzA5OTMyNGI0ODJhYzc4OTc4ZWRiN2M1ZTMxZmIzMWRmODMzMjFmNGI3YTU0YmU3MmFhODk1N2ZlMWZjZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_8967a2c54ea947cf9e99211c06a68994",
+      "statement": "laplace-run records to laplace-disk.img by default, creating a sparse 1 GiB file.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-run#L6-L7",
+          "version": "repo-lines-v1:sha256:dcf2e9f636baf3502b2cb23286dec9baf35ff6e2eef12d264ca93ebe5366ec1c:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWQ1NmU3MTZhNTFiNjc5OGFlODE3ODdjNzY0YTM3MzkzMDMzMjkxNTQ4ZTJjMzAyMTA4ODAyNzlmZDgyMzllNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODE2MDA2MGU0NGZiNjc2MDNmNjdlNGZlNGY0Y2RkMmQ2ZWZhMmJhOWJhZjljZDQwZDQ5NGIwZDA3YWIwYTNhYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjQ2N2IyMDdiZTNhYjQ5ZDY2OGY5ZDk1MGRhNTI0MjczNzY1ZjZmNGIyY2VmYmVkZjJmOTFiY2MxYzNjMmNiMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzEzZTcwZWZiYmY3MGQ0ZDcxZDhhNzBlNGIzYjM3ZmMyZjg4NzM4ZGFhZjQ3NGQzZjg3MTM3NjkwMmYyYjMzZSJ9"
+        },
+        {
+          "resource": "repo://tools/laplace-run#L73-L73",
+          "version": "repo-lines-v1:sha256:c78c5e930714dc3ad91d0d24250d7647110ff1002f1eef36bdbefe1f17cdcb89:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzc4YzVlOTMwNzE0ZGMzYWQ5MWQwZDI0MjUwZDc2NDcxMTBmZjEwMDJmMWVlZjM2YmRiZWZlMWYxN2NkY2I4OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzc4YzVlOTMwNzE0ZGMzYWQ5MWQwZDI0MjUwZDc2NDcxMTBmZjEwMDJmMWVlZjM2YmRiZWZlMWYxN2NkY2I4OSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDdkMWY4MzI4NTkwZDBhNjE1ZWEyZmQxZjJhOTc4NTI0YzNkZDUyYjhiOGY0YTdkOTBiYmU0OTkwNTU5ZmNiZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGJhMDc2MGFmNzJlODY3OTM1NTFiMmY5YTdiY2NiMGEyZjJlNjY2ZTg1YWZmYTA2MDAxZDgxMDM4MmFhODUzZiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-23T21:27:38.085Z"
+  }
+}

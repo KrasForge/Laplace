@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:95f81363eba84b6adb5c31e7b447f1c6cafeb69c7f783a6e4facd1286b026423",
+  "claims": [
+    {
+      "id": "claim_4c6a4dc5f0cb4982b0f473207b54998e",
+      "statement": "Every kernel entry is a step, and a position is the machine at an entry that has trapped and not been handled.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/machine.h#L3-L7",
+          "version": "repo-lines-v1:sha256:7ba1f1ddd1c8e2a34528ab224dbec60fc311f56312ba34a56ea61bc5b8083b94:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDA5ODFmNTY1YTgxZDNmZWMzMDMwNmYzZjEzMjk0ZDk3NWQxMjJiNGQwNmNlNDdiYmM4NmFjZGQwMDkwOWY3NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjg5YTU2MmYyY2RjMjFkYzcyYWMxYjM4NjRiOWE5YmMwMjIxYWUwYjUzZjQ5YWMyNmQ5NzY1NGJkZmQyY2MwNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjY5OGFlMGQ3NGQ3YTkyYzU1YjdiY2ZhNWQzMTA1ZjNhNWFhZWE2MjQ2OTRhOGQzYTI2YTQxZjI2NjczNDMwMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDFmMDgyZjY4MDg2ZTBlZTJhNGMyNGYxMmU4MzI5YTkzOTYzZmJkYThkNzE3ZjEwNzM5NmVlNTJkOGU4NTVmMyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_312f950e412e4361ae8a70ddaabed429",
+      "statement": "Instruction 1 of a segment is right after its entry was handled, and instruction k is k-1 user instructions later.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/machine.h#L109-L113",
+          "version": "repo-lines-v1:sha256:a1de865390352309d86fd06a9d7470ba87889b7b01e9ae73fd5dce7f0d5d4ea5:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiN2Y4MmMxZmRhM2JjNTAxMWU2MTY4OWNkMzMwMmE1NGI3OTU0NjZiNTM4YzM3YzI4ZDQxNzRmZmJkNTMwMzE3NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTcxZWIyODUxOTE3YjU5N2IzMjI3MzgxMWI3M2Y1NzljYzkxOTg3Y2VmZWU1Y2UyMGQ1NGIwNDRmMTI3MjkyZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTU1ODQ5MGU2YjViMWVkZTVmNTRlYzhkODhmNmE1NGM5Yjc2MjBmN2Y2ZGUxOWY1NDFkZGRkMjEwODkyZDBmYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYWQ3MjFkYzIxZjZhMmY3NGExMTYyNjJkOTc4ZTYyOGVkZDA2MDljZDRiZTBmMDI1ODUxNzUyZDA2ZTg3ZDMzNSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_891ece1857fc4ae89c9dd75a7c68ae93",
+      "statement": "Context switches happen only at entries, recorded on a live run and forced at the same steps on replay.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/machine.h#L9-L16",
+          "version": "repo-lines-v1:sha256:aaaa05086cce2fd614a80c1d4e68a011e7247fdc9bb8937109848b9fdc6b291f:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiN2I5YTBiNDI3OWIxNjk4N2U5MzJiMjIxNDA1ZTU2Mzg2MWM5NzZjNTM2OTViYjNmODNmYTJjYzQ1MDdlZjg5YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiY2NlYWU3NmFkZDA4MjA5ZDQzYmZhMzZkNDI0ZmMzOTZhYjg0NTk2ZTExNmQ4MjExMWVmZTlmN2E0NDk2MzE5MiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjIxYTBmY2I0YmU4MzAxZDA4ODg1ZmY5MmY5ZGU5MGY1ODVhMDA4YWJmYjUzNTk2MjQ1NzQxNzRmNDQ5YjdjZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDQzY2UxZGU4ZWUyMzMwNzc0M2E0ZTZlNWJkOTM1NTc2ZTAyZTZkOTljYjkyNGVjYmI3ZWU3ZjdjOTVkZDAzOCJ9"
+        },
+        {
+          "resource": "repo://kernel/core/machine.c#L1250-L1260",
+          "version": "repo-lines-v1:sha256:4134e94f32eff088bfd413ca08a39bf10869eaff31ae154ff1c6b10e51909eab:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYzNzFlNzRkM2EwN2UzYTEyMjMxY2Y3ZThlNzgxZGJjNzhlY2E3YjlmMTkyYjhjZmQ5MGNmMTgzZGExNjUxNTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YjA0NDkxNDY5NzIyZTgzNjNhOTRlNDA0NDUzOGUwMTNhMmEyMTdlMzZiMWU1NjhiYTYwYWNiN2I0YzhmMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY5MDY3NTE2NTc2ZDdmYjJlNDgxMjJkNTk2MmExN2E1YTI4NmMxYjI0MTFmYjk2YTQ3Y2JmZjQ2Nzg1NDFjYTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg0ZjZiZmEyZjIyNDA0OWIyNDAzYTI2OTA4ZjdmNmExYjY1ZGU0MmJhNzYxNjdjYmJlNTEzYzk4YzdhNjNiMGUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c7ad23d178d24d7abb172b96f7ceefb3",
+      "statement": "The input journal has record kinds for time, entropy, system calls, device input, preemption, console, network frames, and injected faults.",
+      "evidence": [
+        {
+          "resource": "repo://include/iorec.h#L59-L67",
+          "version": "repo-lines-v1:sha256:7f52df34d99d0e7ea143271fe2ad576569fb4b0f5e64f9a02de68cf88315a186:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTViZjI4ZDQyYTUzMTBjMjhjMTAyY2EyNzViN2IyMTcwMzQ2ZjUzZGFiNmM5OTE3NTJhN2UwY2VmYWI4ZGRkMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjA4YmU1MjEyMGE3MTUzM2Q0ZGNhZTllOGJmNTk0Y2NlOTg3YjFhMjRlMTk3Y2FjMWFhOGQyNjhjZTVhNTAxZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzQyNzhjMWVjZjE3Njc5ZmY1ZGVkMWMxYjUzY2Q5MWM4MGMyMWRhYTYxYjQyYzdhNjk2OWMyZDVlZDJlYjU0ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGY0MjM2MjQ4YTI0ZDExYzA3YzFkYmRlMzk4ZWU4ZmU0M2UyZDg2ODQxZGMzZGIyMTNjZmNiZTdhMjZlYWU3NyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_b249756ec9c6470196cafe883716a8de",
+      "statement": "During replay the input source never runs, and a call that is not the recorded one stops the replay as a divergence in the inputs component.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/kio.h#L3-L12",
+          "version": "repo-lines-v1:sha256:edee5433f9c7f65c59dddc7d4190b31be72a49651ba4bbd79d92d60de1f6aae5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljYTk0NzZkMjYzZTBmMzJkMjMxMWMxYTVlNTU4Zjc0YTViNWU3OWQ1MjljMDliZmYwNWYxNjI4YzAwZDU4NWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc5MGI3YzEzNGYzN2Y4MjE3M2Q2NTFiMGE4NmE3ZTIyYzk5NjIzMjgwOWFmZTA2NmM3MjQyYjhiM2U3ODVjOGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBmMDRlMzAzY2U1NTUyZTFlNDI4NzA3ZWRiNDY3MWMwYjU2ZTc4NDc4Mjc0NWRjMjU5MmM0YzA2NDk1MWZlYjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY1YTJjZGI3ZGYzNzllYWE0ZGEzM2I0OTE0Zjg3ZGRiNWJhN2E4ODYxMmNhOTEzNGRhMTAzYzQyYmMxODdlOTIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_875f84bb302047bc8d4a35d7f717562d",
+      "statement": "User rdtsc and rdtscp are emulated from the journaled clock, and cpuid from a recorded table where the CPU faults on it.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/machine.c#L1111-L1143",
+          "version": "repo-lines-v1:sha256:b7bc7b66a36006541c5d39eaccfe140d76db6a8422b24edb591e728897096b97:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4ZjAzMWZmYjQ4MDc1NmZjMGQyZTQwODczMzdiZTMxNTQ4NTU0MDVhNjMxYjIyYzNhMTg0YjJhYzZhZmRkOWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRhNDQ4MzcwNTc3OWRkNmM0NjJlNzRhYmI2ZDE1OWUxYjRjZGFkZTc5OTkzODRhNjg4YmVkNTdmNTZjZTAxMmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc2ODY4Njc5ZTAxMDNhYTY1NDIxYzAxNTVkZDI2ZTEyZGY0NjI4OTFlZWIwZGUyODlmZWI1YTJjNWYwYmI5ZjkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_452eb2a515824f04be2c411118a0587a",
+      "statement": "A timer interrupt in user mode becomes an entry when the slice expired with another process ready, a deadline passed, a keyframe is due, or a stop was asked for.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/machine.c#L1629-L1641",
+          "version": "repo-lines-v1:sha256:051bf9a2dcda22093a1476261c095772c092237796dec209353670046ed1c1f7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1NDVlNDAxMmNlZDc0ZTEzNGFmZjkxMTMzY2YwYzBlMzcwYWZkYjQ2OTU2ZWE5MGNmYzU4NjdhZDYzZTNmOTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJhOTE5OTBhNzMwYTMyNGQwMDFlMTllYThkMjRmMGZiNmUxOWIxOGQxNGNmNGZhYTE5ZTYwZTM2MTg3YTJiNWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMzOTVmNDYzNWMxN2ZlNTVmMzhjMGI1YjZlNTkzZWE3MTA4YWEwYTkyYjdmOTUyMjgwZGM5NjFmNTBlNDJkM2MifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a3cb108470b64055b484453276797e56",
+      "statement": "A preemption point is found again by a hardware breakpoint and a comparison of registers, extended state, and page hashes, without a counter.",
+      "evidence": [
+        {
+          "resource": "repo://include/pmatch.h#L3-L19",
+          "version": "repo-lines-v1:sha256:3c12b6a0f7f4e61c9856857a3ca345c32a406ed4e1f75b242ccc81d542721e27:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5ODRkNWY4NmU5YmJmNDU4N2Q5NjU0ZWQ5ZjRiNzBiZjE5ODg1MjBkOWM3M2NjZWFkZTc4ZTQ3MDkwOWM5MGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVjZjkxZDcwMzg4Mzc1NzgzMmU3Mzc0NTg5YzA1OGUzNGEwMmM2MDBmMWIwMjhkZDZkNzZiZTE2NThkMmZkZDEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM1NzJkOTAwZTlmNDY2N2EzNWExYzA1ZThjZWIzYTFlNTZkMTFmZmFmMTc2NThiMzQyZDZmNWVmYmFlNTY2NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjViZDJjZjc5YjM0NjY3ODQxZjJjYzFlZDU2YTY5ODBmNWY5MDQ3ZWNmOWYyNTJhMmEwMmFkMjBlMDlhOTBkZTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0a3dbe3c799f488e85f4d1f55cc272c2",
+      "statement": "With an exact branch counter a replay lets most branches pass before arming the point's breakpoint, and an instruction counter lets it run to shortly before a position.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/pmu.h#L32-L37",
+          "version": "repo-lines-v1:sha256:afa21448ce085695d3b5334f876ee0effccd698403969bfe39cc19d3d1957868:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjYyZDhiNWU5ZGQyMjEzYjQ3YTE1YzVlYmNkMDc3ODRiZTJkY2RkYWI3ZDNlZWM1ZWIxNGFiNjdkNWUzZjRmOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2Y5M2RjOTVmZWNiZjk0OWYwODRmM2E3MGI3YzJiMzU0MWJmNzkwYWRmMjI4NThhY2JmYThiNzQ3MzA2NTkxOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTRhZmFiNDZlZWJkNmU0ODE2MTllNTlhYWRhZTk2YjZkOWFmNWRhOWNmMWRjYmVkZDdlM2Q4Mjk2YTYxYTBhZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTZmNzA5OTMyNGI0ODJhYzc4OTc4ZWRiN2M1ZTMxZmIzMWRmODMzMjFmNGI3YTU0YmU3MmFhODk1N2ZlMWZjZiJ9"
+        },
+        {
+          "resource": "repo://include/core/pmu.h#L53-L56",
+          "version": "repo-lines-v1:sha256:8173720c9f14e94f82315fe569fb2db51c7146cd0266f9852c05c3f979934b20:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiN2M4MDMzODYxMzFhODk3MjEwYzUwZmYxOTNiMzE0OGNiN2Q2NzYyYzRhMmI5NGE1ZDVmMDA4YThjNDY4NDhkMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2NmOTM4ZTIyYjY2MWIwZDNkNDUwZWE1MDYxMmI4YjhiNTE3ZTRhZTJkYmFlNGVkZWIyZWZjY2RiMjRiMjg5NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmMwNTEzZTYxYzczNWEzNjFhOWNiOTQ0MmRiZDg3ZDdhZDY3OGJlNGRiN2E3NTk1Y2IwODk1YTA0NWFhZmJhMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTIzMjU4YTUzYTQ4M2E1ZTQ4MTMwYWI0YzY3YWY3M2ZkMmUxZjUzMWJhM2Q2ODExNTI2YzM4ZjNiYWY4MDdhNCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_b513fc565f494dc2b5437a2c3604efae",
+      "statement": "tt_verify re-executes every retained epoch, compares component checksums with the recorded ones, and diagnoses the first divergence.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/timetravel.c#L893-L909",
+          "version": "repo-lines-v1:sha256:6eaf49e1574fdad11672d4e74a86795f159947e01c44e6b5788d61c5dd7b116f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI1YjEwZDI1MGRjMmJjNGVhMDQ3MTY0ZWVlZTc2N2Q3ZGU1MzU0MmJmMzUzOTZkMGU3YjU0ZDY2NmU1OTZkZmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE1NjQzZTVmY2U5MGQwZDZjNGUyMGI5MDU0NjgwYjE0NzgzMzUxZWVhN2VmZGI2MDk2NGFjMTg4ODM0OGZkMGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcwMjc2YjY4NGUyNzRhNTc0Mzc2OTk0YTBmNmZmZjljNzU4NGU4Y2M3MDUwMTMxMThhZTMyMWUwM2QzYzE1MGMifQ"
+        },
+        {
+          "resource": "repo://kernel/core/timetravel.c#L937-L994",
+          "version": "repo-lines-v1:sha256:d7fabab998ff145bd10583c402db6f9ff20167947b2e38057fe6440471ce7a44:eyJzZWxlY3RlZExpbmVDb3VudCI6NTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlZDdjZTllOTY5MDkwMDUwMmYzMDFjMmIwMTMwNjdlZThkNDJmOGU3MmZmNGRiNjYxNmYzMjdhMzcyNzkyMzMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyZWY5YzkwMmI1MDkyNzgxNDI0NzM5NTlhYThlODM1MTEzZmM4MTM2NWNlMzRhMjVhZGZiMTU5YzY4ZTc1MWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNhMTZkMzc0YzJjNmNhMmM4MWY2OWE0ZGJmNWJhYmUxZjgyMWNkNjVhMjA1OTEzMjBkZmVjNGQ5NjdhNWM0ZjQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d0b4d3d58c8f4449a2d099589819f270",
+      "statement": "The self-test fails unless deliberate damage to replays and restores is detected.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/main.c#L388-L445",
+          "version": "repo-lines-v1:sha256:176526a9f5980ddc62fc3c746101aafe6fb94a4afb3cd5a9afefe3bc7d69f22e:eyJzZWxlY3RlZExpbmVDb3VudCI6NTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0YThjYWY2MjU4ODNlNTlhNDFjMjEwMmIzOTU3ZDY3NWNmNDQ0MDQ0N2YyNmVhY2E5ODRlMDZlODdiOTI1OWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQyYjdiYTBmNjYzZTg3NTFlMWEwZmI5YWQ0MWZlNmM4N2Y2N2E2MTk5ZjNhNjM4NzVjMDA0NTg2ZjY3YjdiODEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjViZDhiZWU1N2VmZjA2ZGZiY2U4Yjc1ODYwNDU3ODI2MTk1OTZmOWNjYjdhMGNkYTZjODhiNjUxYjZkYTkwNDEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_77b108214e8649beb48f5a23162c96fa",
+      "statement": "Reverse-continue replays whole epochs forward, newest first, until one has a hit.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/timetravel.c#L1395-L1413",
+          "version": "repo-lines-v1:sha256:aad410a2985f8eb453e7033290404615d8b6bf2d75e953251699d6e03870aa32:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgwZDVhNTBiZGI2MWRhODMxN2Y2ZmUxMTIwMjVhOTIwMmJkNzJmNTQ2NjExZDM3NWYyODRmZTI5NzU3ZjhjNjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk5OWJkZWZlZWFjYTYzNDBlMDI5MGRjODZlODg5Yzg5ZDVlMTg5YWE1YmE0NGI1ODViM2I3MDczNGY0YTYyZDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE2YWFjODg1ZDAyNzU0NjY5N2QwYWY4NzZkYjQwMWNkYzg0ZTM3MjJhNmMyZTc1ODVlNzNjYjc0NjJjM2Y1ZDUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_25d347cf13bf49b19b6b21c12552fcac",
+      "statement": "The last change of watched bytes is found by comparing them after each watchpoint hit and at each segment start, single-stepping only the segment that changed them.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/timetravel.c#L1415-L1421",
+          "version": "repo-lines-v1:sha256:ca5c8ce59c627754d53d92ba3699cbb754108f4704b1ed231a8925e0d684f292:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTg0NmU0OTUzM2Y2ZjYxMDkzMTJmN2ZmMzY4OWNkYjAzYTE0M2JmOGIwNGViZDg3YzNjOTcyMzEzN2MzMDkyYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjA3YzAyZGI4NjQ1ZmFlOGQ4NDM3MmFhOTczMmRlYzBjNjdlNTIzOGFlNGE2NjE2YmJjZDVhMzg4YWQ5M2ExMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDljZjRlMDRhYzI4NDUwNWVlMWQwNzA5ZDI0YmU2YmZiYTZkNTNkNTliZTk4ZDUwZTE2MmIwNjA3ZTE2NjVkMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGU3OTllYTZjZjRlYWM0YzcxYjQwZGU5ZTUwYjdjYjBkMDgxZTI2NDFmOWRlMzE5MWZmNDI0ZGFkZjM1NDRkNiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_1144bb96bfeb444c96f70bc3962af7a7",
+      "statement": "Watchpoints on shared memory are also armed at its other mappings.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/machine.c#L368-L383",
+          "version": "repo-lines-v1:sha256:c206639bf3827e1c76db74c299a795ee85b56e50ca5d73c7f1ac4e9b677e0070:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE5ZmQ3ZGI0NzAxMTM5ZTQxNWVjNWM4MjhjMmU4ODI4NDg0YjFmNzgzMmQ5MDA0MzU3ZTQ0MzQxOGZmMzM1ZjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiMWRmNDFiYThkZWRlZTRiNTM4YzNiNGFlZjFkMDVmYTcxZjBlYjlhN2EzMTZhMGQ1ZWQ2MjEyYjM5YTIyMzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjViMzA4N2QzNWRmZWQ5YTZlNGRiOTA5NmI1NTNjMzdlOTIzOWY5NzA5ODdmMTA5ZDliM2JkODRlMmQ4ZDI4NjAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_918a91e94a114f238efc60cc54c80ee6",
+      "statement": "Because nested KVM can bring back old debug registers on some Intel CPUs, the kernel shadows and restores them and forces an exit after setting them.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/machine.c#L306-L343",
+          "version": "repo-lines-v1:sha256:7c73469f8cdf9daab53eb38c6369b3afd459905aebc8bdc717af099c567733dd:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVjYjU3ZDZhNDRjZTllNWI1ZjUwY2FlZmNlMmRmYzYyMDJlOTRkOGQ0NDM1MTZhZTZhY2M0MjliNjBjNTViZTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY1ZmQ0ZGEyYmE5OTVmMWZkZWFkYzVmYjYyOTdiNDI2YjU0YzM1MTE1NGI2ZmMwMDI5MmM3ZWNmYjk1NDA1MDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZlNjY5YjcwZDBlYjdjMGMzMDAxNmFjZjZhZjU4YTU5NTNmZmZlMDljNzEyYmYwZGZjNjVkZjQxOWE1YjUxN2QifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_860d969968fb4b7eb5d8123b04182d8e",
+      "statement": "A replay that failed after debug registers were lost runs again within a limit of 8 tries, so that only a true divergence remains.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/timetravel.c#L697-L722",
+          "version": "repo-lines-v1:sha256:e33c2c6512836a0be7583f517ee65984f7f4b5e99cf2457e2045b9e15287dc88:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNjN2FkOTRjMjNhN2VlMzM0MjgwMGQ2OWJjYmFkYTVhZGIyY2ZjNWMwYmJlMjU2OWU0NDk4MzhlZGQ2ZmFlYWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNlZDUwZDAyM2VkNDM5ZDRiYWYzZWM4MjQ0NzU3OGRlNTJjNWEwODllZmQ4MmQ4NGNmZWVlMzM2MGQ1NTk2YmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzN2JmNWI3MDNmZjcwMDFmMGU4Njg2ZDY5ZDRjNThkZGY3NTA2YzRkZjhmNTQzMTZhZjNhNGMwYTM5M2FjOWIifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-23T21:27:38.085Z"
+  }
+}
