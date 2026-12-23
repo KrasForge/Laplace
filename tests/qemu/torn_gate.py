@@ -95,30 +95,35 @@ def inspect(work, name, disk):
 def cuts_of(work, name, what, size, ncuts, rng, full):
     """Record `what`, cut its writes `ncuts` times, and count the cuts that lost something."""
     disk, wlog = work / f"{name}.img", work / f"{name}.log-writes"
-    for f, n in ((disk, size), (wlog, 0)):
-        with open(f, "wb") as h:
-            h.truncate(n)
     drive = ["-blockdev", f"driver=blklogwrites,node-name=d0,file.driver=file,file.filename={disk},"
                           f"log.driver=file,log.filename={wlog}",
              "-device", "ide-hd,drive=d0,bus=ide.0"]
     rec = work / f"{name}.log"
-    subprocess.run(command(what, drive, rec), timeout=300, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    writes = read_log(wlog)
-    wlog.unlink()
-    total = sum(len(w) for _, w in writes)
-    commits, drops, n = [], [], 0
-    for at, data in writes:
-        if len(data) == SECTOR and data[504:508] == AB_MAGIC:
-            commits.append(n)
-            magic, _, slot = struct.unpack_from(SB_HEAD, data)
-            if magic == SB_MAGIC and slot == SB_NO_SLOT:
-                drops.append(n)
-        n += len(data)
-    # Start once two epochs are complete: before that nothing is recorded.
-    closed = [c for c in commits if c > total // 4]
-    drops = [c for c in drops if c > total // 4]
-    print(f"{name}: recorded {len(writes)} writes, {total} bytes, {len(commits)} superblock commits, "
-          f"{len(drops)} keyframes given up")
+    # A slow computer dirties less in an epoch: longer ones, until the disk has been full.
+    for longer in (1, 4, 16, 64) if full else (1,):
+        epochs = re.sub(r"interval=(\d+)", lambda m: f"interval={int(m[1]) * longer}", what)
+        for f, n in ((disk, size), (wlog, 0)):
+            with open(f, "wb") as h:
+                h.truncate(n)
+        subprocess.run(command(epochs, drive, rec), timeout=300, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        writes = read_log(wlog)
+        wlog.unlink()
+        total = sum(len(w) for _, w in writes)
+        commits, drops, n = [], [], 0
+        for at, data in writes:
+            if len(data) == SECTOR and data[504:508] == AB_MAGIC:
+                commits.append(n)
+                magic, _, slot = struct.unpack_from(SB_HEAD, data)
+                if magic == SB_MAGIC and slot == SB_NO_SLOT:
+                    drops.append(n)
+            n += len(data)
+        # Start once two epochs are complete: before that nothing is recorded.
+        closed = [c for c in commits if c > total // 4]
+        drops = [c for c in drops if c > total // 4]
+        print(f"{name}: recorded {len(writes)} writes, {total} bytes, {len(commits)} superblock commits, "
+              f"{len(drops)} keyframes given up")
+        if len(drops) >= 4:
+            break
     if len(closed) < 8 or (full and not drops):
         print(rec.read_text(errors="replace")[-2000:])
         print("[FAIL] too few commits recorded")
@@ -158,7 +163,7 @@ def main():
 
         # Six keyframes retained: the ring wraps.
         fail = cuts_of(work, "counter", "run=counter keyframes=6 stop_after=14 interval=5 exit", DISK_SIZE, ncuts, rng, False)
-        fail += cuts_of(work, "small", 'run="musl_bigmem resident 2 100000" keyframes=6 stop_after=60 interval=40 exit',
+        fail += cuts_of(work, "small", 'run="musl_bigmem resident 2 100000" keyframes=6 stop_after=60 interval=15 exit',
                         SMALL_DISK, ncuts, rng, True)
 
         # SIGKILL while it records.

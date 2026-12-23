@@ -58,7 +58,7 @@ def run_seed(seed, a, kernel=None):
     text = out.decode(errors="replace").replace("\r", "")
     m = STOP.search(text)
     # The program's own output: between the boot messages and the monitor's.
-    lines = [x for x in text.split("\n") if x and not re.match(r"(boot|timetravel|monitor|det|files|Laplace)\b", x)]
+    lines = [x for x in text.split("\n") if x and not re.match(r"(boot|timetravel|monitor|machine|det|files|Laplace)\b", x)]
     r = {"seed": seed, "stop": m[1] if m else "timeout" if late else "no stop",
          "epoch": int(m[2]) if m else None, "step": int(m[3]) if m else None, "console": "\n".join(lines),
          "unseeded": "is not its seed's" in text}

@@ -74,18 +74,21 @@ def search(rounds, more="", steps=12):
         m.close()
 
 
-def no_register_left():
+def no_register_left(rounds=4000000):
     """Search back over a recording with preemption points, all four breakpoints in use."""
-    m = tg.Machine(None, 'run="musl_spinner compute A 4000000","musl_spinner compute B 4000000" interval=10 keyframes=4', "256M")
+    m = tg.Machine(None, f'run="musl_spinner compute A {rounds}","musl_spinner compute B {rounds}" interval=10 keyframes=4', "256M")
     try:
         text = m.text()
+        interleaved = text.rfind("start") < text.find("done")
+        if not interleaved and rounds < 200000000:           # a fast computer: the first was done before the second began
+            return no_register_left(rounds * 4)
         places = [f"hbreak *{0x10000 + 64 * i:#x}" for i in range(4)]        # reached by nobody
         out = m.gdb(*places, "reverse-continue", "monitor where")
         # The start: of the oldest epoch that is kept (a slow computer records more of them).
         at, oldest = (re.search(rf"^{x} (\d+)", out, re.M) for x in ("position epoch", "window epochs"))
         back = (re.search(r"Reached end of recorded history|No more reverse-execution history", out) and
                 at and oldest and at[1] == oldest[1] and " step 0 insn 0" in out)
-        return text.rfind("start") < text.find("done"), back, out
+        return interleaved, back, out
     finally:
         m.close()
 
