@@ -62,7 +62,7 @@ TT_C := kernel/checkpoint.c kernel/snapshot_store.c kernel/checkpoint_extstate.c
         kernel/rewind.c kernel/rewind_sync.c kernel/reverse.c kernel/reverse_sync.c \
         kernel/revbreak.c kernel/revbreak_sync.c kernel/gdbstub.c kernel/gdbstub_sync.c \
         kernel/gdb_serial.c kernel/mcp.c kernel/mcp_sync.c kernel/mcp_server.c \
-        kernel/kstate_format.c kernel/page_store.c kernel/memfs.c kernel/iorec.c kernel/pmatch.c kernel/insn.c kernel/fuzz_proto.c kernel/simplan.c kernel/vdisk.c
+        kernel/kstate_format.c kernel/page_store.c kernel/memfs.c kernel/iorec.c kernel/pmatch.c kernel/insn.c kernel/insn_access.c kernel/fuzz_proto.c kernel/simplan.c kernel/vdisk.c
 
 KERNEL_C    := $(CORE_C) $(TT_C)
 KERNEL_OBJS := $(patsubst %.asm,$(KBUILD)/%.o,$(CORE_ASM)) \

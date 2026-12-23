@@ -81,6 +81,7 @@ jobs:
           gcc -I../include -Wall -o /tmp/t_iorec  test_iorec.c                ../kernel/iorec.c && /tmp/t_iorec
           gcc -I../include -Wall -o /tmp/t_pm     test_pmatch.c               ../kernel/pmatch.c && /tmp/t_pm
           gcc -I../include -Wall -o /tmp/t_insn   test_insn.c                 ../kernel/insn.c && /tmp/t_insn
+          gcc -iquote ../include -Wall -o /tmp/t_acc test_insn_access.c       ../kernel/insn.c && /tmp/t_acc
           gcc -I../include -Wall -o /tmp/t_fzp    test_fuzz_proto.c           ../kernel/fuzz_proto.c && /tmp/t_fzp
           python3 test_fuzz_proto_py.py
           python3 test_laplace_gateway.py

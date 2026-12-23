@@ -10,6 +10,8 @@ third corrupts a guard word.
      searches with `nopmu` land on the same instruction, and so do steps
      backward from it (a shorter trace: single steps are slow; both recordings
      are of one schedule seed, so they are the same).
+     The same with `sabotage=dr6`, which leaves DR6 empty at every 97th debug
+     trap, as KVM inside another hypervisor does now and then on some Intel CPUs.
   3. gdb takes debug registers for itself (library events), so its searches may
      need all four, over a recording that is full of preemption points: none is
      left for those, and the replay has to find them by stepping.
@@ -115,11 +117,13 @@ def main():
         full, idle = pool.submit(no_register_left), pool.submit(idle_first)
         big = pool.submit(search, 1000000, steps=2)     # each runs the segment again
         short, stepped = pool.submit(search, 20000, "sched_seed=1"), pool.submit(search, 20000, "sched_seed=1 nopmu")
-        big, short, stepped = big.result(), short.result(), stepped.result()
+        silent = pool.submit(search, 20000, "sched_seed=1 nopmu sabotage=dr6")
+        big, short, stepped, silent = big.result(), short.result(), stepped.result(), silent.result()
         interleaved, reached, out = full.result()
         idle = idle.result()
     print(f"  10M+ instructions: {big['pos']}, MCP {big['mcp_s']:.3f} s, gdb {big['gdb_s']} s")
-    for name, r in (("the long trace", big), ("a short one", short), ("a short one without counters", stepped)):
+    for name, r in (("the long trace", big), ("a short one", short), ("a short one without counters", stepped),
+                    ("a short one with DR6 empty at times", silent)):
         check(r["pos"][3] is not None and lo < r["pos"][3] < lo + size, f"{name}: MCP finds the store in put")
         check(r["gdb"] == (r["back"][0][2], r["pos"][3]), f"{name}: gdb finds the same one")
         if r["gdb"] != (r["back"][0][2], r["pos"][3]):
@@ -132,6 +136,10 @@ def main():
     check(same, "positions are the same with the counter and by single steps")
     if not same:
         print(short, stepped, sep="\n")
+    same = all(silent[k] == stepped[k] for k in ("pos", "back", "last"))
+    check(same, "and when every 97th debug trap does not say what it is for")
+    if not same:
+        print(silent, stepped, sep="\n")
     check(interleaved, "two loops preempt each other")
     check(reached, "with all four debug registers in use, a search runs back over them to the start")
     if not reached:

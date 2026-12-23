@@ -224,6 +224,8 @@ static void parse_cmdline(const char* cmd) {
             kio_sabotage(KIO_SABOTAGE_CLOCK);
         } else if (len == 16 && strncmp(tok, "sabotage=entropy", 16) == 0) {
             kio_sabotage(KIO_SABOTAGE_ENTROPY);
+        } else if (len == 12 && strncmp(tok, "sabotage=dr6", 12) == 0) {
+            machine_sabotage_dr6();
         }
     }
     if (g_opts.interval == 0) g_opts.interval = 1;

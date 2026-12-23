@@ -28,6 +28,7 @@
 #include "core/files.h"
 #include "core/clock.h"
 #include "core/preempt.h"
+#include "insn_access.h"
 #include "core/det.h"
 #include "core/fuzz.h"
 #include "iorec.h"
@@ -104,6 +105,7 @@ static bool           g_owed_trap;
 static bool           g_user_tf;         /* the program's own trap flag */
 static bool           g_our_tf;          /* the one in the CPU is ours, theirs or not */
 static uint64_t       g_step_from;       /* the instruction a single step runs */
+static insn_regs_t    g_step_regs;       /*   and the registers before it */
 static uint32_t       g_over_pid;
 static uint64_t       g_over_rip;
 
@@ -387,8 +389,78 @@ static void load_hwbps(const process_t* p) {
     if (deferred && !g_pm_deferred) arm_point_now();   /* the overflow came meanwhile */
 }
 
-static void step_over(trap_frame_t* f) {
+/* The next instruction to run is a single step's. */
+static void step_begins(const trap_frame_t* f) {
+    const lp_arch_t* a = proc_arch(g_cur);
     g_step_from = f->rip;
+    g_step_regs = (insn_regs_t){ f->rip, { f->rax, f->rcx, f->rdx, f->rbx, f->rsp, f->rbp, f->rsi, f->rdi,
+                                           f->r8, f->r9, f->r10, f->r11, f->r12, f->r13, f->r14, f->r15 },
+                                 a->fs_base, a->gs_base };
+}
+
+static bool read_user(void* ctx, uint64_t va, void* to, uint32_t n) {
+    (void)ctx;
+    return uaccess_read(g_cur->address_space, va, to, n);
+}
+
+/* The test of debug_cause: every 97th #DB says nothing. */
+static bool g_sabotage_dr6;
+void machine_sabotage_dr6(void) { g_sabotage_dr6 = true; }
+
+/* What a #DB from user mode is for: DR6, cleared for the next one. KVM inside
+ * another hypervisor leaves it empty at some traps on some Intel CPUs (Xeon
+ * 8573C and 6973P-C: at 20 to 250 in a million), and a step not counted is a
+ * wrong position, a breakpoint not taken a replay that runs past its preemption
+ * point. The trap itself always comes, so what it is for can be worked out. */
+static uint64_t debug_cause(const trap_frame_t* f) {
+    static uint32_t traps;
+    static bool told;
+    uint64_t raw = read_dr6(), dr7;
+    write_dr(6, 0);
+    if (g_sabotage_dr6 && ++traps % 97 == 0) raw &= ~0x400FULL;
+    if (raw & 0x400F) return raw;
+    bool stepping = g_our_tf || (f->rflags & RFLAGS_TF);
+    uint64_t exec = 0, data = 0;
+    __asm__ volatile("mov %%dr7, %0" : "=r"(dr7));
+    for (int i = 0; i < MACHINE_MAX_HWBP; i++) {
+        if (!(dr7 & (1ULL << (i * 2)))) continue;
+        if ((dr7 >> (16 + i * 4)) & 3) data |= 1ULL << i;
+        else if (read_dr(i) == f->rip) exec |= 1ULL << i;
+    }
+    uint8_t op = 0;
+    /* At the preemption point's breakpoint it is that: an INT1 before it would
+     * have ended the segment in the recording. */
+    bool point = g_pm_slot >= 0 && (exec & (1ULL << g_pm_slot));
+    if (!point && (!stepping || g_step_from == f->rip - 1) &&
+        uaccess_read(g_cur->address_space, f->rip - 1, &op, 1) && op == 0xF1) {
+        return raw;                                             /* INT1 sets nothing */
+    }
+    uint64_t cause = 0;
+    if (stepping && (f->rip != g_step_from || f->rcx != g_step_regs.r[1] || !exec)) {
+        /* The instruction ran. A breakpoint where it leads traps by itself. */
+        cause = 1ULL << 14;
+        for (int i = 0; i < MACHINE_MAX_HWBP; i++) {
+            static const uint8_t bytes[4] = { 1, 2, 8, 4 };
+            if (!(data & (1ULL << i))) continue;
+            uint32_t how = (uint32_t)(dr7 >> (16 + i * 4)) & 15;
+            if (insn_touches(&g_step_regs, read_user, 0, read_dr(i), bytes[how >> 2], (how & 3) == 1)) cause |= 1ULL << i;
+        }
+    } else if (exec && (!data || point)) {
+        cause = exec;                                           /* before the instruction */
+    } else {
+        /* A watchpoint, and which instruction ran before is not known: of
+         * several, all may be it. */
+        cause = data;
+    }
+    if (cause && !told) {
+        told = true;
+        kprintf("machine: DR6 is empty at some debug traps here (a hypervisor's fault): worked out from the instruction\n");
+    }
+    return raw | cause;
+}
+
+static void step_over(trap_frame_t* f) {
+    step_begins(f);
     f->rflags |= RFLAGS_RF;
     if (!g_rf_per_block) {
         g_rf_over = true;
@@ -461,7 +533,7 @@ static void load_current(trap_frame_t* f) {
     ctx_to_frame(&g_cur->context, f);
     g_user_tf = (f->rflags & RFLAGS_TF) != 0;
     g_our_tf = false;
-    g_step_from = f->rip;
+    step_begins(f);
     fpu_switch_to(g_cur);
     if (g_seg_owner != g_cur) machine_load_segment_bases(g_cur);
     vmm_switch_address_space(g_cur->address_space);
@@ -1545,7 +1617,6 @@ static bool program_trap(const trap_frame_t* f, uint64_t dr6) {
     if (op == 0x9D && f->rip == g_step_from + 1 && uaccess_read(g_cur->address_space, f->rsp - 8, &flags, 8)) {
         g_user_tf = (flags & RFLAGS_TF) != 0;
     }
-    g_step_from = f->rip;
     return own;
 }
 
@@ -1592,7 +1663,7 @@ static void ic_check(trap_frame_t* f) {
     }
     if (!g_our_tf) g_user_tf = (f->rflags & RFLAGS_TF) != 0;
     g_stepping = g_our_tf = true;
-    g_step_from = f->rip;
+    step_begins(f);
     f->rflags |= RFLAGS_TF;
 }
 
@@ -1601,8 +1672,7 @@ static void ic_check(trap_frame_t* f) {
  * program's own. */
 typedef enum { DB_RESUME, DB_POINT, DB_PROGRAM } on_debug_t;
 static on_debug_t on_debug(trap_frame_t* f) {
-    uint64_t raw = read_dr6();
-    write_dr(6, 0);
+    uint64_t raw = debug_cause(f);
     bool stepped = (raw & (1ULL << 14)) != 0;
     bool pm_hit = g_pm_slot >= 0 && (raw & (1ULL << g_pm_slot)) != 0;
     /* Only enabled breakpoints count: B0-B3 may report matches that DR7
@@ -1610,7 +1680,7 @@ static on_debug_t on_debug(trap_frame_t* f) {
     uint64_t dr6 = (raw & ~0xFULL) | (raw & g_dr_enabled);
     uint64_t from = g_step_from;
     g_owed_trap = program_trap(f, raw);
-    g_step_from = f->rip;
+    step_begins(f);
     bool skip = false;
     bool whole = stepped && !mid_string(from, f->rip);
     if (stepped) {
@@ -1735,10 +1805,9 @@ static bool preemption_point_here(trap_frame_t* f) {
 /* Recording a seeded run, a single step of user code. True: the machine enters
  * here; *vector says as what. */
 static bool det_debug(trap_frame_t* f, uint64_t* vector) {
-    uint64_t raw = read_dr6(), from = g_step_from;
-    write_dr(6, 0);
+    uint64_t raw = debug_cause(f), from = g_step_from;
     bool own = program_trap(f, raw);
-    g_step_from = f->rip;
+    step_begins(f);
     bool end = (raw & (1ULL << 14)) && det_stepped(g_cur, from);
     if (own) return true;
     if (end) {
@@ -1767,7 +1836,7 @@ void trap_dispatch(trap_frame_t* f) {
     if (g_mode == MACHINE_LIVE && det_on() && (f->cs & 3) == 3 && !g_det_tf && det_near()) {
         if (!g_our_tf) g_user_tf = (f->rflags & RFLAGS_TF) != 0;
         g_det_tf = g_our_tf = true;
-        g_step_from = f->rip;
+        step_begins(f);
         f->rflags |= RFLAGS_TF;
     }
 }
@@ -1791,7 +1860,7 @@ static void dispatch(trap_frame_t* f) {
                     trap_frame_t* u = from_user ? f : frame_slot();
                     g_user_tf = (u->rflags & RFLAGS_TF) != 0;
                     g_our_tf = true;
-                    g_step_from = u->rip;
+                    step_begins(u);
                     u->rflags |= RFLAGS_TF;
                 }
             }

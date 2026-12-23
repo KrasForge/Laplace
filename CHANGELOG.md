@@ -18,6 +18,10 @@
   replays byte-exact (`tools/laplace-bundle`). Superblocks have two copies, so a
   power cut inside a commit leaves the keyframe before it. **A disk recorded by
   an earlier version is not read.**
+- Positions and replays stay right where a hypervisor leaves DR6 empty at some
+  debug traps (KVM inside another one, seen on Xeon 8573C and 6973P-C): what the
+  trap was for is worked out from the instruction. Before, steps went uncounted
+  and a replay could run past a preemption point.
 - `sched_seed=` makes a run a function of a seed, and `tools/laplace-seeds`
   searches for one that breaks a program (#283).
 - Dynamically linked C++, Rust, CPython, and JVM programs record and replay
