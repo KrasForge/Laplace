@@ -74,7 +74,7 @@ USER_ELFS  := $(patsubst %,$(UBUILD)/%.elf,$(USER_PROGS))
 
 # Linux programs (#238): plain C built against musl, unmodified.
 MUSL_CC     ?= musl-gcc
-LINUX_PROGS := hello sysprobe vmprobe bigmem fileprobe inputprobe sleeper forkexec sigprobe spinner threads benchcpu benchalloc pipeline httpd netloop wiped antidebug loaders fuzzhttp
+LINUX_PROGS := hello sysprobe vmprobe bigmem fileprobe inputprobe sleeper forkexec sigprobe spinner threads benchcpu benchalloc pipeline httpd netloop wiped antidebug loaders fuzzhttp fuzzmaze
 LINUX_ELFS  := $(patsubst %,$(UBUILD)/musl_%.elf,$(LINUX_PROGS))
 UCFLAGS := -m64 $(ISA) -std=gnu11 -O2 -g -ffreestanding -fno-pic -fno-pie \
            -fno-stack-protector -fno-omit-frame-pointer \
@@ -109,6 +109,28 @@ $(UBUILD)/%.elf: user/laplace/%.c user/laplace/ulib.h include/laplace/syscalls.h
 	@mkdir -p $(dir $@)
 	$(CC) $(UCFLAGS) -c $< -o $(UBUILD)/$*.o
 	$(LD) $(ULDFLAGS) -o $@ $(UBUILD)/$*.o
+
+# Fuzz targets (#269): built with coverage instrumentation and the shim in
+# user/fuzzcov/, which is not instrumented itself.
+COV_FLAGS := -fsanitize-coverage=trace-pc
+
+$(UBUILD)/laplace_cov.o: user/fuzzcov/laplace_cov.c user/fuzzcov/laplace_cov.h
+	@mkdir -p $(dir $@)
+	$(CC) $(UCFLAGS) -c $< -o $@
+
+$(UBUILD)/heisenbug.elf: user/laplace/heisenbug.c user/laplace/ulib.h include/laplace/syscalls.h \
+                         include/laplace/fuzz.h user/laplace/user.ld $(UBUILD)/laplace_cov.o
+	$(CC) $(UCFLAGS) $(COV_FLAGS) -c $< -o $(UBUILD)/heisenbug.o
+	$(LD) $(ULDFLAGS) -o $@ $(UBUILD)/heisenbug.o $(UBUILD)/laplace_cov.o
+
+$(UBUILD)/musl_laplace_cov.o: user/fuzzcov/laplace_cov.c user/fuzzcov/laplace_cov.h
+	@mkdir -p $(dir $@)
+	$(MUSL_CC) $(ISA) -O2 -fno-stack-protector -c $< -o $@
+
+$(UBUILD)/musl_fuzzmaze.elf: user/linux/fuzzmaze.c $(UBUILD)/musl_laplace_cov.o
+	@mkdir -p $(dir $@)
+	$(MUSL_CC) $(ISA) -static -O2 -g $(COV_FLAGS) -c $< -o $(UBUILD)/musl_fuzzmaze.o
+	$(MUSL_CC) $(ISA) -static -o $@ $(UBUILD)/musl_fuzzmaze.o $(UBUILD)/musl_laplace_cov.o
 
 $(UBUILD)/musl_%.elf: user/linux/%.c
 	@mkdir -p $(dir $@)
@@ -187,6 +209,7 @@ test: all selftest
 	bash tests/qemu/threads_gate.sh
 	bash tests/qemu/fuzz_gate.sh
 	python3 tests/qemu/fuzz_shm_gate.py
+	python3 tests/qemu/fuzz_driver_gate.py
 	python3 tests/qemu/console_gate.py
 	python3 tests/qemu/net_gate.py
 	python3 tests/qemu/targets_gate.py

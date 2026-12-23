@@ -6,6 +6,15 @@
   HTTP, mutual TLS, bearer token) for agents on another machine; the serial
   port itself has no access control. `laplace-run` takes `GDB_HOST`.
 
+- Coverage-guided fuzzing with nothing but gcc, python3, and qemu (#269): a
+  coverage shim for `-fsanitize-coverage=trace-pc` / `trace-pc-guard` targets
+  (`user/fuzzcov/`), kernel-entry edges for uninstrumented ones, and
+  `tools/laplace-fuzz`, a reference driver with a corpus queue, byte, schedule,
+  and entropy mutations, AFL-style novelty, and a crash minimizer. It finds the
+  planted heisenbug from an empty test case, and writes a crash bundle only after
+  its disk image replays byte-exact on a cold boot. The heisenbug is a fuzz
+  target when the machine is fuzzing; otherwise it runs as before.
+
 - A host fuzz driver talks to Laplace over a shared-memory region on stock QEMU
   (`ivshmem-plain`, #268): a control header with run/done sequence numbers, the
   test case as a **fuzz-case.v1** (payload plus clock, entropy, preemption, and

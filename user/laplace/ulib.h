@@ -6,6 +6,8 @@
 
 #include <stdint.h>
 #include "laplace/syscalls.h"
+#include "laplace/fuzz.h"
+#include "../fuzzcov/laplace_cov.h"
 
 static inline long lp_syscall3(long n, long a, long b, long c) {
     long ret;
@@ -30,6 +32,11 @@ static inline void sys_random(void* buf, unsigned long len) {
     lp_syscall3(SYS_RANDOM, (long)buf, (long)len, 0);
 }
 static inline void sys_break(long code) { lp_syscall3(SYS_BREAK, code, 0, 0); }
+/* In-RAM fuzzing (#267, include/laplace/fuzz.h): < 0 when not fuzzing. */
+static inline long sys_fuzz_snapshot(void* buf, unsigned long cap, void* cov) {
+    return lp_syscall3(SYS_FUZZ_SNAPSHOT, (long)buf, (long)cap, (long)cov);
+}
+static inline void sys_fuzz_done(long status) { lp_syscall3(SYS_FUZZ_DONE, status, 0, 0); }
 
 static inline unsigned long u_strlen(const char* s) {
     unsigned long n = 0;
