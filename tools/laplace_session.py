@@ -162,7 +162,8 @@ class Session:
             self.gdb, self.mcp = self.path("gdb.sock"), self.path("mcp.sock")
             if debug and len(os.fsencode(self.mcp)) > SOCKET_MAX:
                 raise SessionError(f"{self.dir}: too long a path for a Unix socket; choose a shorter --dir")
-            self._image([(program, inside), *closure(program), *files])
+            self.files = [(program, inside), *closure(program), *files]
+            self._image(self.files)
             with open(self.disk, "wb") as f:
                 f.truncate(1 << 30)
             self.memory = memory
@@ -200,6 +201,15 @@ class Session:
                               stderr=subprocess.PIPE, text=True)
         if made.returncode:
             raise SessionError("the seed image could not be made: " + made.stderr[-300:])
+
+    def sysroot(self):
+        """The machine's files again as a directory, for gdb: through the serial port, libc alone takes seconds."""
+        root = self.path("sysroot")
+        for here, inside in self.files:
+            to = os.path.join(root, inside.lstrip("/"))
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            shutil.copyfile(here, to)
+        return root
 
     def text(self):
         try:

@@ -252,11 +252,14 @@ class Machine:
 
 class Opened:
     """A program recorded in a machine of its own, stopped where it faulted or ended."""
-    path = sysroot = None                                   # no bundle; gdb asks the machine for the files
+    path = None                                             # no bundle
 
-    def __init__(self, session, stop, seed, bad):
+    def __init__(self, session, stop, seed, bad, alone):
         self.session, self.stop, self.seed, self.bad = session, stop, seed, bad
-        self.gdb_port, self.files = session.gdb, {"disk": session.disk, "programs": []}
+        self.gdb_port, self.files, self.sysroot = session.gdb, {"disk": session.disk, "programs": []}, None
+        if alone:                                           # otherwise gdb asks the machine for each program's files
+            self.sysroot = session.sysroot()
+            self.files["programs"] = [self.sysroot + session.files[0][1]]
 
     def close(self):
         self.session.close()
@@ -574,7 +577,7 @@ class Host:
                                           "it hangs, or needs stop_after")
                 bad = not ls.good_stop(stop["stop"], after)
                 if bad or seeds is None or seed == seeds[1]:
-                    return Opened(session, stop, seed, bad)
+                    return Opened(session, stop, seed, bad, not beside)
             except BaseException:
                 session.close()
                 raise
