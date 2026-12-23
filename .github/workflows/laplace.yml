@@ -88,6 +88,7 @@ jobs:
           gcc -I../include -Wall -o /tmp/t_plan   test_simplan.c              ../kernel/simplan.c && /tmp/t_plan
           gcc -I../include -Wall -o /tmp/t_vdisk  test_vdisk.c                ../kernel/vdisk.c ../kernel/memfs.c ../kernel/kstate_format.c ../kernel/snapshot_store.c && /tmp/t_vdisk
           python3 test_bundle.py
+          python3 test_session.py
           python3 test_aether.py
           gcc -I../include -Wall -o /tmp/t_rd     test_replay_driver.c        ../kernel/replay_driver.c ../kernel/replay_engine.c && /tmp/t_rd
           gcc -I../include -Wall -o /tmp/t_ds     test_divergence_scan.c      ../kernel/divergence_scan.c ../kernel/divergence.c && /tmp/t_ds
@@ -249,6 +250,9 @@ jobs:
       - name: A schedule seed finds an ABA race, the same one each time (#283)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'bundles' }}
         run: python3 tests/qemu/seed_gate.py
+      - name: A session per program over Unix sockets, its replay receipt, and a check of the repair (#265, #266)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'bundles' }}
+        run: LAPLACE_SLOWER=4 python3 tests/qemu/session_gate.py
       - name: watch_last_write and gdb agree over millions of instructions (#284)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'debugger' }}
         run: python3 tests/qemu/lastwrite_gate.py

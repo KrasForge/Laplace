@@ -35,6 +35,8 @@ Start with the root [`README.md`](../README.md) for the project overview and the
 - [Schedule seeds (how-to)](testing/schedule-seeds.md) find a race by trying
   seeds, and have it again every time.
 - [Recording bundles](bundle.md) a recording as one file.
+- [One program in a machine of its own (how-to)](testing/sessions.md): record it,
+  debug it, and check the repair.
 - [Driving time-travel from an MCP client (how-to)](testing/mcp-server.md) list
   checkpoints and drive rewind / reverse execution as JSON-RPC tools an agent can
   call.

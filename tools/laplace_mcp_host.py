@@ -6,7 +6,7 @@ front of it, for tools/laplace-mcp (stdio) and tools/laplace-gateway (HTTPS):
   - it relays the kernel's tools;
   - it adds the tools that need files or symbols on the host: load_bundle,
     verify_bundle_determinism, continue_reverse, inspect_backtrace,
-    evaluate, read_memory_and_regs, read_spill;
+    evaluate, read_memory_and_regs, export_replay_receipt, read_spill;
   - no result is larger than LIMIT bytes. A longer one goes to a file, and the
     client gets its beginning and an id to read the rest with, in pages.
 
@@ -15,6 +15,7 @@ under a private directory, its kernel runs in QEMU without a network card, its
 ports are on 127.0.0.1, and gdb loads no scripts from it.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -59,6 +60,47 @@ class ToolError(Exception):
     pass
 
 
+CRC32C = []
+for _n in range(256):
+    for _ in range(8):
+        _n = _n >> 1 ^ (0x82F63B78 if _n & 1 else 0)
+    CRC32C.append(_n)
+
+
+def crc32c(data):
+    crc = 0xFFFFFFFF
+    for b in data:
+        crc = crc >> 8 ^ CRC32C[(crc ^ b) & 0xFF]
+    return crc ^ 0xFFFFFFFF
+
+
+def newest_superblock(disk):
+    """(epoch, checksum) of the superblock of the newest keyframe on a recording's disk, or None. The label in
+    sector 0 (tt_label_t) gives the layout; each keyframe's region starts with two copies of its superblock, of
+    which the valid one with the higher number counts (include/ab_superblock.h, include/snapshot_store.h)."""
+    def word(data, at, size=4):
+        return int.from_bytes(data[at:at + size], "little")
+    with open(disk, "rb") as f:
+        label, found = f.read(512), []
+        if label[:8] != b"LLAPACE1" or not 1 <= word(label, 12) <= 4096:
+            return None
+        base, step = word(label, 24) + 4, 2 + 2 * word(label, 16)       # KF_INDEX_SECTORS, region_sectors
+        for i in range(word(label, 12)):
+            f.seek((base + i * step) * 512)
+            both = f.read(1024)
+            good = [c for c in (both[:512], both[512:]) if c[504:508] == b"LAB2" and word(c, 508) == crc32c(c[:508])]
+            if good:
+                now = max(good, key=lambda c: word(c, 496, 8))
+                if word(now, 12) <= 1:                                  # active_slot: it holds a keyframe
+                    found.append((word(now, 16, 8), f"{word(now, 508):#010x}"))
+    return max(found) if found else None
+
+
+def superblock_crc(disk):
+    newest = newest_superblock(disk)
+    return newest and newest[1]
+
+
 def schema(required=(), **props):
     return {"type": "object", "properties": props, "required": list(required)}
 
@@ -84,14 +126,27 @@ def free_ports(n):
     return ports
 
 
+def connect(host, port):
+    if port is not None:
+        return socket.create_connection((host, port), 10)
+    s = socket.socket(socket.AF_UNIX)
+    try:
+        s.settimeout(10)
+        s.connect(host)
+    except BaseException:
+        s.close()
+        raise
+    return s
+
+
 class Link:
-    """The kernel's MCP port: one request at a time."""
+    """The kernel's MCP port: one request at a time. With port None, host is the path of a Unix socket."""
 
     def __init__(self, host, port, timeout=1800.0, wait=10.0):
         deadline = time.monotonic() + wait
         while True:
             try:
-                self.sock = socket.create_connection((host, port), 10)
+                self.sock = connect(host, port)
                 break
             except OSError:
                 if time.monotonic() >= deadline:
@@ -218,6 +273,9 @@ HOST_TOOLS = [
     ("read_memory_and_regs", "A thread's general registers and, with addr, up to 256 bytes of its memory, at the current "
      "position.", schema(pid={"type": "integer", "description": "a thread id; default: the current one"}, addr=NUM,
                          len={"type": "integer"})),
+    ("export_replay_receipt", "A receipt of the recording as JSON, for a validator: where the machine is and why it "
+     "stopped, a hash of the current thread's registers, how many epochs replay byte-exact (all are replayed), and the "
+     "checksum of the newest keyframe's superblock on the disk (null where this server does not have the disk).", schema()),
     ("read_spill", "More of a result that was too long to return: a page of it, from a byte offset.",
      schema(["id"], id={"type": "string"}, offset={"type": "integer"})),
 ]
@@ -226,12 +284,13 @@ HOST_TOOLS = [
 class Host:
     """An MCP server. handle(message) gives the reply, or None."""
 
-    def __init__(self, link=None, gdb=None, bundles=None, notify=None, extra=()):
-        """link: a machine that runs already, and gdb: its gdb port. bundles:
+    def __init__(self, link=None, gdb=None, bundles=None, notify=None, extra=(), disk=None):
+        """link: a machine that runs already, gdb: its gdb port or Unix socket, disk: its disk image. bundles:
         the only directory bundles are read from (None: any path; "" : none,
         load_bundle is off). notify(message): sends one to the client. extra:
         more tools, as (name, description, schema, function(host, args))."""
         self.link, self.gdb_port, self.bundles, self.notify = link, gdb, bundles, notify
+        self.disk = disk
         self.dir = tempfile.mkdtemp(prefix="laplace-mcp-")
         self.machine = None
         self.spills = 0
@@ -428,7 +487,7 @@ class Host:
             self.link.close()
         if self.machine:
             self.machine.close()
-        self.machine, self.link, self.gdb_port = new, link, new.gdb_port
+        self.machine, self.link, self.gdb_port, self.disk = new, link, new.gdb_port, new.files["disk"]
         if self.notify:
             self.notify({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
         man = new.manifest
@@ -468,7 +527,8 @@ class Host:
             if len(self.machine.files["programs"]) == 1:
                 argv.append(self.machine.files["programs"][0])
         argv += ["-ex", "python exec(%r)" % LIBSTDCXX]
-        argv += ["-ex", f"target remote 127.0.0.1:{self.gdb_port}", "-ex", "echo \\n@@@\\n"]
+        argv += ["-ex", "target remote " + (self.gdb_port if isinstance(self.gdb_port, str) else f"127.0.0.1:{self.gdb_port}"),
+                 "-ex", "echo \\n@@@\\n"]
         for c in commands:
             argv += ["-ex", c]
         r = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -564,6 +624,22 @@ except gdb.error as e:
         if not 1 <= n <= 256:
             raise ToolError("len: 1 to 256")
         return regs + "\n" + self.ask_kernel("read_memory", pid=pid, addr=number(args, "addr"), len=n)
+
+    def tool_export_replay_receipt(self, args):
+        at = self.ask_kernel("where")
+        here = {k: int(v, 0) for k, v in re.findall(r"\b(epoch|offset|insn|pid|rip)=(0x[0-9a-f]+|\d+)", at)}
+        stop = re.search(r"\bstop=(.*?)(?: \(end of the recording\))?$", at.splitlines()[0])
+        regs = self.ask_kernel("get_registers", pid=here["pid"]) if here.get("pid") else None
+        text, _ = self._call("verify_replay", {})
+        verdict = re.search(r"epochs_checked=(\d+) epochs_diverged=(\d+)", text)
+        if not verdict:
+            raise ToolError(text)
+        return json.dumps({
+            "schema": "laplace.replay-receipt-v1", "stop_reason": stop[1] if stop else None, "pid": here.get("pid"),
+            "epoch": here["epoch"], "step": here["offset"], "insn": here["insn"], "rip": f"{here.get('rip', 0):#x}",
+            "registers_hash": hashlib.sha256(regs.encode()).hexdigest() if regs is not None else None,
+            "epochs_checked": int(verdict[1]), "epochs_diverged": int(verdict[2]),
+            "disk_superblock_crc": superblock_crc(self.disk) if self.disk else None}, indent=1)
 
     def tool_read_spill(self, args):
         name = args.get("id")

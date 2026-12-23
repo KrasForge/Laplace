@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `tools/laplace-session` records one program of the host in a machine of its
+  own, with gdb and MCP on Unix sockets instead of ports, and leaves nothing
+  behind (#265). `tools/laplace-mcp` takes `--unix-socket`.
+- `export_replay_receipt` (MCP) gives the state of a recording as JSON (#266).
+  `tools/laplace-check` runs a program under several schedule seeds and says
+  whether it still fails.
+- The stop text of a last process that ends with another status than 0 names it
+  (`... and is exiting with status 3`).
+
 - `tools/laplace-gateway` serves the machine's MCP port over HTTPS (Streamable
   HTTP, mutual TLS, bearer token) for agents on another machine; the serial
   port itself has no access control. `laplace-run` takes `GDB_HOST`.
