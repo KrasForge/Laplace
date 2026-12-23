@@ -77,6 +77,8 @@ static uint64_t       g_dr_enabled;      /* DR6 B0-B3 bits of the slots DR7 enab
 static int            g_dr_bp[MACHINE_MAX_HWBP];     /* the breakpoint each is for */
 static uint64_t       g_dr_addr[MACHINE_MAX_HWBP];   /* and where */
 
+static bool           g_dr_settle;       /* Intel and KVM: an exit follows each access to the registers */
+
 /* #245: the slot of the armed preemption point's breakpoint (-1: none), and
  * single-stepping the whole segment for it (no slot free). */
 static int            g_pm_slot = -1;
@@ -146,6 +148,9 @@ static uint64_t g_trace_bad_step;
 /* ---- Accessors ---- */
 
 void machine_init(void) {
+    uint32_t r[4];
+    cpu_cpuid(0, 0, r);
+    g_dr_settle = r[1] == 0x756E6547 && pmu_hypervisor()[0] == 'K' && pmu_hypervisor()[3] == 'K';    /* "Genu"ineIntel */
     g_rf_per_block = cpu_probe_rf_lingers();
     kprintf("boot: breakpoints are stepped over with %s\n",
             g_rf_per_block ? "RF and a single step (RF alone misses hits here, as on QEMU 8's TCG)" : "RF");
@@ -298,12 +303,38 @@ void machine_clear_hwbps(void) {
     g_hwbp_armed = false;
 }
 
+/* KVM inside another hypervisor can bring back an older copy of DR0-3 and DR6
+ * on some Intel CPUs (Xeon 8573C and 6973P-C). KVM leaves the registers in the
+ * CPU from the guest's access to them until its next exit and keeps what it
+ * finds there; at some exits by a debug trap or a page fault that is what they
+ * held before. A breakpoint is then at its old address, and a replay runs past
+ * its preemption point. So: what they should hold is kept here, every debug trap puts it
+ * back, and after an access an exit of our own (CPUID, at which this was never
+ * seen) comes before the program runs. */
+static uint64_t g_dr[MACHINE_MAX_HWBP];
+
+static void set_dr(int slot, uint64_t addr) {
+    g_dr[slot] = addr;
+    write_dr(slot, addr);
+}
+
+static void restore_drs(void) {
+    for (int i = 0; i < MACHINE_MAX_HWBP; i++) {
+        if (read_dr(i) != g_dr[i]) write_dr(i, g_dr[i]);
+    }
+}
+
+static void settle_drs(void) {
+    uint32_t r[4];
+    if (g_dr_settle) cpu_cpuid(0, 0, r);
+}
+
 static void enable_slot(int slot, int bp, uint64_t addr, uint64_t* dr7) {
     const machine_hwbp_t* b = &g_hwbp[bp];
     uint64_t rw = b->kind & 3;
     uint64_t ln = b->len == 8 ? 2 : b->len == 4 ? 3 : b->len == 2 ? 1 : 0;
     if (rw == 0) ln = 0;
-    write_dr(slot, addr);
+    set_dr(slot, addr);
     *dr7 |= (1ULL << (slot * 2));                      /* local enable */
     *dr7 |= (rw | (ln << 2)) << (16 + slot * 4);
     g_dr_enabled |= 1ULL << slot;
@@ -343,7 +374,7 @@ static void arm_point(const process_t* p, uint64_t* dr7) {
     if (g_mode != MACHINE_REPLAY || g_pm_slot >= 0 || !preempt_armed_for(p, &rip)) return;
     for (int i = 0; i < MACHINE_MAX_HWBP; i++) {
         if (g_dr_enabled & (1ULL << i)) continue;
-        write_dr(i, rip);
+        set_dr(i, rip);
         *dr7 |= 1ULL << (i * 2);                    /* execution, length 1 */
         g_pm_slot = i;
         break;
@@ -356,6 +387,7 @@ static void arm_point_now(void) {
     __asm__ volatile("mov %%dr7, %0" : "=r"(dr7));
     arm_point(g_cur, &dr7);
     write_dr(7, dr7);
+    settle_drs();
 }
 
 /* Program DR0-3/DR7 for the process about to run (breakpoints are per pid),
@@ -373,7 +405,7 @@ static void load_hwbps(const process_t* p) {
          * (#228). The addresses are cleared too: a CPU may flag a matching
          * breakpoint in DR6 even when DR7 does not enable it. */
         write_dr(7, 0);
-        for (int i = 0; i < MACHINE_MAX_HWBP; i++) write_dr(i, 0);
+        for (int i = 0; i < MACHINE_MAX_HWBP; i++) set_dr(i, 0);
     } else {
         for (int i = 0; i < MACHINE_MAX_HWBP; i++) {
             const machine_hwbp_t* b = &g_hwbp[i];
@@ -386,6 +418,7 @@ static void load_hwbps(const process_t* p) {
     if (!deferred) arm_point(p, &dr7);
     write_dr(6, 0);
     write_dr(7, dr7);
+    if (dr7) settle_drs();
     if (deferred && !g_pm_deferred) arm_point_now();   /* the overflow came meanwhile */
 }
 
@@ -403,21 +436,25 @@ static bool read_user(void* ctx, uint64_t va, void* to, uint32_t n) {
     return uaccess_read(g_cur->address_space, va, to, n);
 }
 
-/* The test of debug_cause: every 97th #DB says nothing. */
+/* The test of debug_cause: at every 97th #DB the debug registers are as before
+ * breakpoints were set. */
 static bool g_sabotage_dr6;
 void machine_sabotage_dr6(void) { g_sabotage_dr6 = true; }
 
-/* What a #DB from user mode is for: DR6, cleared for the next one. KVM inside
- * another hypervisor leaves it empty at some traps on some Intel CPUs (Xeon
- * 8573C and 6973P-C: at 20 to 250 in a million), and a step not counted is a
- * wrong position, a breakpoint not taken a replay that runs past its preemption
- * point. The trap itself always comes, so what it is for can be worked out. */
+/* What a #DB from user mode is for: DR6, cleared for the next one. Where an
+ * older copy of the debug registers comes back (see g_dr), it is empty at 20 to
+ * 250 traps in a million, and a step not counted is a wrong position, a
+ * breakpoint not taken a replay that runs past its preemption point. The trap itself always comes, so what it is for can be worked out. */
 static uint64_t debug_cause(const trap_frame_t* f) {
     static uint32_t traps;
     static bool told;
     uint64_t raw = read_dr6(), dr7;
     write_dr(6, 0);
-    if (g_sabotage_dr6 && ++traps % 97 == 0) raw &= ~0x400FULL;
+    if (g_sabotage_dr6 && ++traps % 97 == 0) {
+        raw &= ~0x400FULL;
+        for (int i = 0; i < MACHINE_MAX_HWBP; i++) write_dr(i, 0);
+    }
+    restore_drs();
     if (raw & 0x400F) return raw;
     bool stepping = g_our_tf || (f->rflags & RFLAGS_TF);
     uint64_t exec = 0, data = 0;
@@ -425,7 +462,7 @@ static uint64_t debug_cause(const trap_frame_t* f) {
     for (int i = 0; i < MACHINE_MAX_HWBP; i++) {
         if (!(dr7 & (1ULL << (i * 2)))) continue;
         if ((dr7 >> (16 + i * 4)) & 3) data |= 1ULL << i;
-        else if (read_dr(i) == f->rip) exec |= 1ULL << i;
+        else if (g_dr[i] == f->rip) exec |= 1ULL << i;
     }
     uint8_t op = 0;
     /* At the preemption point's breakpoint it is that: an INT1 before it would
@@ -443,7 +480,7 @@ static uint64_t debug_cause(const trap_frame_t* f) {
             static const uint8_t bytes[4] = { 1, 2, 8, 4 };
             if (!(data & (1ULL << i))) continue;
             uint32_t how = (uint32_t)(dr7 >> (16 + i * 4)) & 15;
-            if (insn_touches(&g_step_regs, read_user, 0, read_dr(i), bytes[how >> 2], (how & 3) == 1)) cause |= 1ULL << i;
+            if (insn_touches(&g_step_regs, read_user, 0, g_dr[i], bytes[how >> 2], (how & 3) == 1)) cause |= 1ULL << i;
         }
     } else if (exec && (!data || point)) {
         cause = exec;                                           /* before the instruction */
@@ -1697,7 +1734,7 @@ static on_debug_t on_debug(trap_frame_t* f) {
          * is set again (writing its address register), and would report it
          * with every later single step. */
         for (int i = 0; i < MACHINE_MAX_HWBP; i++) {
-            if (dr6 & (1ULL << i)) write_dr(i, g_dr_addr[i]);
+            if (dr6 & (1ULL << i)) set_dr(i, g_dr_addr[i]);
         }
         dr6 = hit_bps(dr6);
         uint64_t done;
@@ -1742,7 +1779,7 @@ target_check:
     if (pm_hit && g_pm_moved) {
         /* Past a string instruction that could not reach the point: watch
          * the point again. */
-        write_dr(g_pm_slot, rip);
+        set_dr(g_pm_slot, rip);
         g_pm_moved = false;
         pm_hit = false;
     }
@@ -1774,7 +1811,7 @@ target_check:
         if (v == PM_NO && g_pm_slot >= 0 && (len = preempt_rep_len(g_cur, rip)) != 0) {
             /* A string instruction that cannot reach the point: let it
              * finish, with the breakpoint just past it. */
-            write_dr(g_pm_slot, rip + len);
+            set_dr(g_pm_slot, rip + len);
             g_pm_moved = true;
         } else if (g_pm_slot >= 0) {
             skip = true;                          /* run one step and look again */
@@ -1782,6 +1819,8 @@ target_check:
     }
     if (skip) step_over(f);
     g_our_tf = g_stepping || g_pm_stepping || g_stepping_over;
+    /* Between single steps the next trap comes before anything is missed. */
+    if (!g_our_tf && (g_pm_slot >= 0 || g_dr_enabled)) settle_drs();
     if (g_our_tf || g_user_tf) f->rflags |= RFLAGS_TF;
     else f->rflags &= ~RFLAGS_TF;
     return DB_RESUME;

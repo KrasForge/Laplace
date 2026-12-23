@@ -57,12 +57,12 @@ def search(rounds, more="", steps=12):
         r["last"] = tuple(field(at, k) for k in ("offset", "insn", "rip"))
         mcp.tool("rewind_to", epoch=field(end, "epoch"), offset=field(end, "offset"))
         mcp.close()
-        g = subprocess.run(["gdb", "-batch", "-nx", "-ex", "set remotetimeout 600", ELF,
+        g = subprocess.run(["gdb", "-batch", "-nx", "-ex", "set remotetimeout 3000", ELF,
                             "-ex", f"target remote 127.0.0.1:{m.gdb_port}", "-ex", f"watch *(int*){GUARD:#x}",
                             "-ex", "python import time; t = time.monotonic()", "-ex", "reverse-continue",
                             "-ex", 'python print("took", time.monotonic() - t)', "-ex", 'printf "at %#lx\\n", $pc',
                             "-ex", "stepi", "-ex", 'printf "then %#lx\\n", $pc'],
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=900)
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=3000)
         out = g.stdout
         took = re.search(r"^took ([0-9.]+)", out, re.M)
         r["gdb_s"] = float(took[1]) if took else None

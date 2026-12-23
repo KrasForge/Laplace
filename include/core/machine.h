@@ -177,8 +177,8 @@ uint64_t machine_counted_insns(void);
  * off the counter. machine_set_insn_fast(false) single-steps all the way. */
 bool     machine_insn_fast(void);
 void     machine_set_insn_fast(bool on);
-/* The test hook `sabotage=dr6`: some debug traps do not say what they are for, as
- * under some hypervisors. */
+/* The test hook `sabotage=dr6`: at some debug traps the debug registers are as
+ * they were before, as under some hypervisors. */
 void     machine_sabotage_dr6(void);
 /* The last run stopped because it had run past its target. */
 bool     machine_insn_late(void);

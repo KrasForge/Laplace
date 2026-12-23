@@ -195,7 +195,7 @@ tools/laplace-run --disk test.img selftest exit                  # record, verif
 | `bench` / `bench=run` | off | print run cost and verify/replay/rewind/reverse-stepi times ([benchmarks](docs/benchmarks.md)) |
 | `norecord` | off | run without recording (the benchmarks' baseline) |
 | `sabotage=clock` / `sabotage=entropy` | off | test hook: perturb every replayed clock read or random payload; `selftest` must report divergence |
-| `sabotage=dr6` | off | test hook: DR6 is empty at every 97th debug trap, as KVM inside another hypervisor sometimes leaves it; positions must stay right |
+| `sabotage=dr6` | off | test hook: at every 97th debug trap DR6 is empty and the breakpoint addresses are gone, as KVM inside another hypervisor sometimes leaves them; positions and replays must stay right |
 
 **Make targets**
 

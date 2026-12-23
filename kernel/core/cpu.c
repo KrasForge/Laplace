@@ -201,6 +201,7 @@ bool cpu_probe_trap(trap_frame_t* f) {
     if (g_rf_probing) {
         g_rf_hits++;
         write_dr(6, 0);
+        if (read_dr(0) != f->rip) write_dr(0, f->rip);     /* an older copy came back: see machine.c */
         f->rflags |= RFLAGS_RF;
         return true;
     }

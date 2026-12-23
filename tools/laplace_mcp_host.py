@@ -32,7 +32,7 @@ import laplace_fuzz_proto as lfp  # noqa: E402
 
 LIMIT = 2048            # bytes of a tool result's text
 HEAD = 1500             # of a spilled one's, that the client sees at once
-GDB_TIMEOUT = 600
+GDB_TIMEOUT = 1800      # a search back single-steps where there is no instruction counter
 
 NUM = {"type": ["integer", "string"], "description": 'a number or "0x..."'}
 EXPRESSION = re.compile(r"\A[A-Za-z0-9_.,:<>\[\]*&()+\-/%|^~ ]{1,300}\Z")       # no $, quotes, =, or commands
@@ -87,7 +87,7 @@ def free_ports(n):
 class Link:
     """The kernel's MCP port: one request at a time."""
 
-    def __init__(self, host, port, timeout=600.0, wait=10.0):
+    def __init__(self, host, port, timeout=1800.0, wait=10.0):
         deadline = time.monotonic() + wait
         while True:
             try:
@@ -461,7 +461,7 @@ class Host:
         if not self.gdb_port:
             raise ToolError("no gdb port to this machine (laplace-mcp --gdb-port)")
         argv = ["gdb", "-nx", "-batch", "-iex", "set auto-load off", "-iex", "set debuginfod enabled off",
-                "-iex", "set remotetimeout 600", "-iex", "set may-call-functions off", "-iex", "set width 0", "-iex", "set height 0",
+                "-iex", f"set remotetimeout {GDB_TIMEOUT}", "-iex", "set may-call-functions off", "-iex", "set width 0", "-iex", "set height 0",
                 "-iex", "set print elements 64", "-iex", "set print repeats 8"]
         if self.machine:
             argv += ["-iex", f"set sysroot {self.machine.sysroot}"]

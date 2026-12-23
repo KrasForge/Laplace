@@ -355,12 +355,16 @@ the recording and continues live, still recording.
   them, and executing them anyway is a divergence that `verify` names. Without
   CPUID faulting (QEMU TCG), user `cpuid` runs natively: deterministic on one
   host, but a recording moved to another CPU may diverge (#241).
-- KVM inside another hypervisor leaves DR6 empty at some debug traps on some
-  Intel CPUs (20 to 250 in a million). `debug_cause` in `core/machine.c` works
+- KVM inside another hypervisor sometimes brings back an older copy of the debug
+  registers on some Intel CPUs (seen on Xeon 8573C and 6973P-C). A breakpoint would
+  be at its old address: every debug trap puts the addresses back, and on Intel
+  under KVM an exit follows each access (`settle_drs` in `core/machine.c`). DR6
+  is then empty at 20 to 250 debug traps in a million. `debug_cause` in `core/machine.c` works
   out what such a trap was for: a step if the instruction ran, with the
   watchpoints it touched (`kernel/insn_access.c`), else the breakpoint at rip.
   With several watchpoints and no single-stepping, it cannot tell which one was
-  hit, and reports them all. `sabotage=dr6` empties DR6 at every 97th trap.
+  hit, and reports them all. `sabotage=dr6`
+  empties DR6 and clears the addresses at every 97th trap.
 - The page pool must hold every distinct page the retained keyframes need:
   resident memory plus what the window's epochs dirtied. A full pool stops the
   recording with a message naming its size; give it a larger disk (or `pool=`

@@ -66,7 +66,7 @@ def record(seed, disk, run):
     args = tg.qemu_args(seed, f'run="{run}" exit', "256M") + [
         "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", "-nic", "none",
         "-drive", f"file={disk},format=raw,if=ide,index=0", "-serial", "stdio", "-serial", "null", "-serial", "null"]
-    r = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+    r = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1800)
     return r.stdout.decode(errors="replace").replace("\r", "")
 
 
@@ -169,7 +169,7 @@ def main():
             diagnose(a, bundle)
         finally:
             a.close()
-        out = twice.communicate(timeout=600)[0]
+        out = twice.communicate(timeout=1800)[0]
         check(twice.returncode == 0 and "2 cold replays" in out, "the bundle verifies, twice")
     print("FAILED" if tg.FAILS else "PASSED")
     return 1 if tg.FAILS else 0
