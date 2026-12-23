@@ -12,7 +12,7 @@
   what breaks one is shrunk, tied to what the programs do, and kept as a
   `laplace.fault-transcript-v1` with a verified recording. `explore` branches from
   protocol states kept in RAM. Logos counterexamples run on the real programs.
-  `nightly` sends findings to an S3 bucket and a Modulo webhook. Three MCP tools
+  `nightly` sends findings to an S3 bucket and a webhook. Three MCP tools
   do the same for agents.
 - `laplace.bundle-v1` (#281): a recording as one file, packed only when it
   replays byte-exact (`tools/laplace-bundle`). Superblocks have two copies, so a

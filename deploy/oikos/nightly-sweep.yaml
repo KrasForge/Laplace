@@ -3,10 +3,9 @@
 #
 # The runner image of this repository's Dockerfile has all it runs, once built from a version with
 # aether/ in it. The rest of Oikos needs a small change of its own (not in this repository): a bucket
-# and a key in Garage, and the network policies that let the sweep reach Garage and Modulo. The one
-# secret to put in by hand is apis/laplace-sweep: INBOX_URL and INBOX_SECRET of a Modulo blueprint whose
-# webhook node puts what arrives in front of a reviewer. The URL is
-#   http://modulo-backend.modulo.svc:8080/api/public/blueprints/webhook/<blueprint>/<node>
+# and a key in Garage, and the network policy that lets the sweep reach Garage. A night that finds
+# something ends as a failed job; its log names the files in the bucket. LAPLACE_INBOX_URL and
+# LAPLACE_INBOX_SECRET would also post each finding to a webhook (aether/nightly.py).
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
@@ -27,14 +26,10 @@ spec:
     remoteRef: {key: infra/oikos/garage-laplace, property: access_key}
   - secretKey: LAPLACE_S3_SECRET
     remoteRef: {key: infra/oikos/garage-laplace, property: secret_key}
-  - secretKey: LAPLACE_INBOX_URL
-    remoteRef: {key: apis/laplace-sweep, property: INBOX_URL}
-  - secretKey: LAPLACE_INBOX_SECRET
-    remoteRef: {key: apis/laplace-sweep, property: INBOX_SECRET}
 
 ---
 # Every night: thousands of fault schedules against the oracles, and a search from deep states. What
-# breaks a rule arrives in Modulo as a handful of faults, with a recording in Garage.
+# breaks a rule lies in Garage as a handful of faults with a recording, and the job fails.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -112,14 +107,14 @@ spec:
             emptyDir: {}
 
 ---
-# The namespace denies everything else. Only the sweep may reach the two.
+# The namespace denies everything else. Only the sweep may reach Garage.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: laplace-sweep
   namespace: laplace
   annotations:
-    oikos.io/why: 'the nightly sweep delivers what it finds to Garage and Modulo'
+    oikos.io/why: 'the nightly sweep delivers what it finds to Garage'
 spec:
   endpointSelector:
     matchLabels:
@@ -132,12 +127,4 @@ spec:
     toPorts:
     - ports:
       - port: '3900'
-        protocol: TCP
-  - toEndpoints:
-    - matchLabels:
-        k8s:io.kubernetes.pod.namespace: modulo
-        k8s:app: modulo-backend
-    toPorts:
-    - ports:
-      - port: '8080'
         protocol: TCP

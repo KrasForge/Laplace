@@ -109,11 +109,11 @@ written but not fsynced; see [the numbers](../benchmarks.md#searching-for-a-bug-
 `tools/laplace-sim nightly deploy/nightly.json --out DIR` runs a list of sweeps
 (`laplace.sweep-v1`) with new seeds each day. What it finds is shrunk, recorded,
 and verified; then, if the environment says where (`aether/nightly.py`), the files
-are uploaded to an S3 bucket and a summary is posted to a Modulo blueprint
-webhook. `deploy/oikos/nightly-sweep.yaml` is a CronJob for Oikos. It was run
-in a local kind cluster with Garage, a stand-in for the webhook, and closed network
-policies (2026-12-23): a planted bug's recording arrived in the bucket and its summary
-at the webhook. It has not run on Oikos itself.
+are uploaded to an S3 bucket and a summary is posted to a webhook.
+`deploy/oikos/nightly-sweep.yaml` is a CronJob for Oikos that only uploads. With a
+webhook as well, it was run in a local kind cluster with Garage, a stand-in for the
+webhook, and closed network policies (2026-12-23): a planted bug's recording arrived in
+the bucket and its summary at the webhook. It has not run on Oikos itself.
 
 ## Limits
 

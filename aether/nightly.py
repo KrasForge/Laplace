@@ -13,9 +13,8 @@ environment says so,
       the bundle and the transcript are put into an S3 bucket (Garage), named by
       their SHA-256: nothing is ever overwritten with something else;
   LAPLACE_INBOX_URL, LAPLACE_INBOX_SECRET
-      a summary with the transcript is posted to a Modulo blueprint's webhook
-      (/api/public/blueprints/webhook/REGISTRY/NODE), whose blueprint puts it in
-      front of a reviewer. The Idempotency-Key is the transcript's digest.
+      a summary with the transcript is posted to a webhook, the secret in
+      X-Webhook-Secret. The Idempotency-Key is the transcript's digest.
 
 Files stay in the output directory in any case, and a delivery that fails makes
 the run fail.
