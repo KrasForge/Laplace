@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:a91ef424c823c21f53e833aff23f639ec39232d0312a83283e9208d8a7afe5cc",
+  "claims": [
+    {
+      "id": "claim_1f59322ca81245c3bdbfa58ef4321ceb",
+      "statement": "The kernel boots from Multiboot, then resumes the recording on its disk or starts the run list.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/main.c#L681-L696",
+          "version": "repo-lines-v1:sha256:b90ff941ea34e118f9ddcb1698ab019eb3957d6f35a5bea00e0f192e92de593b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhNDVjZDJiNjU0MzA3MjEwYWQzYTAxNDE3OWIwMmM3M2ZmMWIzZDYxYzQyNjRjYzg3Y2Y0N2VjY2ZlN2ExOWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM0NTM1ZWJlMTY3OTIyYjE5NjNlNDRiMmM2MTY3NzY2YmU0ZmQxNTdjMzI4MDk1OWQxYTM4YmE3OWI0MTJmYTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNlMWEzYjJkZWM1M2Q3NzAzODMwZmIyZmIxNTA5MzM2YTcxMGFjNzUzYjMwYmYzNzU0NjJkMDNkZGNkM2E2MTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQzOWEyM2QxYzBkODdlOGI1YTA0YmQ1YjU2OTdhOWE3OGE0N2NmMTY1YmE1YzUwZjIxMTYzZDIwNzIyMTViMjQifQ"
+        },
+        {
+          "resource": "repo://kernel/core/main.c#L780-L798",
+          "version": "repo-lines-v1:sha256:94dc5cbba6efa772f4f753e543ba9f8d3c0aa88f0dc19ce3992a7df540480191:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNiMGNjYzM1MDQ4M2E0ZGM3MGE1MGE4Yjg5ODM5ODMwMjU4ZGI0MmJhNzhmMzRjYTMwYTdjOTRlNmI2OWUyODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4ODdmMDVkOWM0NjVmNWRiYWY3YTgyMDA1NjA4Nzc2ZmE1YmZkYWEwYjgwMmIwZWRmYjZkZWMxODk2NTdhYjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMyZGJmYjc5NmJiYjNkODcyOTYyYzNjMDU2ZjkwMDRhOWE4YzZmY2YxYjc1OWI2Y2M4ZTU3M2VjNGE5NmZhMDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE1Y2Q0Y2M1MDI5NjBhZWFiMDA4YjQ2YzY4NWFkNzMyOTUyZWNlMjA2NzQ1NDYwZjc3YWRjOGI2NGFhODcyNGEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b41877b96f274fa1a0068c7561e1a9c3",
+      "statement": "A Linux system call enters with the same trap frame as int 0x80, is one step, and returns only machine state or journaled values; unimplemented calls return -ENOSYS and are reported once.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/linux.h#L3-L13",
+          "version": "repo-lines-v1:sha256:a0a699e46933192d6c7fdbc578ed717f8b345dffb73a6d0b27d23e60a1c1cc09:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1YmQ2OGFhYTUwYWY1OWZiYTkwMmRjOWQyMGUwYTE5OWExMjE4N2QzZmNlYWE1ZDQ0NGQzZjE4ZmVlOTljNGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM3YWM0MDZmOTBlZGE2YjlkMGZiM2RhOTQ2YjI0MjU3MjVmYjY0MzEyMjQ1MzlkYTZhMmMwNjljODIwZjgyM2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFmYjlkYWY1MDg1OTM1ZjQ0NzQ2YWVlOGYyZmMxMjhhMGM5OGNkYTFiZDQ2Y2M2OGU1NTk5MzUxNDNiNmNlZDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVhYWZmNGQzZDQyZTE0MGM1MjU2ZDVjNTQ1ODJiNjAxMDE2ZDg3YTIyNDliMDRhYTEyYTcyY2M1MWE2MTc2NjcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ea402d10715e4e268e1d49acf7594a5d",
+      "statement": "linux_syscall offers a call to files, then processes, then signals, before its own table.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/linux.c#L252-L311",
+          "version": "repo-lines-v1:sha256:457995fa698d17a277dfff6c22f92887cd2c58f8a3fd86f324608d429b8a7c49:eyJzZWxlY3RlZExpbmVDb3VudCI6NjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc4ZWM0ZTk3NWIzNGQwOGMwOWFmODg3MzkxMjlkNTM0NGQ5YzRhMDU5YjEwMDc1MjVjMDMzMWViYTNlYzhjYTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFmMmYxOTUxY2NkNmM3Zjg0NGI4NGZiYTY5MzJhNWY5M2Y5ZGI4M2MxMmZmMjYyNTg2NDExNzdiOWNiYWY0ZDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNmM2NmN2QwYzk3ZTNiY2U0ZWUzYmVhMzA1NjcxMGVlNDgwZDQyNTk1ZmMzOGM3YWE0MmQ1NGEyZTYxYjc0YWQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9c48af19c41246c89e226b1c5ae05d7d",
+      "statement": "Demand-paging faults are not steps, and address randomness is recorded unless noaslr is given.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/vm.h#L3-L19",
+          "version": "repo-lines-v1:sha256:85663330e239a8db1d41f9a554b02d7c7afa8989495f32f7e8e9efd7513ac927:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczZTg3Mjg3NDNmNTMyZGY0NTRkZGFlZDU0NTkyODg4MjM1NWEzOTJhYWZhZThjYjkzYWVkNDc5Y2NlNjUxZjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYwOGRmN2E4NTRhMWJlODAxMjgzMGM4MTM4MWE5ZDBjMzllODIwNzk0Y2JjMTU1NTY2Zjc2MTg0YmQ5NTc0NTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI5OTA0NWQ1ZTkxZTY1NjE4YWU4NzBlYWU3NzRlNTM0MzFmNDEwNDIyMzA3YmZhM2U2NWE1MDU5YmZjMDIzNDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU3ZjBiZDExMzJjZjMyMmQ5YWQyMGVhMzExZDcyNjhhZjg5ZmNhMGY2YjA5YmFiODFiNzNlYTQ4Mjc0MGFiNGUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_dc58347930a947238f85c7d31b8c1764",
+      "statement": "Fork copy-on-write and keyframe copy-on-write share one write-fault path that preserves the keyframe image first.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/pctl.h#L3-L8",
+          "version": "repo-lines-v1:sha256:b6e8ffa00ef6caad2106bbb6ca1c3cbe3ae408efedf25ca302cf5846e812d300:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWI1ZjQ1MWE5MWFjNGJkNzlkYTJkM2VhMGU2NzE1ZTdjYTdmNzM3ODJiMzkyMGU2MWU4ODBlODRkMDgxZGI2MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDUzZmZkZDA2OWM1OTkwNTA0MWM5ZmFkNDZjYTM5ZDNiNzhkNThjNjJlYTY2ODc1ODc5OGI1ZTNiNWNkNWZhMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTYzZGQ5ZmEzYjZjNmNlNGI5ZDlhZTMwNzcyMzhhYWYwYTAxZDRjOGE2NDM1ZmY5Zjc1M2M5ZDlmMzM5ZTAxZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTg4OWQ4YjYxMzk1ODdiNDMwMTkxMjQ5YjdjYjA2ZjY0Nzc2ZWUzOTQ2YzA1MDI1MDUwN2M2ZTBiYzY5MjM0ZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_9c025f9da19e431d8ba8223fe5ba4867",
+      "statement": "The filesystem is seeded from a cpio Multiboot module, kept in keyframes as its own divergence components, and takes file times from journaled clock reads.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/files.h#L26-L29",
+          "version": "repo-lines-v1:sha256:a8ff7de4b1fe3d7dea55970be56edb0a5854c815637a7c8f0b82bdf620912b64:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjkzMGZkZjhjOTU5ZTgyNjFkZDBkZWUwNWVjY2E5N2FiM2U4OGZiMDExM2ZmMTJmY2M2ZDU1MWRkMjAyOGM4YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzA4NDZmZjlmMGM5YjkwMWUwYjc5NjQwMzk4MGZkNTc3M2MyOTEwY2EzN2U4NTYwYTk4ODE0MjU2MGE1N2YyZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzVjNmEyZmU3ZDhiZThhOGJlODI1ODQ1N2E5N2U1NzViZTU1MzAyM2M0MTBhOTE4ZTA0N2RkNjMxY2UwNDQ1NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmE1OTk2NjBiYjA4ZDRmYmE3NmI5MGQ2NDRjYmYwNGQxNzcwNGY0OWVjMjJhYzA3YTc0Zjg5NGY2Y2Q4YzU5MiJ9"
+        },
+        {
+          "resource": "repo://include/core/files.h#L3-L6",
+          "version": "repo-lines-v1:sha256:8a6cafb8958d98e990578adb67fd5c209f2cb75e7e2927bde620139f72ad3c9c:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTM4NWZjNzE5MThkNzk0NjJmNjlmN2Y5MjI4NTc4Yjc3Zjk2YzI5ZWMxOGJjMmJlZmMwYTQ0OGRlOTZmZGQ4NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjNmODI2MzNlODZjYzQ5OTk5NTdjMTQ3NTM2NDRmOWRmNjRmYTU1YWNhYmZiYTNiY2FlYzFjMTc0YjRjNjBmNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMWI1ZTNlYWEyOTUxNTY4N2RkOTI1OWJjZmJjMWFhNTljZTQ3NDY0ZmQ2NDY2ZDhkYTllMzQ0OGY4NjQwYzU3YyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTViNTBmNmYyZGYxMWE5MGMyNTc5MmNjYjVkNDcyZWViYzUyZmUyZTQwYTk2MDZjYzE3MjlmNjVhMWU0YzUyNSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_f2fd73eca91e449685fcb5a6f1460b65",
+      "statement": "/proc and /sys text is computed from machine state and journaled clock reads.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/procfs.h#L3-L6",
+          "version": "repo-lines-v1:sha256:0b94682880647be7766ccc77af44c066c8048b802683cfb9704b9ad31be7a6eb:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDY4NDc2NTA1YjczZmY0OTFjYzEyMzRjMDQyM2EyOWY4NWNiOTNkMTdjM2M4ZGJlYTYyZmI0ZWY3YWM2OTVlNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmI3MGYyYTM0YjU4NGJkYmYzMGEwM2JhNzM3NGMzZDc5YjBkZjZmN2M1NTM5ZmQwZjVmMWJiNjBiODViYjg3NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2QxNjE5ZTJkNGU4YWY1YWM2OGFjZTdkMzE1NTU0M2M3OGM3MzdjZjk2NTY0OGIzZWNmMGJhN2I3NGIwMmE5YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzlhOGYzYjQyYTFjZDA3ZGQxNGRiMjNiMDhhY2E4ZGM2YzgxNzgzNTJjNzY1ODNjOWQ2M2Y1NzFkNmZmOTRiNSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_d196fbffc52740fcbf44e6bb13c44e59",
+      "statement": "Futex waiters wake in table order, so wakeups replay.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/pctl.h#L26-L29",
+          "version": "repo-lines-v1:sha256:2674b30eb141f7107e0915d296f47be262f11d687fd3372345ac7d63371ee6ab:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWU3ZTgyODg3YTkwNjMyYjY1MjA3YWI1N2MyMjY2M2I4YjljODU3OTYwM2Y4YTkwYTQzNDQzMTdhYTgyYWUwYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGU1ZGE4ZGNhZDE2ZjJmOWE1YTQ0ZmNmMTE2Y2ZmYTRhNTMwZWJiODcxYzQ2MWI5N2MzOWM4ZjMzZTIwZWRjOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmVmYWY2YzdlNjViODgyZDY0MDZmMGJjNWFkMWUxY2ZkMTMyMzhiNzJmOWQ2YzlhY2QyYTA2ZGNmYjhkMTRiOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjc0NDhiZjM5ODcyY2M0ZTg1MjVjMWJkNTk5MTk0ZTkwNTNhMmJlYTU1YmI3N2FkYjFhMDNmMzE5NjBhOWRkNSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_73d4b35ff0464c00a85d45d057873f76",
+      "statement": "Signals are delivered only when a process is about to run after a kernel entry, and an unhandled fault stops the machine for the debugger.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/ksig.h#L9-L26",
+          "version": "repo-lines-v1:sha256:549c7f8c3e5c93f7acc39689d9fd2bba8cc0c3fda5a2f06db982b19268987cae:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgwNTM3NTFmOGU3N2ZkZmM0NzE4NTI4MjRhMGMyOTMxYWY3YzI5Mzg5ZjA0NTFiZTAwN2QxOTIyMTM2YzBmZmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdiNGQzMjZmODAzMGFjNzEyYTdlMzMzMWQwNmNkYTZmZjE5ZmY2MDgzM2E3YWI5MjkxODQ0ZmExNTA0MGM2OGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU4M2Q3NzE4YmEzNzNlMjY1YmEwOWJlM2Q2ZGU4MmUxYjM5ZTJhNTQ4ZTIxZWIyNmU5MDg2MzdkNWMyZmUzZmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNlMWJkMWQzNWI3OWM0MjdjYjIwMmQxNDE2ZDZlMmYxODUyMTRkNjdhY2NmMTkwMDUzYmYxYzYyMDJlYjc2ZGIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_80682d1c24664b978402a51a7f7b2568",
+      "statement": "Laplace's debuggers are not ptrace tracers, and ptrace lacks debug registers, LISTEN, SYSEMU, and seccomp.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/ptrace.h#L3-L14",
+          "version": "repo-lines-v1:sha256:e18acf63802ce25873669c5ac3362cca28d8f75ca7f0a4c78c9114ddd5d5ac29:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5ZGNiZjllMDc4ZWYxYzUwNzA5MWQwNTg4ZGNhYTMzYWZiZWM1ZTBiOThmOTViNWRkNWFhZjI5MGZiNTE2OTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIzZDE5MWVkMGZkMTEyYzg0NTIzMzg1YWU4MjFlOGRhMzI5OTFlNGU5ZmEwZTcyYzUwY2FjMGFlN2VhODIxYjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdiODNhNzEzZTAwOGFiZjlhOWE5NzdiZTJkNjYyNjIzMDA5ODllZmQ2MGFkNmNhZDRkNTg5YzI0YWZjNGE3ODUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM5N2JmM2Q3MjA3Zjc1NWUxYzZiZTU3NWZkZWZlMTBiZThmMmQyODQ1OTc3ZmQ0MDE5MGM4MzI1OTUwN2E0ZjMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_20e8b09fb6f04846b0da95e36b94683e",
+      "statement": "Received network frames are journaled at the entry they are delivered at, and transmissions are suppressed in a replay.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/net.h#L3-L18",
+          "version": "repo-lines-v1:sha256:4a52231839aed017c3d89e1d6d5de716402d4b123defbc3cf72127097afb786d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVjMDA4NzMzZDgzZTRiZWZhOWUwM2UxNjlhN2RhMWE0Yzc4ZDQwOTkzMDBjYzRkYzk2YjNmODUyODA2NjQwNGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2ZDZiZjI1NWNjZWRjZTNkMTlkODQxOWQ0MDY4NTY4MzRmODVjNGNlNTNlNmFjYWFlMDg1Njc5NWM2YzE1YTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhhNTFhNmI3NzE1YTcwNDViNDEyNWQ3NWMyY2E1OWYwZjc4OGNhOTk4NDQ1MzA5ZDIzZjZiNTBkM2IxYjA0MjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk1NzllZmJjZWZkZmI5MWY5NmZkNjk2MzZlNTNkNTA4MTcwZDExOGZiZGQ2YmU4ODlmYzE0Y2JjMTUwOTllZjkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_aec1be96e50b458ab70475714d806a70",
+      "statement": "Console bytes are journaled with the step they are delivered at, and a replay never reads the UART.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/tty.h#L3-L9",
+          "version": "repo-lines-v1:sha256:bab0b1c967ccdad381c2f2ba8c261ccd01dc83c4fe9a4308da0caa540b32b8ec:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzAyMTg2NGY5YWI3MzJkZWU0YjRiOGE4OTMzYzY4ZjNhNjcxODI0NTJjMTVhYjRmZTg0ODUxOWRlMzg3OGEyMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDQ3ODFmYWRkNWFiYjhmMDdmYTU4ODFiYTE1Zjg3ZjY0NTE2NDM1OGQwMmM1Yzg0ZDNlNjRhN2FmYTE1MzZjNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTFhYTc1OGNhNzM4NzdiMzI3N2NhOWY2YWU1YzVhODJhZTkyMTY4NmY4YmFkYjY0NzBlNjY3MWQ1MGIwNTRmYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDE4ODc2ZWQ3NThhMmNmYjU4NGQ3YWNiMmM4MjYzNzQ5ZjFkMWJjYjZmMTQyZTViYjE1OTA2NzI2OWVhNWU4YSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_fad66a4a02e248e689fffba673401fb3",
+      "statement": "The kernel never touches x87 or vector registers, and switching them between processes takes no trap.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/fpu.h#L3-L7",
+          "version": "repo-lines-v1:sha256:146c35678a29247058ed5151273e523a8e9300e6486b1516dfc40a8c1d4cb822:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmFlNDk2OTFjMmI5ZmQ2MmI4MTZhZDM2OWQwMzcxNjE3ZWY1NWZhNTgwMTk0OTJjNTgyMzYwNGRjNTY2NzY1NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzEzNmRiMzMzZGVmYTcwM2I0MzNmNzE5MDRjMGY4MmRhZGVmYjA1MjY0NDEwYmQ5NGZmYTRiNGZmZTNiM2MxZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjNmOWY1ZDdmOWMyNGQwYjhkNjU2YWJiZjRkZmRmYzE1N2EzMzJmNDU5NWM5YjI0ZmYzOWM0OWQ3YWVjMThmZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDU1ZTY5ZjE4NDg3NjA0ODNjNDczYjY1YTg3NjkxYzE0MTYzN2E0YTY1OGU0OTE5M2RmN2EzNDY1NjMzMjcxYiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-23T21:27:38.085Z"
+  }
+}
