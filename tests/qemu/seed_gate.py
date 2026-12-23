@@ -52,6 +52,8 @@ def main():
     print(f"  {len(bad)} of {len(found)} seeds break it")
     check(rc == 0 and bad and all("SIGABRT" in r["stop"] and "aba: node" in r["console"] for r in bad),
           "the search finds seeds that break the stack, and one of them breaks it again")
+    if rc:
+        print(out)
     check(len(bad) < len(found), "other seeds do not")
     if not bad:
         return 1
@@ -74,7 +76,10 @@ def main():
         recorded = pool.submit(tg.record_and_verify, None, append, "256M")
         walks = [pool.submit(one_walk) for _ in range(2)]
         for what, f in (("again", again), ("without a branch counter", nopmu)):
-            check(f.result()[2][0] == s, f"seed {seed} {what}: the same stop at epoch {s['epoch']} step {s['step']}")
+            r = f.result()[2][0]
+            check(r == s, f"seed {seed} {what}: the same stop at epoch {s['epoch']} step {s['step']}")
+            if r != s:
+                print(r, s, sep="\n")
         check(re.search(r"selftest: verify rc=0: \d+ epochs replayed, 0 diverged", recorded.result()) is not None,
               "its recording replays byte-exact")
         walks = [w.result() for w in walks]
