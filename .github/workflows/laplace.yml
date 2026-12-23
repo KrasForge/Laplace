@@ -257,7 +257,7 @@ jobs:
         run: RATE=200 python3 tests/qemu/fuzz_native_gate.py
       - name: An hour of three nodes; 200 schedules of many faults; planted bugs found (#288, #289, #291)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'clusters' }}
-        run: python3 tests/qemu/sim_gate.py
+        run: SIM_SLOWER=4 python3 tests/qemu/sim_gate.py
       - name: 10,000 faults shrink to a few; transcripts survive a rebuild; Logos runs; MCP (#290, #293)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'clusters' }}
         run: python3 tests/qemu/transcript_gate.py

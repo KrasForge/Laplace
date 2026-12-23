@@ -308,9 +308,10 @@ void machine_clear_hwbps(void) {
  * CPU from the guest's access to them until its next exit and keeps what it
  * finds there; at some exits by a debug trap or a page fault that is what they
  * held before. A breakpoint is then at its old address, and a replay runs past
- * its preemption point. So: what they should hold is kept here, every debug trap puts it
- * back, and after an access an exit of our own (CPUID, at which this was never
- * seen) comes before the program runs. */
+ * its preemption point. So: what they should hold is kept here; every debug
+ * trap, and every page fault that is not a step, puts it back; and after an
+ * access an exit of our own (CPUID, at which this was never seen) comes before
+ * the program runs. */
 static uint64_t g_dr[MACHINE_MAX_HWBP];
 
 static void set_dr(int slot, uint64_t addr) {
@@ -1975,6 +1976,10 @@ static void dispatch(trap_frame_t* f) {
         handled = vm_fault_in(g_cur->address_space, read_cr2(), (f->error & 0x2) != 0);
     }
     if (handled) {
+        if (g_pm_slot >= 0 || g_dr_enabled) {
+            restore_drs();
+            settle_drs();
+        }
         /* The faulting instruction runs again, but a recording may have been
          * preempted in between, with the page in place (#245). */
         if (!preemption_point_here(f)) {

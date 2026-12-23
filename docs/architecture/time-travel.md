@@ -357,7 +357,7 @@ the recording and continues live, still recording.
   host, but a recording moved to another CPU may diverge (#241).
 - KVM inside another hypervisor sometimes brings back an older copy of the debug
   registers on some Intel CPUs (seen on Xeon 8573C and 6973P-C). A breakpoint would
-  be at its old address: every debug trap puts the addresses back, and on Intel
+  be at its old address: debug traps and page faults put the addresses back, and on Intel
   under KVM an exit follows each access (`settle_drs` in `core/machine.c`). DR6
   is then empty at 20 to 250 debug traps in a million. `debug_cause` in `core/machine.c` works
   out what such a trap was for: a step if the instruction ran, with the
