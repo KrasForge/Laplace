@@ -468,6 +468,32 @@ static bool read_user(void* ctx, uint64_t va, void* to, uint32_t n) {
 static bool g_sabotage_dr6;
 void machine_sabotage_dr6(void) { g_sabotage_dr6 = true; }
 
+/* `sabotage=dr6old`: DR6 still has what the trap before was for. */
+static bool g_sabotage_old;
+void machine_sabotage_dr6_old(void) { g_sabotage_old = true; }
+
+/* The breakpoints on instructions: those at `rip`, or the others. */
+static uint64_t exec_bps(uint64_t rip, bool here) {
+    uint64_t dr7, r = 0;
+    __asm__ volatile("mov %%dr7, %0" : "=r"(dr7));
+    for (int i = 0; i < MACHINE_MAX_HWBP; i++) {
+        if (!(dr7 & (1ULL << (i * 2))) || ((dr7 >> (16 + i * 4)) & 3)) continue;
+        if ((g_dr[i] == rip) == here) r |= 1ULL << i;
+    }
+    return r;
+}
+
+/* What DR6 cannot be saying of this trap, so an older copy of it does: a
+ * breakpoint on another instruction than the next one, and, before a breakpoint,
+ * a single step where nobody stepped or nothing ran. */
+static uint64_t dr6_stale(const trap_frame_t* f, uint64_t raw) {
+    uint64_t stale = raw & exec_bps(f->rip, false);
+    bool stood = f->rip == g_step_from && f->rcx == g_step_regs.r[1];
+    bool stepping = g_our_tf || (f->rflags & RFLAGS_TF);
+    if ((raw & (1ULL << 14)) && (stood || !stepping) && (raw & exec_bps(f->rip, true))) stale |= 1ULL << 14;
+    return stale;
+}
+
 /* What a #DB from user mode is for: DR6, cleared for the next one. Where an
  * older copy of the debug registers comes back (see g_dr), it is empty at 20 to
  * 250 traps in a million, and a step not counted is a wrong position, a
@@ -481,7 +507,14 @@ static uint64_t debug_cause(const trap_frame_t* f) {
         raw &= ~0x400FULL;
         for (int i = 0; i < MACHINE_MAX_HWBP; i++) write_dr(i, 0);
     }
+    if (g_sabotage_old) {
+        static uint64_t before;
+        uint64_t now = raw;
+        raw |= before & (exec_bps(f->rip, false) | (now & exec_bps(f->rip, true) ? 1ULL << 14 : 0));
+        before = now & 0x400F;
+    }
     restore_drs();
+    raw &= ~dr6_stale(f, raw);
     if (raw & 0x400F) return raw;
     bool stepping = g_our_tf || (f->rflags & RFLAGS_TF);
     uint64_t exec = 0, data = 0;

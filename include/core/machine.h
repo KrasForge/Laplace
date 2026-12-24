@@ -180,6 +180,8 @@ void     machine_set_insn_fast(bool on);
 /* The test hook `sabotage=dr6`: at some debug traps the debug registers are as
  * they were before, as under some hypervisors. */
 void     machine_sabotage_dr6(void);
+/* `sabotage=dr6old`: a debug trap also shows what the one before was for. */
+void     machine_sabotage_dr6_old(void);
 /* `sabotage=drs`: the breakpoints' addresses vanish now and then. */
 void     machine_sabotage_drs(void);
 /* How often a hypervisor lost the debug registers' contents; and how often

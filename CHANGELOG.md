@@ -10,6 +10,9 @@
   replay (`tools/laplace-triage`) promotes it. New fixtures: a record parser
   (`musl_fuzztlv`) and a transfer race that needs bytes and a preemption together
   (`musl_fuzzrace`).
+- gdb's `reverse-continue` to a breakpoint no longer fails, or stops at another
+  hit than the last one, when the CPU's debug status still has what the trap
+  before was for (a hypervisor's fault).
 - A replay of a program that gets signals no longer diverges at times on some
   computers (6 in 100 runs of one test on AMD EPYC at GitHub). The signal frame
   held what the CPU said of its FPU registers being in use, which can change
