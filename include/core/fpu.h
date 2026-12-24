@@ -44,6 +44,9 @@ void     fpu_sanitize(uint8_t* area);
 /* After writing registers into an area: a component whose XSTATE_BV bit is
  * clear would be restored as its initial state instead. */
 void     fpu_mark_used(uint8_t* area);
+/* `sabotage=xinuse`: about every other save says that registers which are all zero
+ * were not in use, as a CPU may at any moment. */
+void     fpu_sabotage_in_use(void);
 /* Fold the program-visible part of an area into a running checksum. */
 uint32_t fpu_checksum(uint32_t crc, const uint8_t* area);
 
