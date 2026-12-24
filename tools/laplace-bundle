@@ -72,7 +72,7 @@ def main():
                 seed = ["-initrd", f["seed"]] if f["seed"] else []
                 return subprocess.call(
                     [lfp.qemu_bin(), *lfp.accel_args(m["machine"]["accel"]), "-m", m["machine"]["memory"], "-display", "none",
-                     "-no-reboot", "-kernel", f["kernel"], *seed, "-append", "inspect",
+                     "-no-reboot", *lfp.NO_NETWORK, "-kernel", f["kernel"], *seed, "-append", "inspect",
                      "-drive", f"file={f['disk']},format=raw,if=ide,index=0", "-serial", "mon:stdio",
                      "-serial", f"tcp:127.0.0.1:{os.environ.get('GDB_PORT', '1235')},server,nowait,nodelay",
                      "-serial", f"tcp:127.0.0.1:{os.environ.get('MCP_PORT', '1236')},server,nowait,nodelay"])

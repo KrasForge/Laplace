@@ -7,7 +7,7 @@
     time a repaired program gets to end);
   * open_program of a server held to a directory records the programs in it;
   * tools/laplace-check fails a program with a race and passes it repaired;
-  * watch_last_write finds the same write where the branch counter misses branches (`sabotage=pmu`).
+  * watch_last_write finds the same write with a branch counter that cannot be relied on (`sabotage=pmu`).
 
 Needs a built tree, gcc and QEMU.
 """

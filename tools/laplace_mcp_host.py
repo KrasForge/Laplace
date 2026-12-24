@@ -11,7 +11,7 @@ front of it, for tools/laplace-mcp (stdio) and tools/laplace-gateway (HTTPS):
     client gets its beginning and an id to read the rest with, in pages.
 
 A bundle is untrusted input. Its hashes are checked, its files are extracted
-under a private directory, its kernel runs in QEMU without a network card, its
+under a private directory, its kernel runs in QEMU without a network, its
 ports are on 127.0.0.1, and gdb loads no scripts from it.
 """
 
@@ -200,7 +200,7 @@ class Machine:
             seed = ["-initrd", self.files["seed"]] if self.files["seed"] else []
             self.qemu = subprocess.Popen(
                 [lfp.qemu_bin(), *lfp.accel_args(self.manifest["machine"]["accel"]), "-m", self.manifest["machine"]["memory"], "-display", "none",
-                 "-no-reboot", "-kernel", self.files["kernel"], *seed, "-append", "inspect", "-nic", "none",
+                 "-no-reboot", "-kernel", self.files["kernel"], *seed, "-append", "inspect", *lfp.NO_NETWORK,
                  "-drive", f"file={self.files['disk']},format=raw,if=ide,index=0",
                  "-serial", f"file:{console}",
                  "-serial", f"tcp:127.0.0.1:{self.gdb_port},server=on,wait=off,nodelay=on",

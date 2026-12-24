@@ -5,17 +5,19 @@ description: How agents debug recordings through the Model Context Protocol, whi
 tags: [mcp, agents, json-rpc, tls, security]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-23T23:52:45.400Z
+    at: 2026-12-24T00:03:29.509Z
 sources:
   - id: openwiki-source-17e7ce8a605e66dadb93651f
     resource: repo://kernel/mcp.c
+  - id: openwiki-source-dd7966980b5ee9da6bb26dba
+    resource: repo://tools/laplace_fuzz_proto.py
   - id: openwiki-source-0788b57aab255742ab83e257
     resource: repo://tools/laplace_mcp_host.py
   - id: openwiki-source-50ca963e279254c85bd0156c
     resource: repo://tools/laplace-gateway
   - id: openwiki-source-6f8286562a1b31cc1c51a955
     resource: repo://tools/laplace-mcp
-generated: { by: "claude-code", at: "2026-12-23T23:52:45.400Z" }
+generated: { by: "claude-code", at: "2026-12-24T00:03:29.509Z" }
 ---
 
 # MCP server
@@ -92,7 +94,7 @@ tools/laplace-gateway --upstream-port 2236 --listen 0.0.0.0:1236 \
 ## Untrusted input
 
 A bundle can come from anybody. Its hashes are checked, its files go to a private directory, its kernel
-runs in QEMU without a network card, and gdb loads no scripts from it. `evaluate` accepts only plain C
+runs in QEMU with a network card that is connected to nothing, and gdb loads no scripts from it. `evaluate` accepts only plain C
 expressions: no strings, assignments, or gdb commands.
 
 ## Adding a tool

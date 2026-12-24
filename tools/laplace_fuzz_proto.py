@@ -211,6 +211,11 @@ def qemu_bin():
     return os.environ.get("QEMU", "qemu-system-x86_64")
 
 
+# For a recording, which may be a stranger's: a network card that is connected to nothing. Not "-nic none"
+# alone: a program that used the network replays only on a machine that has a card.
+NO_NETWORK = ["-nic", "none", "-device", "e1000"]
+
+
 def accel_args(recorded=None):
     """QEMU_ACCEL decides. Without it, a recording made under KVM (`recorded`, from
     a bundle's manifest) gets KVM where there is one: its programs saw that CPU."""
@@ -372,7 +377,7 @@ def verify_replay(disk, kernel=None, timeout=900, initrd=None, memory="256M", re
     with tempfile.TemporaryDirectory(prefix="laplace-verify-") as d:
         img = os.path.join(d, "disk.img")
         copy_disk(disk, img)
-        args = [qemu_bin(), *accel_args(recorded), "-m", memory, "-display", "none", "-no-reboot",
+        args = [qemu_bin(), *accel_args(recorded), "-m", memory, "-display", "none", "-no-reboot", *NO_NETWORK,
                 "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", "-kernel", kernel,
                 "-append", "inspect verify exit", "-drive", f"file={img},format=raw,if=ide,index=0",
                 *(["-initrd", initrd] if initrd else []),
