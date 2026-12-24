@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:7549b8c4735dbc027f96579b0e6ea20c6e266555f20952a7e76acb896835166e",
+  "pageVersion": "sha256:12dd6aa6c47e6dd4b876ff8e2ecb84d00a72a89dc5d7ca40508e653326297940",
   "claims": [
     {
       "id": "claim_6ead4b6717344a3f8b48ef16eba174dd",
@@ -108,11 +108,19 @@
     },
     {
       "id": "claim_4e3bd1bc602c47ad8e2095317ce0309e",
-      "statement": "A bundle is treated as untrusted: checked, extracted privately, run without a network card, with no gdb scripts loaded.",
+      "statement": "A bundle is treated as untrusted: checked, extracted privately, run without a network, with no gdb scripts loaded.",
       "evidence": [
         {
-          "resource": "repo://tools/laplace_mcp_host.py#L13-L15",
-          "version": "repo-lines-v1:sha256:e391a9afeae8a4f9c6aae25e423ca5a72db4b9c7629765e32ca85f42a55b78b1:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjJhOWRjNWM1YTc3NmM5ZWIzYjZhMWZiYzI0NzdkZDRmMjhlMGNlNTFjNzg5YmQ5NWE5ZDU3MjhlZTdjNmQ5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGQ0ZmY1OTI2MTEyODI4NzliMTU0NjAzNjA4MTkzNmZhNDYxZWY2NWMyMGRhNGU5ZDg2NmNiZjc5YTJjYjM5YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2I5MTc1NGRkNzQ1NGY2NzU4NDk0YzAyYmZkNWVhYWE5YjQ3MThlYjNhNjk4Y2Q0NjQ3NDVjZTYwNjdjYmVhYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTZmZjFlMjc4MmUzYzFjYzg4NTUyMDcyODcyM2E1MGM5NjcxODE5YTg3Nzk2NGVkZDdiMDA4YTBkZDNkMWYxNiJ9"
+          "resource": "repo://tools/laplace_fuzz_proto.py#L214-L216",
+          "version": "repo-lines-v1:sha256:cce7b92487a9dd814587d817874dd8a6ddeb9d3ffccad081866dd7dc9f500046:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjU5MzdhZjQ2ZDAxMDg0ODIxOTA0ZmU1YTMxMTY5OGQwZTI4NDBjYWM2M2IyOTQwZGU4OGYxMGViNmRlMzlkMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmQxMzU1YzJjMDZmMTQ1ZmQ1MjM0NTg5ZjJiMGI0YjQxNTU5ZjI5Y2JjNDM5NzlkYTBiZDM3NmQ2NGM2ZmNmYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTRiMjQ0MjVkZmZjNWFiY2FhNjIyOTFkMTRhNjM0M2ZiNmVlY2IzNDlhYzc3OWNiYTMyNTI1NDIzMTI1MDMzYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2E2N2QzNDkzODIzN2YyNjM1MzIyYjkzMDMxN2MwMzBhYzMyMTAzYmU3ODgwMWFmOTFjM2VkNWM1Zjg0OTMyNiJ9"
+        },
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L13-L16",
+          "version": "repo-lines-v1:sha256:f073d4783f8bc0946679c6628077937441ef0b01ba1327c5d85422b1d59d76b3:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjJhOWRjNWM1YTc3NmM5ZWIzYjZhMWZiYzI0NzdkZDRmMjhlMGNlNTFjNzg5YmQ5NWE5ZDU3MjhlZTdjNmQ5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTMwM2VjZGQ0YTRkMTBmMTljNzNmZDQyZmQxMjQzN2ZkMzM1NGE4MjY4MTYwNWRhNTI1NWE5N2EzOTA2OGRiYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2I5MTc1NGRkNzQ1NGY2NzU4NDk0YzAyYmZkNWVhYWE5YjQ3MThlYjNhNjk4Y2Q0NjQ3NDVjZTYwNjdjYmVhYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDUwMmViMjg5ZTg2YTJmNjhkMTU4YmRkNTNiYTZkNmM1NWM2M2Y3MDg1NGYyYzkxODUyZTNjNjZiYmU5MGJjZCJ9"
+        },
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L199-L207",
+          "version": "repo-lines-v1:sha256:e88f74199e199bfe6502955381a09ec933f2180e48abe2722b4946b43aff9bca:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTNkM2IwZGI0ODQ4NjMxNDMyZmM1MjQzOWM1OWQ0NzY1NDBjY2ZkZDZhODIxYWE2YjFkNDk2ZmJkNDg0NzBiOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTlhYzYwYTkwMTk1MzZhYmYxMjI5NjIyZjczYWVkYzlhOWY4YmE2MzA3NzAzM2VlNDkyYmNhZjJhZWMwYWVhMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjRjODZlOWYwOWZkM2UxOTA1NzZiOTY2MTRjNDU5Mzc5YTk0ZjBiOGZjMTFlNzIxYjZhMjFkZDk1MmI3Mzk0NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGYwMTZiZGVmOGRjMTQwNmZlODE5NDY3ZWJlNDZkYmEzODZmMzdmMzYzOGIwZDZiNzljYWJkMWY1MzE3MmU1NCJ9"
         }
       ]
     },
@@ -143,6 +151,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-23T23:52:45.400Z"
+    "at": "2026-12-24T00:03:29.509Z"
   }
 }

@@ -13,6 +13,8 @@
 2. A loopback client and server inside the machine (user/linux/netloop.c):
    200000 bytes over TCP on 127.0.0.1 and 20 UDP datagrams, recorded and
    replayed byte-exact.
+3. The HTTP server again, recorded to a disk, which then replays as a bundle
+   does: in a new machine whose card is connected to nothing.
 
 Usage: tests/qemu/net_gate.py
 """
@@ -31,6 +33,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 QEMU = os.environ.get("QEMU", "qemu-system-x86_64")
 KERNEL = os.environ.get("LAPLACE_KERNEL", os.path.join(ROOT, "build", "laplace.elf"))
 FAILS = 0
+
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import laplace_fuzz_proto as lfp  # noqa: E402
 
 
 def check(good, what):
@@ -152,11 +157,39 @@ def loopback():
     check("selftest: PASSED" in out, "loopback: the self-test passes")
 
 
+def from_disk():
+    port = free_port()
+    with tempfile.TemporaryDirectory(prefix="laplace-net-") as d:
+        disk, console = os.path.join(d, "disk.img"), os.path.join(d, "console.log")
+        with open(disk, "wb") as f:
+            f.truncate(1 << 30)
+        q = subprocess.Popen(
+            [QEMU, *lfp.accel_args(), "-m", "512M", "-display", "none", "-no-reboot", "-kernel", KERNEL,
+             "-append", "run=musl_httpd interval=20 exit", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+             "-netdev", f"user,id=n0,hostfwd=tcp:127.0.0.1:{port}-:8080", "-device", "e1000,netdev=n0",
+             "-drive", f"file={disk},format=raw,if=ide,index=0",
+             "-serial", f"file:{console}", "-serial", "null", "-serial", "null"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, cwd=ROOT)
+        try:
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline and not (
+                    os.path.exists(console) and "httpd: listening" in open(console, errors="replace").read()):
+                time.sleep(0.2)
+            check([get(port, p)[0] for p in ("/hello", "/count", "/quit")] == [200] * 3, "disk: three requests while it records")
+            q.wait(timeout=600)
+        finally:
+            q.kill()
+        v = lfp.verify_replay(disk, KERNEL, initrd="", memory="512M")
+        check(v["ok"], f"disk: {v['epochs']} epochs replay byte-exact in a machine without a network, "
+              f"epochs_diverged={v['epochs_diverged']}")
+
+
 def main():
     if not os.path.exists(KERNEL):
         subprocess.run(["make", "-s"], cwd=ROOT, check=True)
     http_server()
     loopback()
+    from_disk()
     if FAILS:
         print(f"FAILED: {FAILS} network checks")
         sys.exit(1)

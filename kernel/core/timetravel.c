@@ -1277,10 +1277,11 @@ static int locate_hit(uint64_t epoch, uint64_t segment, uint32_t ordinal, tt_hit
 }
 
 /* Data watchpoints can trap thousands of times in a segment, and on some
- * computers (Xeon 6975P-C under two hypervisors) the branch counter then has
- * too few: the replay takes its preemption point for an earlier pass, runs on,
- * and diverges. After a search that failed, once more without the counter.
- * True: do it, from where it began. */
+ * computers (Xeon 6975P-C under two hypervisors) the branch counter then does
+ * not lead to the preemption point: the replay runs on and diverges. Why is not
+ * known. The count was not seen to be too low at the point; the counter's
+ * interrupt may come too late. After a search that failed, once more without
+ * the counter. True: do it, from where it began. */
 static bool try_uncounted(int rc, const tt_pos_t* from, bool* counter) {
     static bool told;
     if (rc >= 0 || !g_try_again || !pmu_counting() || !preempt_use_counter(false)) return false;

@@ -136,6 +136,19 @@ def main():
         bad.write_bytes(raw[:len(raw) // 2])
         check(refused(bad, d / "o3"), "refused: half a file")
         check(not (d / "evil").exists(), "nothing was written outside the destination")
+
+        # A bundle's kernel is a stranger's: no command may start it with a network.
+        fake, said = d / "qemu", d / "args"
+        fake.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" > '{said}'\n")
+        fake.chmod(0o755)
+        for cmd in ("open", "verify"):
+            said.unlink(missing_ok=True)
+            subprocess.run([sys.executable, ROOT / "tools/laplace-bundle", cmd, a], env=dict(os.environ, QEMU=str(fake)),
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+            args = said.read_text().split("\n") if said.exists() else []
+            pairs = list(zip(args, args[1:]))
+            check(("-nic", "none") in pairs and ("-device", "e1000") in pairs and "-netdev" not in args,
+                  f"{cmd}: the machine's network card is connected to nothing")
     print("FAILED" if FAILS else "PASSED")
     return 1 if FAILS else 0
 

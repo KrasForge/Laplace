@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:2d26cedf944c6c153a5b9b9e0025321cb1af2989a8e74f64ab690062bbe450c9",
+  "pageVersion": "sha256:abd02405997fcd4e22d81df5c0f95757b598afef46ed56d4e2dc68b086bafce9",
   "claims": [
     {
       "id": "claim_209e14ef5a9c4b8eb91674089cfb11e1",
@@ -66,11 +66,15 @@
     },
     {
       "id": "claim_3a7cc5e279964e548759d261164b733e",
-      "statement": "Bundles that the MCP host tools open run without a network card, with ports on loopback, and gdb loads no scripts from them.",
+      "statement": "Bundles that the MCP host tools open run without a network, with ports on loopback, and gdb loads no scripts from them.",
       "evidence": [
         {
-          "resource": "repo://tools/laplace_mcp_host.py#L13-L15",
-          "version": "repo-lines-v1:sha256:e391a9afeae8a4f9c6aae25e423ca5a72db4b9c7629765e32ca85f42a55b78b1:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjJhOWRjNWM1YTc3NmM5ZWIzYjZhMWZiYzI0NzdkZDRmMjhlMGNlNTFjNzg5YmQ5NWE5ZDU3MjhlZTdjNmQ5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGQ0ZmY1OTI2MTEyODI4NzliMTU0NjAzNjA4MTkzNmZhNDYxZWY2NWMyMGRhNGU5ZDg2NmNiZjc5YTJjYjM5YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2I5MTc1NGRkNzQ1NGY2NzU4NDk0YzAyYmZkNWVhYWE5YjQ3MThlYjNhNjk4Y2Q0NjQ3NDVjZTYwNjdjYmVhYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTZmZjFlMjc4MmUzYzFjYzg4NTUyMDcyODcyM2E1MGM5NjcxODE5YTg3Nzk2NGVkZDdiMDA4YTBkZDNkMWYxNiJ9"
+          "resource": "repo://tools/laplace_mcp_host.py#L13-L16",
+          "version": "repo-lines-v1:sha256:f073d4783f8bc0946679c6628077937441ef0b01ba1327c5d85422b1d59d76b3:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjJhOWRjNWM1YTc3NmM5ZWIzYjZhMWZiYzI0NzdkZDRmMjhlMGNlNTFjNzg5YmQ5NWE5ZDU3MjhlZTdjNmQ5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTMwM2VjZGQ0YTRkMTBmMTljNzNmZDQyZmQxMjQzN2ZkMzM1NGE4MjY4MTYwNWRhNTI1NWE5N2EzOTA2OGRiYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2I5MTc1NGRkNzQ1NGY2NzU4NDk0YzAyYmZkNWVhYWE5YjQ3MThlYjNhNjk4Y2Q0NjQ3NDVjZTYwNjdjYmVhYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDUwMmViMjg5ZTg2YTJmNjhkMTU4YmRkNTNiYTZkNmM1NWM2M2Y3MDg1NGYyYzkxODUyZTNjNjZiYmU5MGJjZCJ9"
+        },
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L199-L207",
+          "version": "repo-lines-v1:sha256:e88f74199e199bfe6502955381a09ec933f2180e48abe2722b4946b43aff9bca:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTNkM2IwZGI0ODQ4NjMxNDMyZmM1MjQzOWM1OWQ0NzY1NDBjY2ZkZDZhODIxYWE2YjFkNDk2ZmJkNDg0NzBiOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTlhYzYwYTkwMTk1MzZhYmYxMjI5NjIyZjczYWVkYzlhOWY4YmE2MzA3NzAzM2VlNDkyYmNhZjJhZWMwYWVhMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjRjODZlOWYwOWZkM2UxOTA1NzZiOTY2MTRjNDU5Mzc5YTk0ZjBiOGZjMTFlNzIxYjZhMjFkZDk1MmI3Mzk0NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGYwMTZiZGVmOGRjMTQwNmZlODE5NDY3ZWJlNDZkYmEzODZmMzdmMzYzOGIwZDZiNzljYWJkMWY1MzE3MmU1NCJ9"
         }
       ]
     },
@@ -80,23 +84,31 @@
       "evidence": [
         {
           "resource": "repo://tools/laplace-bundle#L69-L78",
-          "version": "repo-lines-v1:sha256:96c4709349971c6ff2bf207db8ed0df7a4d69e2ac3fd1ae53d68949e978ba1c5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5N2I0N2JiODFjZTkzY2JhNjdhZmMwODY5OGE4MGNmYTA5M2E4NjY3ZTljOWY5NjUzMzc4MThkNjU3OGQxODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2ODYxZGE5MGMxZDkyMTlmNzdiMDZmYmY4NjExMDRiZGFmOGYzZWFhMjY2Mjg2ODM5NjcyMmNhMDM3ZjgzYWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVmMTUwMTBkODQ2MTBiZTRmNzg3ZjQ4NmUxZDI1MDA0MzAzZWY2Mjc3NDQ2YzRlOWRjZGRhOWNmMTIxYTg4Y2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI4MjA1MzkyM2QxMTIxMTNjMDcyOWJmNjNhMDhlNGI3ZjY4YzQ3NDcxNmEwNTA0YzZjNzdmNjlmZDhmMWU5NzAifQ"
+          "version": "repo-lines-v1:sha256:0d4e56f9735ecf759d83126150dabf59a9e184fb6c9530c0f2e8d802986f5c07:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5N2I0N2JiODFjZTkzY2JhNjdhZmMwODY5OGE4MGNmYTA5M2E4NjY3ZTljOWY5NjUzMzc4MThkNjU3OGQxODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2ODYxZGE5MGMxZDkyMTlmNzdiMDZmYmY4NjExMDRiZGFmOGYzZWFhMjY2Mjg2ODM5NjcyMmNhMDM3ZjgzYWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVmMTUwMTBkODQ2MTBiZTRmNzg3ZjQ4NmUxZDI1MDA0MzAzZWY2Mjc3NDQ2YzRlOWRjZGRhOWNmMTIxYTg4Y2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI4MjA1MzkyM2QxMTIxMTNjMDcyOWJmNjNhMDhlNGI3ZjY4YzQ3NDcxNmEwNTA0YzZjNzdmNjlmZDhmMWU5NzAifQ"
         }
       ]
     },
     {
       "id": "claim_ead7aa7070fa40ee92896cdadf1a51d1",
-      "statement": "laplace-bundle open does not disable QEMU's default network card.",
+      "statement": "laplace-bundle open and verify give the bundle's kernel a network card that is connected to nothing, because a recording that used the network needs a card to replay.",
       "evidence": [
         {
           "resource": "repo://tools/laplace-bundle#L69-L78",
-          "version": "repo-lines-v1:sha256:96c4709349971c6ff2bf207db8ed0df7a4d69e2ac3fd1ae53d68949e978ba1c5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5N2I0N2JiODFjZTkzY2JhNjdhZmMwODY5OGE4MGNmYTA5M2E4NjY3ZTljOWY5NjUzMzc4MThkNjU3OGQxODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2ODYxZGE5MGMxZDkyMTlmNzdiMDZmYmY4NjExMDRiZGFmOGYzZWFhMjY2Mjg2ODM5NjcyMmNhMDM3ZjgzYWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVmMTUwMTBkODQ2MTBiZTRmNzg3ZjQ4NmUxZDI1MDA0MzAzZWY2Mjc3NDQ2YzRlOWRjZGRhOWNmMTIxYTg4Y2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI4MjA1MzkyM2QxMTIxMTNjMDcyOWJmNjNhMDhlNGI3ZjY4YzQ3NDcxNmEwNTA0YzZjNzdmNjlmZDhmMWU5NzAifQ"
+          "version": "repo-lines-v1:sha256:0d4e56f9735ecf759d83126150dabf59a9e184fb6c9530c0f2e8d802986f5c07:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5N2I0N2JiODFjZTkzY2JhNjdhZmMwODY5OGE4MGNmYTA5M2E4NjY3ZTljOWY5NjUzMzc4MThkNjU3OGQxODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2ODYxZGE5MGMxZDkyMTlmNzdiMDZmYmY4NjExMDRiZGFmOGYzZWFhMjY2Mjg2ODM5NjcyMmNhMDM3ZjgzYWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVmMTUwMTBkODQ2MTBiZTRmNzg3ZjQ4NmUxZDI1MDA0MzAzZWY2Mjc3NDQ2YzRlOWRjZGRhOWNmMTIxYTg4Y2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI4MjA1MzkyM2QxMTIxMTNjMDcyOWJmNjNhMDhlNGI3ZjY4YzQ3NDcxNmEwNTA0YzZjNzdmNjlmZDhmMWU5NzAifQ"
+        },
+        {
+          "resource": "repo://tools/laplace_fuzz_proto.py#L214-L216",
+          "version": "repo-lines-v1:sha256:cce7b92487a9dd814587d817874dd8a6ddeb9d3ffccad081866dd7dc9f500046:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjU5MzdhZjQ2ZDAxMDg0ODIxOTA0ZmU1YTMxMTY5OGQwZTI4NDBjYWM2M2IyOTQwZGU4OGYxMGViNmRlMzlkMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmQxMzU1YzJjMDZmMTQ1ZmQ1MjM0NTg5ZjJiMGI0YjQxNTU5ZjI5Y2JjNDM5NzlkYTBiZDM3NmQ2NGM2ZmNmYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTRiMjQ0MjVkZmZjNWFiY2FhNjIyOTFkMTRhNjM0M2ZiNmVlY2IzNDlhYzc3OWNiYTMyNTI1NDIzMTI1MDMzYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2E2N2QzNDkzODIzN2YyNjM1MzIyYjkzMDMxN2MwMzBhYzMyMTAzYmU3ODgwMWFmOTFjM2VkNWM1Zjg0OTMyNiJ9"
+        },
+        {
+          "resource": "repo://tools/laplace_fuzz_proto.py#L380-L384",
+          "version": "repo-lines-v1:sha256:85feb503725e13885583ac8380ff4d44be836da1215442ea90ee4aed6a2e977f:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDJkMTNmNmQyMzRjYzM5ODY3ODg2ZDc5MTZlMmUyNjA0OTkxYzcxZjNmMjcwYzQ4OTU5YTc0NzczMTVlZmI1MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjcyMmQ3M2E5OTQ5MDg0N2I5OTMxNWFhMTg1MTE2MTYyZGM1YzhjYmZiY2MzYmQzZDdlMDJmNmUzNmRkY2Y5OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDI4N2YzMWU1NzQ2ZjUwZjExOWMwZjQ3YjBmNWFiMGYxYTE2NmQ3MTIzOTJlMDA2Nzk2ZTBlZTExYzZhZTYyYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmRiMDE2YzFkNmQzOGQ4OTQ1MTRkY2Q0ZTdlOGJkNzQzYzNlOTA4MmI1ZWRjM2JhYzI5ZDhiY2RlNWU4N2M0NCJ9"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-23T21:27:38.085Z"
+    "at": "2026-12-24T00:03:29.509Z"
   }
 }
