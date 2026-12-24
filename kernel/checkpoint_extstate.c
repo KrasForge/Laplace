@@ -1,7 +1,7 @@
 /* IKOS Orthogonal Persistence - External / non-persistable state policy
  *
  * See include/checkpoint_extstate.h and
- * docs/architecture/orthogonal-persistence.md. Issue #118 (epic #121).
+ * openwiki/architecture/keyframes-and-storage.md. Issue #118 (epic #121).
  *
  * Dependency-free policy core: no kernel headers, so it builds both in the
  * freestanding kernel and in the host test harness unchanged.

@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:89cb6d5ead8e429bf75d68931b59173a5e76fddb605e494b7bbbde6ad8fb23ff",
+  "claims": [
+    {
+      "id": "claim_cb980272b9714db29769cfa515132c27",
+      "statement": "make test runs the self-test and every booted gate, while host unit tests are listed in the CI workflow.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L195-L232",
+          "version": "repo-lines-v1:sha256:460fb2647448ca8f4a683a79d77a9e5857ffdd1fccdcf320f71767522462b0ea:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNkZDU3YmU4NzViMGZiYzM3YmMxNDY1YTJmOGE0MDJiMjQ3MDA3YjVjZjAzZDMxYmM5ODM5YzJlNjc4NWRkN2QiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFmNjNhY2MwYzg1YzU5MGU4N2I3ZTYwMmI1YWY0YzFmYTUwNzMzNDdiMWI1MmFkMWZiMTY2ODFkZDRlZWNiYWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA3YjA3N2ZiMzgwMGRhMzcwMGJkNWExYTI5NDY1ODRkZTcyNGY1ZGE1MWI2MWJkMTU1ZDc0NWE5MjlmYzcwODMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI1NDI5M2U0M2UyY2NkZmI4YmQ0MzgxZTNhNjFlNGMzN2U5MGI1MjA1ZjM0MmY1Y2NmYzk0YmI0NWVlMzIxZmUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2d8b9ee80e95432ca2a9a768c82094c5",
+      "statement": "The qemu job runs the self-test and gates under TCG and repeats some under KVM.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/laplace.yml#L115-L132",
+          "version": "repo-lines-v1:sha256:b52cf57974d8aad562a20acf83cfb2340cc209242cabbdb853a40376293de353:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllMDU1ODEwNDNiYzRhMjY4ZjhmOWExOWUwNWI3ZmFkM2M3NjcwNDM5MWQ5YWQyYzUwOWViNjM5MWI4Y2YyOGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk3YzY0OWQ5ODhmZTk0ZDMzN2NiZGE0MGFkNzcwNjNmZTI5YWZmZmRmYmFhMzFkMDk2NDQ3M2NkYTY5OGU2NDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY0NmQ5MTEzNGQ3MzNhOTRkMWQzNTJhMWMyYjAyNGJkM2VkYTU0M2RjODQ2MGY4NzFhNDJjYzczNzM2ODBjMGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAzZDNlNmQ2NTI0MTQxNDc5NGRjYWYzYzBkZGFiZDJkYmQ1OWUzMTQ0MzNlYjU3YjYxZTBkYWNlYjFjZGIyMzEifQ"
+        },
+        {
+          "resource": "repo://.github/workflows/laplace.yml#L189-L201",
+          "version": "repo-lines-v1:sha256:758bb39e6b0d2f0959119d88abe584c74041533bb8fa680f384b91f5bda58818:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg1MjQ0ZTlmODljMTc2NDQ5ODM4MDNjMmE0NDllMmQyOGE5ZDE1ZGI3NzQxZDQ3YmM4ZDI3NGIyNDdjMGY4M2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3OWUzZDk2ZjhmZTkwNjkxZDk4YTVlMmUwNDFjN2YwMGI0MTU5ZmFjNGY1ZDM4OTU2NWVkNzVkYTk1OGRiNzUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgyNzE0OGMwYTkwNTM5NDZkNjBjZDAwNDAxZDRmOTJlZGZlYmE1Yzg3ZTJmYjk1M2EzMzVkNzlmMzM3NDA0OTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgyMjkyODZhNmFlODkxYWZiYTc0NzMwM2ZiNDA3MWQ3YmRhZmU2ZWE4MDA2Yjk4ZWQyMjFlMmI3OGFjZGE3MDIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7a13a7f861b54afaa96f4717610c1415",
+      "statement": "The simulator job runs under KVM in three parts: bundles, debugger, and clusters.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/laplace.yml#L213-L226",
+          "version": "repo-lines-v1:sha256:d6b7006e8a9e65667590b49a5e15dc45ec6d6d43d88a9bc25c69d74f851d1983:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNjYTk0OTRjMDMxMDc3M2YyMTk3ZTU1OWY0YzNmYWE2MDY1NjY1YTM0YzczOWY2MDJmZGFkY2NlMTVkMzgyZTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk3NGI1NmRkNjRlZWEwNmQwOTA0ZDdkYTE1NjU2Zjk5YzhiMjI0OTA4NDdmZTdmMGZhZjdiNzA1NGY2YjNhYmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZjNjYyOGM1NTcwMjVjNGE3ZjczMmFmOTM4Nzc1YjNiMTc3OTM5MTE2Mjk3ZTFhYjg2MjU5ZTU2YzUzNWQwODMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE3OGY0M2U3OGRjZTBmNTQ2MDdjYTE2OWNjZGU0M2Y2NjNjMmRiM2MxYWMzMmFmZDgwMDQzMjA3ZDE0YzEwMTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_dbe2743c36b84017bf68306a91b10929",
+      "statement": "The qemu8 job repeats emulator-dependent checks on Ubuntu 24.04's QEMU.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/laplace.yml#L268-L293",
+          "version": "repo-lines-v1:sha256:1142df776c8b61c4c2e80fbb8d61a69318176c5e5fb20d323bd42a1e890bf9af:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVhNjBhZjBkN2QxYTVmZGMzNjcxOTZhZjBmOTg3YzgwMDc5ZDlmYWM3MjYyMGUxYWNiMTQzOGM4NGFhY2E3MjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMyODQ1OGY1OGZmOTg4N2FmYWU3NDc3N2NkNjM3ZWFjYzZmNzVkYjdiY2M4MWUxMzNhM2MzNDNhNDQyMmM2MjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY0NzU3ZWM1MGM2NjNiNDAwMDRhNzhlMGFjOGM0ZDU3MmQyOWM5NzJiN2Y2MDY1ZTBmNGMyNjg4ZjBhMDAyMDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ3MmZhNWRmNGM4MzJjN2M1M2RlMTU1Y2JhODM0YTY4ZTk5MTVjZTIzYmNkNmFmODJjOTBmMGE3MWVlYTA5MTIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0ca5e2e6e2cd40ba9168ad17a1f95fd9",
+      "statement": "The bench job runs on pushes only, is not a gate, and keeps its tables as an artifact.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/laplace.yml#L295-L330",
+          "version": "repo-lines-v1:sha256:259523cb3df27c7085c2c8a10a234387281062283e1f4f6dab474588424df688:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlMGEzZGYwNGRlMDFmYTMyM2NkYTRiNGVkZDQwZjM1NWU5OTZiNTYxYTdhYTZjMmU4ZGFmY2UzYzMzN2E3MTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFmODdlYjQxYzY0Zjc2NmM0YmIzMWI4NTNhMGI2YzhiMGI0ZWFlZDY2MTkyODAyZjhkYTg4MGE3MzRkZjM1NjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ5MzUxMDIzNTYyOWZlMDMxOWM3OWJkYjg3NmRlOWU4MzRmYmE4ODMzMTFkMzQzYmFiYzk1MmNhYWM5YTZkZjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4eb8b8f9c298453085bdeab85193e321",
+      "statement": "The overhead script boots each workload with and without recording and reports ratios for recording and replay.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/bench/overhead.py#L2-L21",
+          "version": "repo-lines-v1:sha256:2d445c8605b312e678b08913442bad3ccf715db08348301c6b1c9b61a68f8639:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEwOTY3MzU0MzkyOWRiNmZjMzE2YzMxMWQ4NjlhMDgzNTNjYzM1OGVjYWVhMDBmMWI5YzQyYWViOGIzMWYxZGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUyYjViZTUyMDc1NjA2M2U3NzFkYjhkYmQyNTRkOGFkZDVmNGU2OTU0ZThjZjI0NDdmMjZkNzVmYjE1OTFlMzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoxLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ2ODJjYmRiNGM4YjA3NTE4YmY0ODZjNTg5OTBmYzM5MTc4M2FhMjBhOTE2YmZiMjdhZDIxMWViMWQ1YzM2NDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM2ZGYzYzdlYTMxNzkyNzVkYmEzNDY5Zjc3MDEzYTBkOWY4ODYwOWY0NzUxNWYyNzYzNzdiMzQ5NTk1NWZmYzkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_dc8b017f8c054985b85a5b6d124de734",
+      "statement": "The runtimes gate replays C++, Rust, CPython, and JVM programs TIMES times and says when a runtime is missing.",
+      "evidence": [
+        {
+          "resource": "repo://tests/qemu/runtimes_gate.py#L2-L12",
+          "version": "repo-lines-v1:sha256:1324bcc7e0e5bfff9e61eb440cf3cf469068d69f5eabbcd1bddb4aa940bd46a7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVmM2Q3MWZlZTNkN2I4NTZkOTE2MTY2YWNiOTYxMjUxNTY0ZTBmNDYyODQzMWY3OWQ1ZmEzNjA1ZDBlZjBjNjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoxLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ2ODJjYmRiNGM4YjA3NTE4YmY0ODZjNTg5OTBmYzM5MTc4M2FhMjBhOTE2YmZiMjdhZDIxMWViMWQ1YzM2NDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM3MWIzNTFjMDM5NWFlZDM4MDNkMDI0OTYzNTM2YmEzNzZjN2E2YWM1Yjc5NzA0YTFmNTBhNTQxYWExYWE0M2MifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d756be4f6b6e4c2d8f654cc7ea384a52",
+      "statement": "watch_last_write lands on the same instruction with and without the counter, and takes under a second with it.",
+      "evidence": [
+        {
+          "resource": "repo://tests/qemu/lastwrite_gate.py#L6-L14",
+          "version": "repo-lines-v1:sha256:d2a800d33598aee2a0730977b812181858fe22643a181845900bf2f822d47470:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzk1YzI3NmY2ZDI1ZjMwYTc3MzBhNTg5Y2YzNmQ0Y2I2MjZiODJhZTBmOGQ3ZTBkNGQ5Nzk1NTJlYmFiOTA3YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWFlYTM4ZjllODM3YmM3ODY0ZDk2ZDFjNjAyMDQwN2UzOWY2NGYzNWNhMmM4YjI2OTM1YTBhNWQ2ODk5YjViOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTg0M2E4OTU5NjFkNDM2OWI1ZWM5YjliMWZhNmI5ZWQ2ZDYxMGUwY2UzMzM4NjJlYzZlZjE5NjMxNmVmYWUwNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjRjODdlMGM5MTY3MTE3ODdhOTQ0YWNkYzE5MjJkMDg1NTM3YjhjNzQ3YThmNGY2OTc3M2ViMTRhZTRjZjYxNiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-23T21:27:38.085Z"
+  }
+}

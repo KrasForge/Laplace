@@ -1,6 +1,6 @@
 /* IKOS Orthogonal Persistence - Keyframe Retention Ring (#168, epic #159)
  *
- * See include/keyframe_ring.h and docs/architecture/time-travel.md.
+ * See include/keyframe_ring.h and openwiki/architecture/record-and-replay.md.
  *
  * Pure ring-index core: no allocator, no hardware, no I/O.
  */

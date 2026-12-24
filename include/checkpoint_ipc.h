@@ -10,7 +10,7 @@
  *   - kernel capture/restore adapters (declared here, defined in the sync module)
  *     over the process manager's pm_ipc_* API.
  *
- * See docs/architecture/orthogonal-persistence-v2.md §6.
+ * See openwiki/architecture/keyframes-and-storage.md.
  */
 
 #ifndef CHECKPOINT_IPC_H

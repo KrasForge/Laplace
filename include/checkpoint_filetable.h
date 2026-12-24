@@ -12,7 +12,7 @@
  *   - kernel capture/restore adapters (declared here, defined in the kernel sync
  *     module) that snapshot proc->fds[] and reopen via the VFS.
  *
- * See docs/architecture/orthogonal-persistence-v2.md §5.
+ * See openwiki/architecture/keyframes-and-storage.md.
  */
 
 #ifndef CHECKPOINT_FILETABLE_H

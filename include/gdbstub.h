@@ -12,7 +12,7 @@
  * Note this is distinct from QEMU's own gdb server (`make debug`, qemu -s): that
  * debugs the emulated CPU forward. IKOS's reverse is a property of its replay
  * engine, so gdb connects to this in-kernel stub over the serial port instead.
- * See docs/testing/reverse-debugging.md.
+ * See openwiki/workflows/reverse-debugging.md.
  *
  * The core is pure and host-testable: RSP framing (checksum, ack) and packet
  * dispatch are here, and the reverse operations are injected. The kernel adapter

@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:2d26cedf944c6c153a5b9b9e0025321cb1af2989a8e74f64ab690062bbe450c9",
+  "claims": [
+    {
+      "id": "claim_209e14ef5a9c4b8eb91674089cfb11e1",
+      "statement": "A bundle is a zip archive with a fixed set of members and no time stamps or owners, so packing the same parts twice gives the same bytes.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_bundle.py#L1-L17",
+          "version": "repo-lines-v1:sha256:5a024462f978603ec1a58488ecd0c882ea8fe051e546dd20b8cec3f04646e641:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5NDNlMGE5NDM0NWYyODY0YmNhODNlZjE0NDAwMDFhOGRlYWJiNzRlMGRjNmJiN2VmOWZlNGI3MzBiYzBmZjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ1MDJlYjI4OWU4NmEyZjY4ZDE1OGJkZDUzYmE2ZDZjNTVjNjNmNzA4NTRmMmM5MTg1MmUzYzY2YmJlOTBiY2QifQ"
+        },
+        {
+          "resource": "repo://tools/laplace_bundle.py#L183-L188",
+          "version": "repo-lines-v1:sha256:9f693fc8b64390ff5cdcd9918bf5f2027d288e5f63a05f36e6ede13dfbb0d546:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2MxYmZmNmFjODIxYWZhOWFhZTliNjVhMmRmN2JkOWQwNDdhN2EwYTQ0N2QzM2JhOWEyN2YxZWYwNTU2YjFjMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDRkYmU4MDU0NTIwZWQ4MjYwOWRkNzg5YzlkOThjZjlmMTNhNDI0ZDE0Y2Q1YjY5ZDlmOGEyYmJkZDMzYTQ5MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODUyZGRmNjViYWQwN2I2OGIwMDY4MzY5NTM4ZWNkMjc0NWNmNGZmNmRlNjkxYzlmOWI4YTI3NTJlNTc2ODZjZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODU1ODY5Nzg5OTI3YzcwNDlkYTYxOTRlMTI5YTZkM2FmOTQ4NjMzYmFmZDgxYTU3ZWI4OWM4YTI4MzJjZGMyNyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_2bdaf91740374678ace714d233b095c0",
+      "statement": "Packing replays the recording from a cold boot and refuses one that is not byte-exact, unless verification is turned off, which the manifest records as null.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-bundle#L10-L11",
+          "version": "repo-lines-v1:sha256:2b2ace4be9c7be77e0dd1271bbc19df30a4fe313f933d4da22b1e79f244aa5d4:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWI0MDAwMGRhNjU5N2RmNjE5NGE1MmJkMjlhZjg2MzIxNGRjNTljM2Q5NjM0YjMxNDdkYzRlNTdjN2QwYTRmNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmU1NjY3ZGMxNGZjYmQwNGE1ZjNiZmMyOTY5Zjk3NWI2M2NiYzI0NzY5YTE4ZDUxOTYzZjM5Y2Q4M2ExZDNhNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjc4ZTM2YThjNGZmZTI2MWE0YTc0MjU0NDg5OGQ2Y2IwNzc5NjkyZWY1N2VlZGNiNmI0ZmM1YTE0NzU3YTZiZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYWFjNjc3MDZkNjdjY2Q3ZTk0ZjM5Y2QxNDFhZjMyNDYyYzIxMmEyNTNlZGUxYTMzMTg1YTVhZGZmMmRjMGJmMiJ9"
+        },
+        {
+          "resource": "repo://tools/laplace_bundle.py#L191-L205",
+          "version": "repo-lines-v1:sha256:65887119239ca19652ecf3dfa6c53fccbfb260f1553ce0eed897cf1352311d24:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhiMTM2YjA5NWQ1YTJkM2FmOGI5ZjZiZDZkOTA3NDZmMjYzZTIxMmJkMjM1NWRkYTQ3ZTUyZTM0ZTE1NjVlMTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlkNjYxOTBhNDk3ZTM3OWJkMjRiNGNjZDQ0Y2U4ZTBjZTdlOTc2ZTU2OTMxZjYyYTJmNDNjNzEyMmFkNzU5ZDEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE3YTQ3ODlkZDFmMWY4NDk3N2M1NmFhNDFjOGU5YjU5NDZlYWYzNTA5ZjhhYjA3NjYyYTg3ZGI4NWI4MjBhMzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYwMzNkZGM3NzcwZmJkZTMwNjMyZDhjMzViMzM3MzIzNTYyN2VlYzI1YzYzODgwNzY2MWE1MDAyNDFmZjVkYmEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b7314d3a97254b8087a22a764440a404",
+      "statement": "The bundle is written under a temporary name and renamed when complete.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_bundle.py#L227-L243",
+          "version": "repo-lines-v1:sha256:06dacd730988da3e4f410cf194ed823dc02ad7f0cc604e6615629978fd3fc29b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJmN2FkMTUzNDA1ZmZkOGM5Zjk4ZjA0MTU1YzYxMmNkODE0MThhMjAyNGFiZTJlMTMwZTQ4ODY4NzIzODQ0MGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEzYjIyMzQzZTljNzU1OTIzM2RjNDZkY2VhNTg5OTY1OGY2Yzg2YTczMTRmYTQ2MjA5OGYyOTI4YWY2YWQzZjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkyMTBjZGNkY2NlN2M3MmY5MTI5NWFmZjQ3ZDhhYmI2YTc1YzQ5YzY0Zjc5YjVjZmU2MmMyMTZmNDQ5MjFlMGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRlNDc0Nzg4YTIzYzA4YmZmOTgxNDkyNzg1NzM1NTdiNDk2ZTVlNzRmYTdkZWE3ZjczNzRlMWEwOTY1YTE0ZjAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c3016c29820a4c2f87a8390f516c5e3f",
+      "statement": "Reading accepts exactly the members the manifest names and checks sizes and SHA-256 hashes before a part is used.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_bundle.py#L261-L288",
+          "version": "repo-lines-v1:sha256:84be6f7c4a2b371cd90cbff2c02ba3d32ff94787e519c1c6c3957e43ab6cec4b:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFlZmNhNDZlOGY3MTdmODQ5NzkwNmI2Yzc3N2I2MGQ3N2FiNTg2ZDRjOGU3YWYzM2ExYjNiMDNjNzQ0MDI2YmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxZDA4NDU3ODhiZDZhOTY5NGJmOTAwYWU1MTAyOTFjYjgzYjAyMTRjMGI1MzY3ZWZmNjZiODcwNWEyMzI5ZWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNlYTdhOGRhZDUxYTg5M2RlNDU4N2RkZjczYmFlYWYxZDdiNjU4YWQ4YTQwYmRkNTZkNDk4YjU4YWVkZGRiYjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE5NDFmNDczYjI0NDI4ZGZmYWUwNGIwNzBhNGZmMjcwN2ZmZGY2ZmU4OWQwODZiN2JhZDZkNmU2Mjc5ZGY3MGUifQ"
+        },
+        {
+          "resource": "repo://tools/laplace_bundle.py#L302-L315",
+          "version": "repo-lines-v1:sha256:af829910e33027f2076678566d34426370ded789b3bb05fc2600a79cc3d4914d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEyNmU0MzY4ZjIxZjg4OTFjZWQyNGNmYWY3Y2EzYmY5OTg1YjNmNDY5ZDRhNjgyNTZlMTYwOWQ2NTZmMWE3OWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2YzEyNjgyYTdmMmZjNzQ5NzIwNDI4NGIxM2JiY2NlOWJhMmE4ZDI2YTQ2ODg0ODQyNzQ0NDY3NmRmNTc0ZDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQwMTY5NTZjNzQ5Zjg3MTZmYWZjYTk5MzlhMjM3M2Q2NjU3NDc4YjM2ZWYyZDEwYzUwZGVlZTNjYWNlYzIyMTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlhYmE4OWY1YTk2ZTI4MTc1YzkwYzdhN2U4NmQwZTg4ODFkNzk1OTMxYzY4NGFkMGQ5NWFjYTU4OGU5NGY0YjIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_897bbbf6bbd6475288d93eee83d1dbd3",
+      "statement": "Verifying replays with the bundled kernel and compares epochs and end position with the manifest.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_bundle.py#L321-L334",
+          "version": "repo-lines-v1:sha256:8ad6198150fe810c82ff60ce05ab3d68f68d42417f26e03d7e92bd980eace64c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc0NmZkMGEwN2E3NWVlZTQyYjZkN2U4NTQyMGU2ZTJlYjg3ZDEwMGVjMGUzNGVlMjYyMGY4ZWExNjAyMDU1NmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkZWRkMmNkYzg0ODNhZmY3YmMwOTYwZDUyOTkyM2UwYzAxMzA2MjAxZTFlMmFjN2MzMjEyZGUzOWJmMWZkMDEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY5MGE0OTVkODIyMzdmY2JjMDEyNThmNWNhNTU2NzAxMTgyZTk5YzU0ZTZlYjY3ZjU4ZWE3ODJiZjdkZjU5MTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRlZjY4YjJjZWQyMGI5NDc5ZGE0ZWY3ZWYxMWVmYWRmNWY4ODdjNmFkOWY1MmJlZDIzYjg4M2M1NWFiNTU5YWIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3a7cc5e279964e548759d261164b733e",
+      "statement": "Bundles that the MCP host tools open run without a network card, with ports on loopback, and gdb loads no scripts from them.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace_mcp_host.py#L13-L15",
+          "version": "repo-lines-v1:sha256:e391a9afeae8a4f9c6aae25e423ca5a72db4b9c7629765e32ca85f42a55b78b1:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjJhOWRjNWM1YTc3NmM5ZWIzYjZhMWZiYzI0NzdkZDRmMjhlMGNlNTFjNzg5YmQ5NWE5ZDU3MjhlZTdjNmQ5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGQ0ZmY1OTI2MTEyODI4NzliMTU0NjAzNjA4MTkzNmZhNDYxZWY2NWMyMGRhNGU5ZDg2NmNiZjc5YTJjYjM5YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2I5MTc1NGRkNzQ1NGY2NzU4NDk0YzAyYmZkNWVhYWE5YjQ3MThlYjNhNjk4Y2Q0NjQ3NDVjZTYwNjdjYmVhYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTZmZjFlMjc4MmUzYzFjYzg4NTUyMDcyODcyM2E1MGM5NjcxODE5YTg3Nzk2NGVkZDdiMDA4YTBkZDNkMWYxNiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_ae13b99c9fe54898b308e480945aa667",
+      "statement": "Opening a bundle boots its kernel with inspect and serves gdb and MCP on loopback ports.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-bundle#L69-L78",
+          "version": "repo-lines-v1:sha256:96c4709349971c6ff2bf207db8ed0df7a4d69e2ac3fd1ae53d68949e978ba1c5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5N2I0N2JiODFjZTkzY2JhNjdhZmMwODY5OGE4MGNmYTA5M2E4NjY3ZTljOWY5NjUzMzc4MThkNjU3OGQxODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2ODYxZGE5MGMxZDkyMTlmNzdiMDZmYmY4NjExMDRiZGFmOGYzZWFhMjY2Mjg2ODM5NjcyMmNhMDM3ZjgzYWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVmMTUwMTBkODQ2MTBiZTRmNzg3ZjQ4NmUxZDI1MDA0MzAzZWY2Mjc3NDQ2YzRlOWRjZGRhOWNmMTIxYTg4Y2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI4MjA1MzkyM2QxMTIxMTNjMDcyOWJmNjNhMDhlNGI3ZjY4YzQ3NDcxNmEwNTA0YzZjNzdmNjlmZDhmMWU5NzAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ead7aa7070fa40ee92896cdadf1a51d1",
+      "statement": "laplace-bundle open does not disable QEMU's default network card.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-bundle#L69-L78",
+          "version": "repo-lines-v1:sha256:96c4709349971c6ff2bf207db8ed0df7a4d69e2ac3fd1ae53d68949e978ba1c5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5N2I0N2JiODFjZTkzY2JhNjdhZmMwODY5OGE4MGNmYTA5M2E4NjY3ZTljOWY5NjUzMzc4MThkNjU3OGQxODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2ODYxZGE5MGMxZDkyMTlmNzdiMDZmYmY4NjExMDRiZGFmOGYzZWFhMjY2Mjg2ODM5NjcyMmNhMDM3ZjgzYWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVmMTUwMTBkODQ2MTBiZTRmNzg3ZjQ4NmUxZDI1MDA0MzAzZWY2Mjc3NDQ2YzRlOWRjZGRhOWNmMTIxYTg4Y2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI4MjA1MzkyM2QxMTIxMTNjMDcyOWJmNjNhMDhlNGI3ZjY4YzQ3NDcxNmEwNTA0YzZjNzdmNjlmZDhmMWU5NzAifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-23T21:27:38.085Z"
+  }
+}

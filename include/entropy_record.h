@@ -2,7 +2,7 @@
  *
  * Random bytes differ on every run, so any code that branches on them diverges
  * under replay (see the nondeterminism catalog in
- * docs/architecture/time-travel.md, #160). The catalog pinpoints the live
+ * openwiki/architecture/record-and-replay.md, #160). The catalog pinpoints the live
  * source: auth_core.c's auth_generate_random reads /dev/urandom. This module
  * wraps such a read: on a live run it draws from the real entropy source and
  * records the bytes; on replay it returns the recorded bytes instead of drawing

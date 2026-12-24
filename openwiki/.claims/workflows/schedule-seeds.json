@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:612052751038931fba66f9634b3ecf1a2ff6aa1c1af3916db1c9c637148619c2",
+  "claims": [
+    {
+      "id": "claim_a3388e282df54cedbb138a764a5aa784",
+      "statement": "In a seeded run the schedule, clock, entropy, and address randomness are functions of the command line and the seed.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/det.h#L3-L20",
+          "version": "repo-lines-v1:sha256:5159d7f366201c8a09e248fdc2b3c3656e8de0e1f903ddbbb535c7817ecd93a6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhiYzdmNDk3NGQ4YTVhZDhlZjc3NWFiY2IwNjMyOGZhZTU5ZDE2ZTBmNWRiZDljYWRkMGU5NzBkYTBlNjc4MzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNhOWY0N2YxMjYxMTJjNzQyODI2ZTc3N2FhODM4ODY4YmRiNDM4Y2IxMGViN2E2NDI2MmU0OTUwYTJkMDM1ZDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkyOTk3OTRlZWYwNjRjYWRhMDM3MmUzMDNkODk1MWQ2MzdkZmRlYWI4NmNkNzY4YjMzNzRmOTYxNTE3NjNhZjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUzMGNiZTY3YTYzNGFkOGVmMzE5Zjc2NzEyYjRkZTJjMzQzNTMzMDcwYTZjZGViNzlhMTEyMjIxYjBkOGM0NmYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_65757eb7830941f9b2d4d0d0afebe1c9",
+      "statement": "A quantum is counted in retired conditional branches plus a few instructions, with the same schedule whether or not the CPU has a counter.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/det.h#L9-L16",
+          "version": "repo-lines-v1:sha256:82cfc52526414ebb3cac6816cea522f1915939d13fc1d066d150f659388ee63a:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWFkZjRhOTljNGU5OWQwOTU3OWQ2OTUyZjQ2MzIxOWRlNDkxN2FhOTY0YjYwOTJhMzJlNjRhMmUxN2FkYTNkMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzU4Yjg3OTczZDc1NTY3M2QyOGUxMWJiMWIxNDE2NTBiOTExY2M0NDhiNDZlMjY4NmM3NzNkNGUxNGY2MzlkYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWIxNDI0MDcxMTk2NjBiY2ZiYTE0NGRiMjYxNTMwOTc0MmNiZDQ3MDQ3MjgxYzU2OTEwZjc5MTMzYWU4MDAwMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTE4MzgxODhmNGZkYmMyNzg4OWU3NWM3MDQzOTVlYWVhNDQ3ZjQxNjdlMjg0OWZkMDViNDNkMTNjZjA2OTZkNyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_f4f7f06673eb42378b10096e69f9d8ec",
+      "statement": "sim_seed switches threads at kernel entries only.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/det.h#L15-L16",
+          "version": "repo-lines-v1:sha256:e2856169608fcb996eaa8dd9ecfa92f53e7124daf201ecec9eae1f0a03d15f75:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWNkODYwMDk3NTQzNDhmYTVkNDM4OTA5Zjg3MzUzZWQyYjdmMjk0MGUwN2JhZGE5MTQ4NDdkM2M0N2YyZWJiMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzU4Yjg3OTczZDc1NTY3M2QyOGUxMWJiMWIxNDE2NTBiOTExY2M0NDhiNDZlMjY4NmM3NzNkNGUxNGY2MzlkYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODdiMjBlODBhNmYxNDZkMDZjZTQ3NDBhZmY2ODhkZTJmMDIxNTk3ZGY5MmNiMDNiY2QwNDcwYWE1NmVmMDU0NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTE4MzgxODhmNGZkYmMyNzg4OWU3NWM3MDQzOTVlYWVhNDQ3ZjQxNjdlMjg0OWZkMDViNDNkMTNjZjA2OTZkNyJ9"
+        },
+        {
+          "resource": "repo://kernel/core/main.c#L33-L33",
+          "version": "repo-lines-v1:sha256:c8986d6203db5286e4e501d781002c5542fafa40d3dbde9ec861d15cd63303a5:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzg5ODZkNjIwM2RiNTI4NmU0ZTUwMWQ3ODEwMDJjNTU0MmZhZmE0MGQzZGJkZTllYzg2MWQxNWNkNjMzMDNhNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzg5ODZkNjIwM2RiNTI4NmU0ZTUwMWQ3ODEwMDJjNTU0MmZhZmE0MGQzZGJkZTllYzg2MWQxNWNkNjMzMDNhNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmQ4MDMxZTcxMTc4MTNkZmY5YWIyYmE4Yzc1NjExOTE0ZjViNDRlMmYyNjkzMzVlYzA1ZWQ3ZjhmZDVjODhjYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzdiZGQ2MTY0NDExYTg4MmNmYTZiYmM1ZTkxZTRiOTRlM2MwYzg3ZjMyYTE5YTk0YjViOWU5Njc0YTA1ODNlYSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_f694778efdee4bd48592bbf8d9f7c65e",
+      "statement": "A seeded run's replay uses the journal and not the seed, and console input, the network card, and debugger stops are outside the seed.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/det.h#L22-L24",
+          "version": "repo-lines-v1:sha256:edc3a0c7e183d88a36c49944faa31dec3530c2007175a44a737b95cbccc9f856:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDNmM2I2NjlkZDhlMjNhZjk2ZmI5YWM3ZTI4MjMxYzdlNjY4M2NlZTU3ZmFlOWVjMDJkMDJkNWI3MjFlY2VjNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzg5OGUwZGZlOTU1ODNiZDZlZjhjNGIzZmQyMjYwNDA3NTM5ZDY3MWM2OTM2YmQxNjBkZmIzYzM0OGUwMTdlMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmE4MWQzYzFiMjYyMWFlN2RiYzMwNmFkYmNkODUwNjU1M2RhNjA3NzRkMmM4NTAyZjQ3OWQ5YjhjNzk4ZjgxNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWJjZWQxZTc2OWY0OTg5Mjk4OWUzZGRlMGE0ZmQwMmFiZDQ4NThmNDNmZGU2ZWVhNmQxYTk2MDVmNzgwOTI3NyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_2d92e80e4fdc437da1e144c9041113f8",
+      "statement": "laplace-seeds stops at the first failing seed unless --all is given, confirms it with a second boot, and prints how to record it.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-seeds#L7-L13",
+          "version": "repo-lines-v1:sha256:3f992f175e5e8be236a918344d6096e6930a186197fd4b013c183116ec994bd3:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTdkMDFhNzMyZjc2YjcwNDc2NmRjM2M3Nzg4OWU4MWNlYzBkY2FiODE1YWY2ODNjNmY0ZDEzODhiOGVhZjIwOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGZmNDBhZmEyM2VmYmNkMjVlNjYzNmE4NTgzMmE5ZGU3YTM2YjllYjMwNDMzY2VmY2NmNmI3ZmQ1OTIxZTI3NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzZjZGU3ZDg4ZGRlNjg2NWMyNGM4Yzg1MGEyOTRmZGI2MTA1ZDRhMThhODA0Mjk5MDVlNDUxMTRiZWZlYjU0NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2UzZDUyMDdiOWVjNjA0YjEwNDRmNDhlYjdkNTkzNDNjMDM4NmFmYWM2NTkxYjY5ZjM1MGNiMzg2OTgxZmJhNCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_d94a92cc5e784411a7cda19cc7da24a0",
+      "statement": "A run fails when it stops for anything but its last process exiting, when --match text appears, or on a timeout.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-seeds#L15-L17",
+          "version": "repo-lines-v1:sha256:a0c631e9484b772393d225a7eab6e88a2faab3a1e965ff7070b1caa7dfe10415:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWQ2ZmJjZjQzMmE2YTNhNWQzZjJhNzVkMDFjOGI0NjA1ODhmY2NiYmY4YjFjM2Y3MGI2ZjkzNDQ2ZGNjZTNkYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDk5YjZjMDYxNzUyYmQ2ODg3N2YyMjNhNWUxOTQ0Njg3MDJiZjg4MDRkZGUwZTIyN2EwZWQ5YzhjOTUxYWU4NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjg1ZDlhYmI4MTAzYjNmM2I1MTU3MmRiNzk0NDQ3ZjQ4MTZlMWRhZGQ4MmMxNzhiNWZmYjNhNjMwOTdlY2FjMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjUzMDQyMWI1NjQ5OWQ3NmM4YTliZWE3NjBiYTg3MDEzZTllODBkOGRmOGI3MGJiYWZmYzg4MTAwOWM4NzgxZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_bcd23aed0abe45ba8e9939880ce686f6",
+      "statement": "laplace-run --schedule-seed removes the network card.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-run#L15-L18",
+          "version": "repo-lines-v1:sha256:ab67d2427f07ccb15750e5ada547d537e6c152e226ad2c653ab34e5e109974f8:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTExODhmNDNmODliZjVkYTJmYmE0ZjAyMThiNmMyMTkxOTE4Y2ZlMjA0ZmE4YWI1ZDAxOWZmN2Q0MTA4M2FhYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGEzYjIzZTc0NmI1OTM4YjdmM2NkYjcxMTE3M2NmMDcyZjNlNGI3NThkODIwZTgxY2ViZTA5Njc0ODJmOTUwZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTM3MGNmMDRjMmUzYjRlYThmMjEzNjczMTU0NGU0MTgyNjJkMTUyYzFkNTMyZTcxMDI4ZDJhYWMwOTFhMGQ0MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjM0ZjA4YjVkYzY2YzAzMzhmYTUwNmUxOTA4MDQ4NzVkNWIwOTY3NDMwNmIxMTEzMDBkZjA0NmM5ZjA1YjdiNCJ9"
+        },
+        {
+          "resource": "repo://tools/laplace-run#L63-L65",
+          "version": "repo-lines-v1:sha256:7a18e21849f9aacc72b49a4905f2debfed9a9bddc9756cba1910b7c04a5b1da5:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmRmODFiMjE1ZDViZTI2NWI0ZTdhYmFkM2VjMDJlYzIzNTVhOGJlZDk0YjVhYzUzNjVhMWEyMzg1MDJiODNlOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjQzMmU4MzFkYWZiZTQ4YzE4NWMxMjU1YWNjZjQ2ZmM1YzQ1YmViYTdjYjQ2YjhkZDY4ODMzNGIzN2M5ODM2NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODRhNjgxMWE4NjJkMDUxNDg0M2E3ZDEwODFiNWM2NWIxNTk1NmY5ZDlhMDg5MzU1Mjc5NTA3MWU0NDEwOGIwMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjM1N2ExZGIwYzVmZTdkNzYzYWY0NDdmNzVlNDlkODEzNjI0NjlmN2NhNDczOTBhZjliNjI0ODJiMGQwYjc2YyJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-23T21:27:38.085Z"
+  }
+}

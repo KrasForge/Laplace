@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "laplace.bundle-v1.json",
   "title": "laplace.bundle-v1",
-  "description": "The manifest of a recording bundle (docs/bundle.md).",
+  "description": "The manifest of a recording bundle (openwiki/workflows/bundles.md).",
   "type": "object",
   "required": [
     "schema",
