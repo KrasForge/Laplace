@@ -1777,6 +1777,7 @@ static on_debug_t on_debug(trap_frame_t* f) {
             /* Searching: note the hit and keep going, stepping over an
              * execution breakpoint. The hit may also be the replay target,
              * which is checked below. */
+            pmu_watch_hit();
             g_hit_hook(g_hit_hook_ctx, g_step - 1, g_seg_hits, at, dr6);
             skip = true;
             goto target_check;

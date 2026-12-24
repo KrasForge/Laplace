@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `watch_last_write`, and the searches of gdb's `continue` and
+  `reverse-continue`, try again without the branch counter when a replay fails.
+  On some computers (Xeon 6975P-C on GitHub) the counter misses branches when a
+  watchpoint is hit thousands of times, and the search ended with
+  `watch failed`.
+
 - `tools/laplace-session` records one program of the host in a machine of its
   own, with gdb and MCP on Unix sockets instead of ports, and leaves nothing
   behind (#265). `tools/laplace-mcp` takes `--unix-socket`.
