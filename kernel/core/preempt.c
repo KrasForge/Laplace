@@ -152,8 +152,18 @@ bool preempt_armed(uint64_t* step) {
     return g_armed;
 }
 
+static bool g_counter = true;
+bool preempt_use_counter(bool on) {
+    bool was = g_counter;
+    g_counter = on;
+    return was;
+}
+
+/* The armed point's segment so far, if the counter is there and to be used. */
+static bool counted(uint64_t* branches) { return g_counter && pmu_segment_count(branches); }
+
 uint64_t preempt_defer(void) {
-    uint64_t n = g_armed && pmu_counting() ? pm_branch_defer(g_view.hdr.branches) : 0;
+    uint64_t n = g_armed && g_counter && pmu_counting() ? pm_branch_defer(g_view.hdr.branches) : 0;
     if (n) g_stats.deferred++;
     return n;
 }
@@ -288,7 +298,7 @@ bool preempt_cycled(void) {
 bool preempt_tick(process_t* p, const process_context_t* c) {
     if (!g_armed || g_cyc.cycled || !p || (uint32_t)p->pid != g_pid) return false;
     uint64_t branches = 0;
-    if (g_view.hdr.branches && pmu_segment_count(&branches)) {
+    if (g_view.hdr.branches && counted(&branches)) {
         g_cyc.cycled = branches > g_view.hdr.branches + BRANCHES_PAST;
         return g_cyc.cycled;
     }
@@ -334,8 +344,8 @@ bool preempt_tick(process_t* p, const process_context_t* c) {
 static pm_verdict_t check(process_t* p, const process_context_t* c, bool pass) {
     if (!g_armed || (uint32_t)p->pid != g_pid || c->rip != g_view.hdr.regs[PM_RIP]) return PM_NO;
     uint64_t branches = 0;
-    bool counted = pmu_segment_count(&branches);
-    if (pm_branch_gate(g_view.hdr.branches, counted, branches) == PM_BR_EARLY) {
+    bool have = counted(&branches);
+    if (pm_branch_gate(g_view.hdr.branches, have, branches) == PM_BR_EARLY) {
         g_stats.skipped++;                  /* an earlier iteration: the counter says so */
         return PM_NO;
     }

@@ -181,6 +181,10 @@ void pmu_init(void) {
 
 bool pmu_counting(void) { return g_use; }
 
+static bool g_sabotage;
+void pmu_sabotage(void) { g_sabotage = true; }
+void pmu_watch_hit(void) { g_start += g_sabotage; }
+
 /* The overflow interrupt is an NMI through the local APIC's performance
  * counter entry, as on Linux. The 8259 keeps delivering the timer: LINT0 is
  * ExtINT and LINT1 NMI, the virtual-wire setup firmware leaves. */
