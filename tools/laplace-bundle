@@ -11,7 +11,7 @@
 (--no-verify packs it anyway, and the manifest says so with "verify": null).
 Options of pack: --kernel ELF, --seed CPIO (--no-seed: the machine had none),
 --memory SIZE, --append ARGS (kept for information). QEMU and QEMU_ACCEL=kvm
-are taken from the environment. The format is openwiki/workflows/bundles.md and
+are taken from the environment. The format is docs/workflows/bundles.md and
 schemas/laplace.bundle-v1.json.
 """
 

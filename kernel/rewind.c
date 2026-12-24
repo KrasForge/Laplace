@@ -1,6 +1,6 @@
 /* IKOS Orthogonal Persistence - Rewind Command (#169, epic #159)
  *
- * See include/rewind.h and openwiki/architecture/record-and-replay.md.
+ * See include/rewind.h and docs/architecture/record-and-replay.md.
  *
  * Pure composition of the keyframe ring (#168) and the replay engine (#165):
  * no allocator, no hardware, no I/O of its own.

@@ -14,7 +14,7 @@
  * the handle step to mcp_handle() over mcp_kernel_ops(), and registers the
  * keyframe ring and the watch probe.
  *
- * See openwiki/integrations/mcp-server.md.
+ * See docs/integrations/mcp-server.md.
  */
 
 #ifndef MCP_SERVER_H

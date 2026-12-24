@@ -24,7 +24,7 @@
  * fat_block_device_t (for the index sectors) and through snapshot_store /
  * keyframe_ring, and carries its own buffers, so it needs no allocator.
  *
- * See openwiki/architecture/record-and-replay.md.
+ * See docs/architecture/record-and-replay.md.
  */
 
 #ifndef KEYFRAME_STORE_H

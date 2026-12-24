@@ -15,7 +15,7 @@
  * the real restore path (checkpoint_restore_boot) and the in-tree REPLAY-mode
  * loaders for the three wrappers.
  *
- * See openwiki/architecture/record-and-replay.md.
+ * See docs/architecture/record-and-replay.md.
  */
 
 #ifndef REPLAY_ENGINE_H

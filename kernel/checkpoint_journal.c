@@ -1,6 +1,6 @@
 /* IKOS Orthogonal Persistence - Input Journal (#161, epic #159)
  *
- * See include/checkpoint_journal.h and openwiki/architecture/record-and-replay.md.
+ * See include/checkpoint_journal.h and docs/architecture/record-and-replay.md.
  *
  * Crash consistency and layout mirror the snapshot store (kernel/snapshot_store.c):
  * the new journal is written to the inactive slot and a single superblock write

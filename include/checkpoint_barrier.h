@@ -3,7 +3,7 @@
  * A whole-machine checkpoint can only be taken when the kernel is
  * self-consistent: no CPU holds a lock and no syscall is mid-flight. This is
  * the quiescent-point state machine from
- * openwiki/architecture/keyframes-and-storage.md (#138).
+ * docs/architecture/keyframes-and-storage.md (#138).
  *
  * Lifecycle:  IDLE --arm--> ARMED --(all CPUs park)--> QUIESCENT --release--> IDLE
  *

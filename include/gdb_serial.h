@@ -13,7 +13,7 @@
  * with a scripted byte stream. The kernel adapter (gdb_serial_sync.c) wires the
  * byte I/O to the UART and the serve step to gdbstub_serve.
  *
- * See openwiki/workflows/reverse-debugging.md.
+ * See docs/workflows/reverse-debugging.md.
  */
 
 #ifndef GDB_SERIAL_H

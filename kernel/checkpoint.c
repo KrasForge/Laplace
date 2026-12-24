@@ -1,7 +1,7 @@
 /* IKOS Orthogonal Persistence - Checkpoint Engine
  *
  * See include/checkpoint.h and
- * openwiki/architecture/keyframes-and-storage.md. Issue #112 (epic #121).
+ * docs/architecture/keyframes-and-storage.md. Issue #112 (epic #121).
  */
 
 #include "checkpoint.h"

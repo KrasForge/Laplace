@@ -1,6 +1,6 @@
 /* IKOS Orthogonal Persistence - Divergence Detector (#166, epic #159)
  *
- * See include/divergence.h and openwiki/architecture/record-and-replay.md.
+ * See include/divergence.h and docs/architecture/record-and-replay.md.
  *
  * Pure decision core: no allocator, no hardware, no I/O. Components are
  * checksummed by the caller and fed in by id, so this is host-testable.

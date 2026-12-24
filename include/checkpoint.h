@@ -1,7 +1,7 @@
 /* IKOS Orthogonal Persistence - Checkpoint Engine
  *
  * The checkpoint engine implements the "stop the world for ~1ms" snapshot
- * described in openwiki/architecture/keyframes-and-storage.md.
+ * described in docs/architecture/keyframes-and-storage.md.
  *
  * checkpoint_take() walks every live user address space and marks each
  * currently-writable page read-only + PAGE_SNAPSHOT_COW, then bumps the
