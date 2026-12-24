@@ -45,6 +45,7 @@ USER_IMAGE musl_ledger
 USER_IMAGE musl_lease
 USER_IMAGE musl_fuzztlv
 USER_IMAGE musl_fuzzrace
+USER_IMAGE musl_fsledger
 USER_IMAGE vdso
 
 section .note.GNU-stack noalloc noexec nowrite progbits

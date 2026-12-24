@@ -30,6 +30,9 @@
 #define AB_TRAILER_MAGIC 0x3242414Cu      /* "LAB2" */
 
 extern int ab_store_barrier(fat_block_device_t* dev) __attribute__((weak));
+/* The barrier before a commit's write, when the program tells the two apart
+ * (crash-consistency fuzzing plants a missing one, #271); else ab_store_barrier. */
+extern int ab_store_barrier_before(fat_block_device_t* dev) __attribute__((weak));
 
 typedef struct {
     bool     valid;
@@ -131,7 +134,10 @@ static inline int ab_commit(fat_block_device_t* dev, uint32_t base, const void* 
     ab_put(sec + 496, st.seq + 1, 8);
     ab_put(sec + 504, AB_TRAILER_MAGIC, 4);
     ab_put(sec + 508, ab_crc32c(0, sec, 508), 4);
-    if (ab_store_barrier && ab_store_barrier(dev) != 0) return -1;
+    if (ab_store_barrier_before ? ab_store_barrier_before(dev) != 0
+                                : (ab_store_barrier && ab_store_barrier(dev) != 0)) {
+        return -1;
+    }
     if (dev->write_sectors(dev->private_data, base + (st.copy ^ 1u), 1, sec) != 0) return -1;
     return ab_store_barrier ? ab_store_barrier(dev) : 0;
 }

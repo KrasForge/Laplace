@@ -179,7 +179,8 @@ void ksig_send(process_t* t, uint32_t sig, int32_t code, uint64_t val) {
 }
 
 void ksig_interrupt(process_t* t) {
-    if (t->state != PROCESS_STATE_BLOCKED || t->wait_reason == WAIT_TRACE || t->wait_reason == WAIT_GROUP) return;
+    if (t->state != PROCESS_STATE_BLOCKED || t->wait_reason == WAIT_TRACE || t->wait_reason == WAIT_GROUP ||
+        t->wait_reason == WAIT_FROZEN) return;
     proc_arch(t)->interrupted = 1;
     machine_wake(t, err(LX_EINTR));
 }

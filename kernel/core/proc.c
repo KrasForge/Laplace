@@ -58,6 +58,7 @@ extern const uint8_t user_image_musl_ledger[], user_image_musl_ledger_end[];
 extern const uint8_t user_image_musl_lease[], user_image_musl_lease_end[];
 extern const uint8_t user_image_musl_fuzztlv[], user_image_musl_fuzztlv_end[];
 extern const uint8_t user_image_musl_fuzzrace[], user_image_musl_fuzzrace_end[];
+extern const uint8_t user_image_musl_fsledger[], user_image_musl_fsledger_end[];
 
 extern const uint8_t user_image_vdso[], user_image_vdso_end[];
 
@@ -96,6 +97,7 @@ static const lp_image_t g_images[] = {
     { "musl_lease", user_image_musl_lease, user_image_musl_lease_end, true, 0 },
     { "musl_fuzztlv", user_image_musl_fuzztlv, user_image_musl_fuzztlv_end, true, 0 },
     { "musl_fuzzrace", user_image_musl_fuzzrace, user_image_musl_fuzzrace_end, true, 0 },
+    { "musl_fsledger", user_image_musl_fsledger, user_image_musl_fsledger_end, true, 0 },
 };
 
 const lp_image_t* proc_images(uint32_t* count) {

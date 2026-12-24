@@ -131,6 +131,8 @@ bool machine_norecord(void);
 
 /* Ask a live machine to stop at its next kernel entry. */
 void machine_request_stop(void);
+/* `check=` (#271): the checker's exit ends the run, whoever else lives. */
+void machine_set_check_pid(uint32_t pid);
 
 /* Hardware breakpoints / watchpoints armed during replay (#228). */
 #define MACHINE_MAX_HWBP 4
@@ -243,6 +245,7 @@ uint64_t machine_device_write(uint32_t device, const void* buf, uint64_t len);
 #define WAIT_PIPE   8         /* a pipe read or write (#249) */
 #define WAIT_NET    9         /* a socket call (#253) */
 #define WAIT_TRACE  10        /* stopped for its tracer (core/ptrace.h); no signal wakes it */
+#define WAIT_FROZEN 11        /* frozen while a recovery checker runs (`check=`, #271); nothing wakes it */
 void machine_block(process_t* p, uint32_t reason, uint64_t obj, uint64_t deadline_ns);
 /* Make a blocked process runnable; its system call returns `ret`. */
 void machine_wake(process_t* p, int64_t ret);

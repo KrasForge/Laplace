@@ -163,6 +163,8 @@ jobs:
         run: python3 tests/qemu/fuzz_driver_gate.py
       - name: Stock afl-fuzz through laplace-afl-proxy and a LibAFL executor find planted crashes, verified cold (in QEMU)
         run: bash tests/qemu/fuzz_backends_gate.sh
+      - name: Power cuts with reordered unflushed writes; a planted missing barrier is caught, the store survives 100 (in QEMU)
+        run: bash tests/qemu/powercut_gate.sh
       - name: A Lua session typed on the console and a pipeline replay byte-exact (in QEMU)
         run: python3 tests/qemu/console_gate.py
       - name: An HTTP server answers the host while recording; it and a loopback pair replay byte-exact (in QEMU)
