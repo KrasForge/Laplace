@@ -6,7 +6,8 @@
   * SIGTERM ends the machine and removes its files within 200 ms (LAPLACE_SLOWER multiplies that, and the
     time a repaired program gets to end);
   * open_program of a server held to a directory records the programs in it;
-  * tools/laplace-check fails a program with a race and passes it repaired.
+  * tools/laplace-check fails a program with a race and passes it repaired;
+  * watch_last_write finds the same write where the branch counter misses branches (`sabotage=pmu`).
 
 Needs a built tree, gcc and QEMU.
 """
@@ -23,6 +24,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import laplace_mcp_host as host  # noqa: E402
+import laplace_session as ls  # noqa: E402
 
 SLOWER = float(os.environ.get("LAPLACE_SLOWER", "1"))
 RACE = r"""
@@ -91,6 +93,20 @@ class Mcp:
         self.p.wait(20)
 
 
+def last_write(program, work, append):
+    """The answer of a machine started with `append`, and what the machine said about its searches."""
+    symbols = subprocess.run(["nm", program], stdout=subprocess.PIPE, text=True, check=True).stdout
+    s = ls.Session(program, dir=work, seed=1, append=append)
+    try:
+        s.stopped(60 * SLOWER)
+        link = host.Link(s.mcp, None)
+        r = link.ask("tools/call", {"name": "watch_last_write", "arguments": {
+            "pid": 1, "addr": int(re.search(r"^([0-9a-f]+) \w balance$", symbols, re.M)[1], 16), "len": 8}})
+        return r["result"]["content"][0]["text"], s.text()
+    finally:
+        s.close()
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="ls-") as work:
         built = {}
@@ -150,6 +166,16 @@ def main():
             receipt = json.loads(r.stdout)
             check(r.returncode == status and receipt["epochs_diverged"] == 0 and receipt["epochs_checked"] >= 1,
                   f"laplace-check, {name}: {receipt['verdict']}, {receipt['runs'][-1]['stop_reason']}")
+        fixed = os.path.join(work, "fixed")              # its variables are where nm says
+        subprocess.run(["gcc", "-O1", "-no-pie", "-pthread", "-DLOCKED=0", "-x", "c", "-", "-o", fixed],
+                       input=RACE, text=True, check=True)
+        right, said = last_write(fixed, work, "nopmu")[0], ""
+        for append in ("", "sabotage=pmu"):
+            answer, said = last_write(fixed, work, append)
+            check("last write at" in answer and answer == right, f"watch_last_write, {append or 'as it is'}: {answer}")
+        if "branch counter (#245): a replay" in said:
+            check("again without the branch counter" in said, "and it needed a second search")
+        os.unlink(fixed)
         mcp = Mcp("--workspace", work)
         text, err = mcp.tool("open_program", path="racy", seeds=[1, 8])
         check(not err and "racy with schedule seed 1: it failed" in text and "SIGABRT" in text, "open_program finds a seed that breaks it")
