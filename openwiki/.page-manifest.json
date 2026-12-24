@@ -9,11 +9,11 @@
       "completedRunId": "7c39b616-a34f-4a2b-a632-14b86751d5e0"
     },
     "/openwiki/architecture/linux-programs.md": {
-      "gitHead": "55f9bf079588b4f587c01c84454f8092b75a5cd8",
-      "sourceFingerprint": "sha256:b327d326ff293aaf940b43f476c5717adae0e68fd8b07d6fea8a062da7f8b9c7",
-      "pageVersion": "sha256:a91ef424c823c21f53e833aff23f639ec39232d0312a83283e9208d8a7afe5cc",
+      "pageVersion": "sha256:7ee1e2d6dd9757773bcefb1769f89ce9145acd13e2c5b51c192c0e7aaf993d31",
       "completedBy": "claude-code",
-      "completedRunId": "7c39b616-a34f-4a2b-a632-14b86751d5e0"
+      "completedRunId": "1cf82897-3f29-4eb5-850b-f0017374a96f",
+      "gitHead": "53aafb85ad57d40674a6cab0111456933a96b977",
+      "sourceFingerprint": "sha256:56d2ea5bd15593899a3c55f1b1e17139e0c0685225da64ea44a995fb7a7c9583"
     },
     "/openwiki/architecture/record-and-replay.md": {
       "gitHead": "55f9bf079588b4f587c01c84454f8092b75a5cd8",
@@ -23,11 +23,11 @@
       "completedRunId": "7c39b616-a34f-4a2b-a632-14b86751d5e0"
     },
     "/openwiki/integrations/mcp-server.md": {
+      "gitHead": "0a253154dacf262aec7c3aa0854520324ad4ebe6",
+      "sourceFingerprint": "sha256:dc97d3bce73c4842dce487e283aeeb42fcba41906e3753d866ed5166e613ecab",
       "pageVersion": "sha256:12dd6aa6c47e6dd4b876ff8e2ecb84d00a72a89dc5d7ca40508e653326297940",
       "completedBy": "claude-code",
-      "completedRunId": "abb1d417-7267-45cf-988f-41f8e7e5ee5f",
-      "gitHead": "0a253154dacf262aec7c3aa0854520324ad4ebe6",
-      "sourceFingerprint": "sha256:dc97d3bce73c4842dce487e283aeeb42fcba41906e3753d866ed5166e613ecab"
+      "completedRunId": "abb1d417-7267-45cf-988f-41f8e7e5ee5f"
     },
     "/openwiki/operations/platforms.md": {
       "gitHead": "55f9bf079588b4f587c01c84454f8092b75a5cd8",
@@ -58,11 +58,11 @@
       "completedRunId": "7c39b616-a34f-4a2b-a632-14b86751d5e0"
     },
     "/openwiki/workflows/bundles.md": {
-      "pageVersion": "sha256:abd02405997fcd4e22d81df5c0f95757b598afef46ed56d4e2dc68b086bafce9",
+      "pageVersion": "sha256:11d65e8adcf04482ec165957d22e2abe1096587992303ec3d2b57489ccbc01c4",
       "completedBy": "claude-code",
-      "completedRunId": "abb1d417-7267-45cf-988f-41f8e7e5ee5f",
-      "gitHead": "0a253154dacf262aec7c3aa0854520324ad4ebe6",
-      "sourceFingerprint": "sha256:dc97d3bce73c4842dce487e283aeeb42fcba41906e3753d866ed5166e613ecab"
+      "completedRunId": "1cf82897-3f29-4eb5-850b-f0017374a96f",
+      "gitHead": "53aafb85ad57d40674a6cab0111456933a96b977",
+      "sourceFingerprint": "sha256:56d2ea5bd15593899a3c55f1b1e17139e0c0685225da64ea44a995fb7a7c9583"
     },
     "/openwiki/workflows/cluster-simulation.md": {
       "gitHead": "55f9bf079588b4f587c01c84454f8092b75a5cd8",

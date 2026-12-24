@@ -7,6 +7,7 @@
     time a repaired program gets to end);
   * open_program of a server held to a directory records the programs in it;
   * tools/laplace-check fails a program with a race and passes it repaired;
+  * it passes a program that tries the network and does without;
   * watch_last_write finds the same write with a branch counter that cannot be relied on (`sabotage=pmu`).
 
 Needs a built tree, gcc and QEMU.
@@ -52,6 +53,17 @@ int main(void) {
     printf("balance %ld of %d\n", balance, 2 * ROUNDS);
     fflush(stdout);
     if (balance != 2 * ROUNDS) abort();
+    return 0;
+}
+"""
+OFFLINE = r"""
+#include <arpa/inet.h>
+#include <stdio.h>
+#include <sys/socket.h>
+int main(void) {
+    struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(80)};
+    inet_pton(AF_INET, "10.0.2.2", &to.sin_addr);
+    if (connect(socket(AF_INET, SOCK_STREAM, 0), (void *)&to, sizeof(to))) perror("connect");
     return 0;
 }
 """
@@ -109,7 +121,8 @@ def last_write(program, work, append):
 
 def main():
     with tempfile.TemporaryDirectory(prefix="ls-") as work:
-        built = {}
+        built = {"offline": os.path.join(work, "offline")}
+        subprocess.run(["gcc", "-O1", "-x", "c", "-", "-o", built["offline"]], input=OFFLINE, text=True, check=True)
         for name, locked in (("racy", 0), ("locked", 1)):
             built[name] = os.path.join(work, name)
             subprocess.run(["gcc", "-O1", "-g", "-pthread", f"-DLOCKED={locked}", "-x", "c", "-", "-o", built[name]],
@@ -166,6 +179,12 @@ def main():
             receipt = json.loads(r.stdout)
             check(r.returncode == status and receipt["epochs_diverged"] == 0 and receipt["epochs_checked"] >= 1,
                   f"laplace-check, {name}: {receipt['verdict']}, {receipt['runs'][-1]['stop_reason']}")
+        # It tries the network, which is not there, and goes on. The replay's machine has a card.
+        r = subprocess.run([os.path.join(ROOT, "tools/laplace-check"), "--seeds", "1", "--dir", work, "--", built["offline"]],
+                           stdout=subprocess.PIPE, text=True)
+        run = json.loads(r.stdout)["runs"][0]
+        check(r.returncode == 0 and run["epochs_checked"] >= 1 and "unreachable" in run["output"],
+              f"laplace-check, offline: {run['reason'] or 'good'}, {run['stop_reason']}")
         fixed = os.path.join(work, "fixed")              # its variables are where nm says
         subprocess.run(["gcc", "-O1", "-no-pie", "-pthread", "-DLOCKED=0", "-x", "c", "-", "-o", fixed],
                        input=RACE, text=True, check=True)
@@ -189,7 +208,7 @@ def main():
         text, err = mcp.tool("open_program", path="../../etc/hostname")
         check(err, "a path outside the workspace is refused")
         mcp.close()
-        check(sorted(os.listdir(work)) == ["locked", "racy"], "nothing is left behind")
+        check(sorted(os.listdir(work)) == ["locked", "offline", "racy"], "nothing is left behind")
     print("session gate:", "FAILED" if failures else "passed")
     return 1 if failures else 0
 
