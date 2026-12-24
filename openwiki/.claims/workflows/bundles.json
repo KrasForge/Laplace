@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:abd02405997fcd4e22d81df5c0f95757b598afef46ed56d4e2dc68b086bafce9",
+  "pageVersion": "sha256:11d65e8adcf04482ec165957d22e2abe1096587992303ec3d2b57489ccbc01c4",
   "claims": [
     {
       "id": "claim_209e14ef5a9c4b8eb91674089cfb11e1",
@@ -90,8 +90,12 @@
     },
     {
       "id": "claim_ead7aa7070fa40ee92896cdadf1a51d1",
-      "statement": "laplace-bundle open and verify give the bundle's kernel a network card that is connected to nothing, because a recording that used the network needs a card to replay.",
+      "statement": "laplace-bundle open and verify give the bundle's kernel a network card that is connected to nothing, because a recording of an older Laplace that used the network needs a card to replay.",
       "evidence": [
+        {
+          "resource": "repo://kernel/core/net.c#L1174-L1174",
+          "version": "repo-lines-v1:sha256:6a278294333fcdc52fa185604ee8c6fdb9e1d53598492de7fd5251b92479157c:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmEyNzgyOTQzMzNmY2RjNTJmYTE4NTYwNGVlOGM2ZmRiOWUxZDUzNTk4NDkyZGU3ZmQ1MjUxYjkyNDc5MTU3YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmEyNzgyOTQzMzNmY2RjNTJmYTE4NTYwNGVlOGM2ZmRiOWUxZDUzNTk4NDkyZGU3ZmQ1MjUxYjkyNDc5MTU3YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTBmZjgwN2RjMGU3ZTMxM2VlZjcwMGIzZTA1NDkyZDA4Yjg0YjU1NWVhMTIzOGExOTk5YTNlYjQ4Y2QxOThkNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjc1YjczYmI2MmM0OWNiODY0ZjQ2OWRkYzk2MTc5ZDdjYjUzOTViMjhkOTExYjhmYTM1NzhhZTVjNjNmN2JjNSJ9"
+        },
         {
           "resource": "repo://tools/laplace-bundle#L69-L78",
           "version": "repo-lines-v1:sha256:0d4e56f9735ecf759d83126150dabf59a9e184fb6c9530c0f2e8d802986f5c07:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5N2I0N2JiODFjZTkzY2JhNjdhZmMwODY5OGE4MGNmYTA5M2E4NjY3ZTljOWY5NjUzMzc4MThkNjU3OGQxODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2ODYxZGE5MGMxZDkyMTlmNzdiMDZmYmY4NjExMDRiZGFmOGYzZWFhMjY2Mjg2ODM5NjcyMmNhMDM3ZjgzYWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVmMTUwMTBkODQ2MTBiZTRmNzg3ZjQ4NmUxZDI1MDA0MzAzZWY2Mjc3NDQ2YzRlOWRjZGRhOWNmMTIxYTg4Y2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI4MjA1MzkyM2QxMTIxMTNjMDcyOWJmNjNhMDhlNGI3ZjY4YzQ3NDcxNmEwNTA0YzZjNzdmNjlmZDhmMWU5NzAifQ"
@@ -109,6 +113,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-24T00:03:29.509Z"
+    "at": "2026-12-24T00:07:57.960Z"
   }
 }

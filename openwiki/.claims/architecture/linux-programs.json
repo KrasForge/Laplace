@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:a91ef424c823c21f53e833aff23f639ec39232d0312a83283e9208d8a7afe5cc",
+  "pageVersion": "sha256:7ee1e2d6dd9757773bcefb1769f89ce9145acd13e2c5b51c192c0e7aaf993d31",
   "claims": [
     {
       "id": "claim_1f59322ca81245c3bdbfa58ef4321ceb",
@@ -139,10 +139,24 @@
           "version": "repo-lines-v1:sha256:146c35678a29247058ed5151273e523a8e9300e6486b1516dfc40a8c1d4cb822:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmFlNDk2OTFjMmI5ZmQ2MmI4MTZhZDM2OWQwMzcxNjE3ZWY1NWZhNTgwMTk0OTJjNTgyMzYwNGRjNTY2NzY1NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzEzNmRiMzMzZGVmYTcwM2I0MzNmNzE5MDRjMGY4MmRhZGVmYjA1MjY0NDEwYmQ5NGZmYTRiNGZmZTNiM2MxZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjNmOWY1ZDdmOWMyNGQwYjhkNjU2YWJiZjRkZmRmYzE1N2EzMzJmNDU5NWM5YjI0ZmYzOWM0OWQ3YWVjMThmZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDU1ZTY5ZjE4NDg3NjA0ODNjNDczYjY1YTg3NjkxYzE0MTYzN2E0YTY1OGU0OTE5M2RmN2EzNDY1NjMzMjcxYiJ9"
         }
       ]
+    },
+    {
+      "id": "claim_726a3251d4124e3e8f5f7f5033abfb1a",
+      "statement": "A keyframe stores whether the recorded machine had a network card, and a replay follows that and not the machine it runs on.",
+      "evidence": [
+        {
+          "resource": "repo://kernel/core/net.c#L1142-L1147",
+          "version": "repo-lines-v1:sha256:4702d65223784829cd43a1ba727c649a422a893d2be6d2bf5998db89ab479435:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODc0OWNlNzUyODZjYTJlYjliNThjY2YxNjIxYzNlYWYxMTkxMGM1NzgyMGQ4NWU0NGViM2Q4ZWRlNmQ2YjUzOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTQ5NGRlNDAzYzNmNWFhZGVjY2E2ZDk2ZDUyZDM0ODdmYzJiNmJlOTEwNTJiMjlmNDM0ZDRlMzBiNzIyNDQ1YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzg5MWI0ODIxN2Y4N2Q4Mzc5MmU1MGU1NjZiODMzMTQ4NDMyZGZiYTgwZjUxNTBjMTQyNDJlOWU1M2JjZDc0NiJ9"
+        },
+        {
+          "resource": "repo://kernel/core/net.c#L1162-L1174",
+          "version": "repo-lines-v1:sha256:01ce6f72da94de18e7509295d831abb5f93197f0d900ea2f2444d3c5c322ac16:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmZWRlY2M3OTYzZmFiODA0NWE5ZjI3MWJiMTFhNzc1NDVhMjE1NzY1ZGI3ODYzZmE4ZWNmNWJmYTRiZjdkYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhMjc4Mjk0MzMzZmNkYzUyZmExODU2MDRlZThjNmZkYjllMWQ1MzU5ODQ5MmRlN2ZkNTI1MWI5MjQ3OTE1N2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM5ZTczODMzOGM4YjgyODE5NDgxN2Y2ZGRiMDk5Njg3MjY2MWYzZWQ5MjFiMzI3YTBhYmQzZGQwMzAzOWRhMzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY3NWI3M2JiNjJjNDljYjg2NGY0NjlkZGM5NjE3OWQ3Y2I1Mzk1YjI4ZDkxMWI4ZmEzNTc4YWU1YzYzZjdiYzUifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-23T21:27:38.085Z"
+    "at": "2026-12-24T00:07:57.960Z"
   }
 }
