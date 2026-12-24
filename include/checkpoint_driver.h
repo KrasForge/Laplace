@@ -3,7 +3,7 @@
  * Device-register state is meaningless after a power cut, so each driver
  * declares how to quiesce its hardware before a checkpoint and re-initialize +
  * reconcile it on restore. This is the contract and the ordering engine from
- * openwiki/architecture/keyframes-and-storage.md.
+ * docs/architecture/keyframes-and-storage.md.
  *
  * Flow:
  *   - at the checkpoint barrier (#138): quiesce every registered device;

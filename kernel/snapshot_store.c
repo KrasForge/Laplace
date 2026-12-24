@@ -1,7 +1,7 @@
 /* IKOS Orthogonal Persistence - On-disk Snapshot Store
  *
  * See include/snapshot_store.h and
- * openwiki/architecture/keyframes-and-storage.md. Issue #114 (epic #121).
+ * docs/architecture/keyframes-and-storage.md. Issue #114 (epic #121).
  */
 
 #include "crc32_ieee.h"

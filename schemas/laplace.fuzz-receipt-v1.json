@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "laplace.fuzz-receipt-v1.json",
   "title": "laplace.fuzz-receipt-v1",
-  "description": "A fuzzing crash with its minimized input and its verified recording (openwiki/workflows/fuzzing.md). Written last, and only when the recording replayed byte-exact from a cold boot (LAPLACE-INV-03): epochs_diverged can be nothing but 0.",
+  "description": "A fuzzing crash with its minimized input and its verified recording (docs/workflows/fuzzing.md). Written last, and only when the recording replayed byte-exact from a cold boot (LAPLACE-INV-03): epochs_diverged can be nothing but 0.",
   "type": "object",
   "required": ["schema", "name", "target", "campaign", "crash", "input", "replay", "bundle"],
   "additionalProperties": false,
