@@ -44,6 +44,9 @@ bool          preempt_armed(uint64_t* step);
 /* With the branch counter (include/core/pmu.h): branches the armed point's
  * segment may run before its breakpoint is armed; 0: arm it at once. */
 uint64_t      preempt_defer(void);
+/* Replay: whether the counter is used at all. Without it every pass of a point
+ * is compared: slower, and right where the counter is not. Returns the setting before. */
+bool          preempt_use_counter(bool on);
 
 /* Replay: is p, with registers `c`, at the armed point? */
 pm_verdict_t  preempt_check(process_t* p, const process_context_t* c);

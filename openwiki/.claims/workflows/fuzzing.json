@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:48a37fd2e36e7c0acb84de2a8a6197e0002fc54864f0ebe46c0a93d1bec0c5be",
+  "claims": [
+    {
+      "id": "claim_3f85458807fa4d3bbf8cf0d0064031a1",
+      "statement": "The first fuzz_snapshot pins the whole machine, and fuzz_done(FUZZ_OK) restores it in RAM without writing a disk sector.",
+      "evidence": [
+        {
+          "resource": "repo://include/laplace/fuzz.h#L6-L21",
+          "version": "repo-lines-v1:sha256:d6672040c6d304c4dd6f57674fa889d51a243b1b867e8e5e23c195b34a79af4a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYxYzRjYWY5ZmI3YTdkMGYyY2RkNGUwOWEwYTg2NzJhOGU5ZTRiZDE4OGZkY2E1ZTg3MjEzZmIzMzlmOTkwM2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgxNTFiZjljNjE3OTVjMWVlZjRlODU0ZjY0NTIxZmZiNjVkNzFjZWUwZDY5YzQzYTU5NTE5YmMxNWQxYTlkODkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjExM2UxNmY2YTliYmE3N2NiMDdlZTMwOWZiMzQ0YTU5YzViODU4MWI0ZDgzM2UxNjJjNTNjYjNlYzZhYTU0MTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYwZjdlOTc4ZWUwMzQ1YWZiMmEwMDI1MGQ2YzAzMDZkMjAwOTdhNjA2NTlmNTEyNjgwYjRmYjE0OThjNDNiMGMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d94a409e456b45da87ccb7ddba630c2f",
+      "statement": "A reset restores only pages written since the pin from pristine copies kept at the copy-on-write fault, plus registers and kernel state.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/fuzz.h#L10-L19",
+          "version": "repo-lines-v1:sha256:ad7642f2736e0d970aa0a06e430266ef7484b6ff5b7d98391355ac3a0bec2dc8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ1YjIyY2NkZWFlYzYzOWMxYzI4MGRmODc4MGEzMGZhODUyZDYyOTI2NGEzNTk2NjVjZGNkOGI1MjYxZGZjMmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIwNGQwYjZlZjliY2QyM2JiNDk1YzYzZDY0ODlhMDYzMmU1ZGJlMmVjZDI4ODNkZGNjYjI3MWNjZDRkZTllNzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIxZTM2MmE2NjA2ZDUzYTI1MDM4NDc0YzBiZjE4MmNmODg5YWRlZDA5ZDdlOTkxNzY4NjYwYzg4MjZhYTZkNDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJiOGViZjVlNTA4NGIxYjFlZDBlYmNjY2VlYzcxMzQ2ZjRjNWZlNGY1YjBjMjhjODg3NDgxMmIxNzIxZDRlZjUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7c9973c919b244ee845641a4aebc5f01",
+      "statement": "After every reset dirty pages and the machine's checksums are compared with the pinned ones, and a difference halts fuzzing.",
+      "evidence": [
+        {
+          "resource": "repo://include/core/fuzz.h#L21-L26",
+          "version": "repo-lines-v1:sha256:47b529cf93c21bd1be2bb73349f777c8c41e803ee2d35af3fedd46c365637fc5:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjg3ZTkwMzEzMzdlNTRlZTNjZjYzNTM4NDdkNjMxNDY0OTZhNmYwYTM4MTBmM2ExOGQyOWM1ZmE4OTlhN2RjMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzdmODRhN2ZhOTFlMzFkOWE0MjdkN2ZhMjM5OWZkNDdlZmRmZWQzYWM3MWE4ODc3NDJlODQzYjI0YjA0ZmJkNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjVjMDg3YjJlYTE4YmE0Yzc4NjI4YjU1OWE5NGNlMGU0ZDU1NWQ2YWE4YjBhN2Y3ZDM2NTA1MTI0MGViZWI5MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDY3ZjFjMzhjNGFjMGM0N2NiZjZlOWEzZDk2YTc1OGYzZDRmNjY2MGE3ZDMwMDc0NDYzZTY3OWJiZjI2OTkwMyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_7b6bf0c5034a4dd78b8fd18bdda0a090",
+      "statement": "Crashes are grouped by exit reason and instruction pointer, minimized, recorded, and verified from a cold boot; those that do not replay are quarantined.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-fuzz#L15-L25",
+          "version": "repo-lines-v1:sha256:da5bd3866496437930938ec4347b4e2ce325e70e475e15520791a9e7b27793c7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJiZGE5NDcwZDM1YzAzNTJhYWFlYmUzMDY5YmFkODFiMzYzZWYxMzZmNzRjZWZiNjhhN2Y0ZDVhOTJjODA4NzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxODkyNWRkNzFhNWFiMDhhZmY5MjE0NTRmN2QzOGUwMzA2N2JjN2E4ZWVmZTZkNWQzNWI0ZDdjYjBmZGFiYWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY1ZTAyZDg1ZjBiY2UzYzQzODk3M2Y4M2NjYjkyOTBiZDM1Y2IwOGVkMmI2M2Q0YmMyMWI3ZDY4ODg0NGUyZGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE4MmEzOThiMDdhMjIyOTMwM2IxYzg2ZmIwYmE4NGQ0NDhiMzI4ZWNmYTI1NWQxNzBkNjE1ZjA5MGY5NGU0YjAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ad5ea0c15380413da05fe0928a825698",
+      "statement": "The receipt is written last and names the input and bundle by SHA-256.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-fuzz#L22-L25",
+          "version": "repo-lines-v1:sha256:c0c973f6222e5ade6176d1e8d77c1593cf2d9bc3dfd46830e011472f73b5ae3b:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTI5YTRkZmJhOWVmZDc2NzM2NDA2ZjdkNDY0MTQxZTczOTdiMDMwZjUzODdkNjdmZTgyMWY0ZWEwY2Y5NWI1NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTE4OTI1ZGQ3MWE1YWIwOGFmZjkyMTQ1NGY3ZDM4ZTAzMDY3YmM3YThlZWZlNmQ1ZDM1YjRkN2NiMGZkYWJhZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjdmZThkMzVlMDU2NjJiMjFhNGE3NDJmODNmYzcwMDc1MDA4YjQ4NmU5NDlkMTliOTMzOWQ3NzRiNWI3MjYzMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTgyYTM5OGIwN2EyMjI5MzAzYjFjODZmYjBiYTg0ZDQ0OGIzMjhlY2ZhMjU1ZDE3MGQ2MTVmMDkwZjk0ZTRiMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c963f0f2938642768d0e92e9b97bb8f6",
+      "statement": "Mutations cover payload bytes, the schedule, and entropy.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-fuzz#L10-L12",
+          "version": "repo-lines-v1:sha256:3c07745c7f5d22c1d423b334784e7633cae1fef4074eb7803459b439d08d664b:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjdhNjU2ZTJmYjliZjllMWEyYjRjNjlkMDI5ZTQ1MGY4ZWEwMTdkOTUzNWUxNTZkMTEzYjIzOGM1NTU0ZDYyNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzUzM2Q4YmQwNTE5ZmU2M2Q5OWEyOWIxODM4NjQ5M2Q4N2ExOTQ4ZDBiZjI2MDIzOGZmNDZlYTE5Zjk1MDA4MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYmEwNzYwYTI0YmRjZWI3ZWYxNDdjYjYzOGJhNTE4MDM2OTBhYzI2MzVlNTgzOWM5NGQxMzA4YmZiMjgzMzc3NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjY4OWIyY2RhOWViMTFkYmNhMTE2MmEzYTQ5MWMxZWJkMWVhY2IyZTMxZTMyY2I1NDA0OWQxNDYwYWNhYjg0NyJ9"
+        },
+        {
+          "resource": "repo://tools/laplace-fuzz#L39-L39",
+          "version": "repo-lines-v1:sha256:36622873d25d78f6d5e9921080a2418fa31c0459e8fc5b438e0b9d7975ce7f5b:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzY2MjI4NzNkMjVkNzhmNmQ1ZTk5MjEwODBhMjQxOGZhMzFjMDQ1OWU4ZmM1YjQzOGUwYjlkNzk3NWNlN2Y1YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzY2MjI4NzNkMjVkNzhmNmQ1ZTk5MjEwODBhMjQxOGZhMzFjMDQ1OWU4ZmM1YjQzOGUwYjlkNzk3NWNlN2Y1YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjU4Y2RkYWQyNjY4ODhhNWY0ODc1OWQ3ZDY5NWNkZGZlNmFkMzNmMjA1MDAzYWZlNjA3YTAwYzE2MDE3NDk5OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWViYTVjNTFhMTNjZjBhOTA2NGViZDZkMTZiN2ZlZGY5NDA1Y2Y1M2U3YzcwNTAxYWJiZTBmNWMwM2NlMWJjOCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_74a9e95d98ac4644b49ddd35ab96979f",
+      "statement": "The host driver and the kernel exchange test cases and coverage through ivshmem, and invalid requests are refused without running.",
+      "evidence": [
+        {
+          "resource": "repo://include/fuzz_proto.h#L3-L26",
+          "version": "repo-lines-v1:sha256:b2ae00abe77c35ba546d93a4404220d30b50e4aef5b83fa76666346da5ab0b52:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNhZTEyMDcwODVkMTE5N2Q5MzYxZDM2YjAwNDcxNWRjYTRmMGNmMmE0YzQ1M2E3Mzc1YzY1OGZhYjcxZDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3YWM2NWYzMzZkODU0ZjY3MDkyOGFlOWUwMTVhZWRlN2YxZjQyZTI0MmFiNzgxOWNmNmQwYmMxMTlmOWQyZjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg3YjI1MWQzZTcwM2E5YTQyM2IzZDVjZGY0ZTdjMDhjYWQwZWE1OWYyYTIwYjM5OTU4NWU0NWFlMTViODAzMTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyYTA4NTAzM2YyNWYwMGZhYmRkMTJiMmUyYmExY2Q3MzM1YjNlZGMyYWU0YjY2ZjdmMGEwZjk3YmU0YzcxYmYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2a06e9fa7f394ac0a3abb5c809b23d9d",
+      "statement": "--program puts a host binary with its libraries into the seed image.",
+      "evidence": [
+        {
+          "resource": "repo://tools/laplace-fuzz#L32-L34",
+          "version": "repo-lines-v1:sha256:66b1dffc117957cddb44b103779f18459244b4709b4137026a63193eed80466a:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjdjMTI5YjgxYjdhMTJlMDMxM2Q0OTM2MGUwMTUwYjY4ZmE2M2RiMmU1NDBlMTlmNzNiOTNhMmQ5YzIzOWZiMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2MzMjIzODZhN2ZkMjQ1ZGM0MDU5NjE1NzhkNGYyNDIxYjYwMWU4YjdkMTY5MjE5MWZiYjY2NGU5OTRmYjgxYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjNlZTg1ZTUwNjhmYWRlOWQ5NzQ5NWE4NjdiZDE3NDBhNjZjNzU1NTYxM2QyZmRlZjc2ZGUwODI2MGYxM2FhOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODFmMTdmNWQ1Y2JhNjJiNmMxZTMxMWQ2ZGZiZWUwOWUxZjkzZjdiOWI3NjE5Y2FkY2YxOTIwZGU1MDExMmIzMSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_d97d800e5a77450b92d4cbd806950986",
+      "statement": "fuzz/build takes the output name first, compiles sources with coverage, libstdc++ assertions, and trapping undefined-behaviour checks, and does not support AddressSanitizer.",
+      "evidence": [
+        {
+          "resource": "repo://fuzz/build#L19-L20",
+          "version": "repo-lines-v1:sha256:dc6c193b06b25daf6c831029e38257edef21ddff8a37b90a35b06d21ff9b159e:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2NiMjlkZjgwMWM4Mzc2YWE3MzBiN2QwZDM1YzhmMWE3NTc3NDM5MDBmYzdlZmUwMGE5ZDk4MTZmNjMzYzdlOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTRiNGRjMTY0NGQzYzhiZTFhNTYwM2I0OTUwMjMwYzEzNmY5MzA4OTU2YWVhOTM5N2JjMzU5MGVkZmU0OWUzYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWZlMTAyZThmN2ViNDZmY2RhN2Y1YmJlNTQyOTIxZjM3MTJjNjY4Y2Q4N2QxOTNmYjVjNDM5YTVjZTBlNmU3NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTdmM2RhNGZkMzZhMzU0YzJjMTkxZjcwY2FlMmEwMGVkMTk2NjUxNTZjNzQxYzZjNTVlZmJjYTI4Njc4Yjk1NyJ9"
+        },
+        {
+          "resource": "repo://fuzz/build#L2-L10",
+          "version": "repo-lines-v1:sha256:0de6c211e88c0e419325a85802eef6ce41580c1ad2591e4e0870ba965f4654ac:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTMwMzY5ZjQ3ZmQ3ODQxOTMzYmZlN2UxYzhhNGQwZjM0YWI3NTc1YjVlNzVkMWJiOGFmZjkxYjk3ZjAxZThjMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWJkZDdkZGY4MzU5ZjYwMmM4YjMyM2Y2MTIxN2E0MDI2YjZhOWI5Y2IwYmMzNDhmYzcyZjA1OTliYmRkZjcxZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjEsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTgwNzZkM2QyOGQyMWUwMjAxMmIyMGVhZjdkYmY3NTQwOWE2Mjc3MTM0NDM5MDI1ZjI4MmUzNjhlMzMwNWFiZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjJlNTI0NTk4ODgwODdlYTc2ZTE0YmEwOGYyZDMzMzA1ZWVkZTMwNmJiOWZhYTI5YjRmOTI0ODFiNjVlYTc5MCJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-23T21:27:38.085Z"
+  }
+}

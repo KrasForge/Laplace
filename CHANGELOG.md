@@ -10,6 +10,15 @@
   replay (`tools/laplace-triage`) promotes it. New fixtures: a record parser
   (`musl_fuzztlv`) and a transfer race that needs bytes and a preemption together
   (`musl_fuzzrace`).
+- A replay of a program that gets signals no longer diverges at times on some
+  computers (6 in 100 runs of one test on AMD EPYC at GitHub). The signal frame
+  held what the CPU said of its FPU registers being in use, which can change
+  without a register changing. It now always says that all are.
+- `watch_last_write`, and the searches of gdb's `continue` and
+  `reverse-continue`, try again without the branch counter when a replay fails.
+  On some computers (Xeon 6975P-C on GitHub) the counter misses branches when a
+  watchpoint is hit thousands of times, and the search ended with
+  `watch failed`.
 
 - `tools/laplace-session` records one program of the host in a machine of its
   own, with gdb and MCP on Unix sockets instead of ports, and leaves nothing
@@ -214,7 +223,7 @@ backward (#235).
 
 - Recording costs 1.1 to 1.6x under TCG and 1.04 to 1.33x under KVM for the
   benchmark workloads; rewind takes milliseconds (#255,
-  [`docs/benchmarks.md`](docs/benchmarks.md)).
+  [`openwiki/testing/gates-and-ci.md`](openwiki/testing/gates-and-ci.md)).
 
 ### Platforms
 
@@ -224,10 +233,10 @@ backward (#235).
   built on Ubuntu 26.04, which targets x86-64-v3, so they need BMI2 and AVX2:
   `tools/laplace-run` gives a TCG guest QEMU's `max` CPU, and KVM or a
   physical machine needs a Haswell-or-later CPU
-  ([`docs/architecture/hardware.md`](docs/architecture/hardware.md)).
+  ([`openwiki/operations/platforms.md`](openwiki/operations/platforms.md)).
 - Not yet shown: a bare-metal machine, and the branch-counter path on a host
   whose PMU is exposed. No such machine has run Laplace yet
-  ([`docs/architecture/hardware.md`](docs/architecture/hardware.md)).
+  ([`openwiki/operations/platforms.md`](openwiki/operations/platforms.md)).
 
 ### Removed
 

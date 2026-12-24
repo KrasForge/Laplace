@@ -228,6 +228,10 @@ static void parse_cmdline(const char* cmd) {
             machine_sabotage_dr6();
         } else if (len == 12 && strncmp(tok, "sabotage=drs", 12) == 0) {
             machine_sabotage_drs();
+        } else if (len == 12 && strncmp(tok, "sabotage=pmu", 12) == 0) {
+            pmu_sabotage();
+        } else if (len == 15 && strncmp(tok, "sabotage=xinuse", 15) == 0) {
+            fpu_sabotage_in_use();
         }
     }
     if (g_opts.interval == 0) g_opts.interval = 1;

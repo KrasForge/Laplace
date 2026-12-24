@@ -11,9 +11,9 @@
 [![CI](https://github.com/KrasForge/Laplace/actions/workflows/laplace.yml/badge.svg)](https://github.com/KrasForge/Laplace/actions/workflows/laplace.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Release](https://img.shields.io/badge/release-v0.1.0-informational)](#quick-start)
-[![Arch](https://img.shields.io/badge/arch-x86__64-lightgrey)](docs/architecture/hardware.md)
+[![Arch](https://img.shields.io/badge/arch-x86__64-lightgrey)](openwiki/operations/platforms.md)
 
-[See It](#see-it) · [Quick Start](#quick-start) · [Architecture](#architecture) · [Verification](#capabilities--verification) · [Benchmarks](#benchmarks) · [Limits](#limits--non-goals) · [Docs](docs/README.md)
+[See It](#see-it) · [Quick Start](#quick-start) · [Architecture](#architecture) · [Verification](#capabilities--verification) · [Benchmarks](#benchmarks) · [Limits](#limits--non-goals) · [Docs](openwiki/quickstart.md)
 
 ---
 
@@ -57,8 +57,7 @@ re-executing the recorded processes; `verify_replay` re-executes every retained
 epoch and compares checksums of all memory, registers, the process table, and
 the scheduler against the live recording. The session is
 [`tests/qemu/timetravel_e2e.py`](tests/qemu/timetravel_e2e.py), run by CI on
-every push; a recording is in `docs/media/laplace-heisenbug.cast`
-(`asciinema play`).*
+every push; `tools/record-cast` records it for asciinema.*
 
 <details>
 <summary>Contents</summary>
@@ -152,8 +151,8 @@ claude mcp add laplace -- /path/to/Laplace/tools/laplace-mcp --port 1236
 ```
 
 `continue` (gdb) or `resume` (MCP) at the end of the recording runs the machine
-live again, still recording. How-tos: [gdb reverse debugging](docs/testing/reverse-debugging.md),
-[driving time travel from MCP](docs/testing/mcp-server.md).
+live again, still recording. How-tos: [gdb reverse debugging](openwiki/workflows/reverse-debugging.md),
+[driving time travel from MCP](openwiki/integrations/mcp-server.md).
 
 Other workloads:
 
@@ -173,7 +172,7 @@ tools/laplace-run --disk test.img selftest exit                  # record, verif
 | `--disk FILE` | `laplace-disk.img` | the recording's disk (created, 1 GiB sparse, if missing) |
 | `--seed FILE` | demo seed | the filesystem's seed image (`/bin/lua`, `/bin/sqlite3`, `/bin/hello_dyn`) |
 | `--kvm` | off | run under KVM (`-enable-kvm -cpu host`) |
-| `--cpu MODEL` | `max` | guest CPU under TCG; distribution builds for x86-64-v3 need BMI2 and AVX2 ([details](docs/architecture/hardware.md#which-cpu-the-guest-needs)) |
+| `--cpu MODEL` | `max` | guest CPU under TCG; distribution builds for x86-64-v3 need BMI2 and AVX2 ([details](openwiki/operations/platforms.md#which-cpu-the-guest-needs)) |
 | `--mem SIZE` | `512M` | guest memory |
 | `--no-net` | off | no network card |
 | `GDB_PORT` / `MCP_PORT` / `HTTP_PORT` | `1235` / `1236` / `8080` | host ports (environment variables) |
@@ -192,7 +191,7 @@ tools/laplace-run --disk test.img selftest exit                  # record, verif
 | `fresh` | off | ignore a recording on the disk and cold-boot |
 | `stop_after=N` | — | stop for the debugger after N keyframes |
 | `noaslr` | off | load programs at the same addresses every run |
-| `bench` / `bench=run` | off | print run cost and verify/replay/rewind/reverse-stepi times ([benchmarks](docs/benchmarks.md)) |
+| `bench` / `bench=run` | off | print run cost and verify/replay/rewind/reverse-stepi times ([benchmarks](openwiki/testing/gates-and-ci.md)) |
 | `norecord` | off | run without recording (the benchmarks' baseline) |
 | `sabotage=clock` / `sabotage=entropy` | off | test hook: perturb every replayed clock read or random payload; `selftest` must report divergence |
 | `sabotage=drs` | off | test hook: now and then the breakpoint addresses are gone at once, so a replay passes one; it must notice and replay again |
@@ -266,12 +265,11 @@ for (;;) { counter++; if (counter % 20000 == 0) print(counter); sys_yield(); }
 
 `scripts/test/qemu_persistence_demo.sh` kills QEMU with SIGKILL four times; each
 boot resumes from the newest durable keyframe and loses at most about one
-keyframe interval of work (`asciinema play docs/media/qemu-resume.cast`).
+keyframe interval of work.
 
-Deep-dive design notes: [time travel](docs/architecture/time-travel.md),
-[orthogonal persistence](docs/architecture/orthogonal-persistence.md)
-([v2](docs/architecture/orthogonal-persistence-v2.md)),
-[platforms](docs/architecture/hardware.md).
+Design notes: [record and replay](openwiki/architecture/record-and-replay.md),
+[keyframes and storage](openwiki/architecture/keyframes-and-storage.md),
+[platforms](openwiki/operations/platforms.md).
 
 ---
 
@@ -358,7 +356,7 @@ test case. Iterations reset in RAM from the pinned keyframe: no disk sector is
 written until one crashes, times out, or is kept, and that one is a recording
 that replays from the disk. Every reset is checked against the pinned machine
 and fails closed (`snapshot_reset_divergence`). See
-[`docs/testing/fuzzing.md`](docs/testing/fuzzing.md) (#267).
+[`openwiki/workflows/fuzzing.md`](openwiki/workflows/fuzzing.md) (#267).
 
 ### Simulated clusters
 
@@ -366,8 +364,8 @@ and fails closed (`snapshot_reset_divergence`). See
 disk, and clock, and breaks things from a seed. An hour of three nodes keeping a
 lease takes about two seconds under KVM. What breaks a rule is shrunk to the few
 faults that matter and kept with a recording that replays. See
-[`docs/testing/simulator.md`](docs/testing/simulator.md) (#288 to #293), and for
-races inside one program, [`docs/testing/schedule-seeds.md`](docs/testing/schedule-seeds.md)
+[`openwiki/workflows/cluster-simulation.md`](openwiki/workflows/cluster-simulation.md) (#288 to #293), and for
+races inside one program, [`openwiki/workflows/schedule-seeds.md`](openwiki/workflows/schedule-seeds.md)
 (#283).
 
 ---
@@ -395,7 +393,7 @@ case: without a branch counter, replay traps on the preemption point's
 instruction every iteration (a VM exit per check under KVM).
 
 Full methodology, verify/replay/reverse-stepi columns, and keyframes at scale:
-[`docs/benchmarks.md`](docs/benchmarks.md).
+[`openwiki/testing/gates-and-ci.md`](openwiki/testing/gates-and-ci.md).
 
 ---
 
@@ -408,7 +406,7 @@ Full methodology, verify/replay/reverse-stepi columns, and keyframes at scale:
   system calls replays at one or two traps per iteration, 100–300x the recorded
   run under TCG. With one, the counter path (#245) skips all but the last
   `PM_BRANCH_SKID` branches, and replays take about as long as the run did
-  ([measured](docs/benchmarks.md#with-a-branch-counter)); no CI machine has one.
+  ([measured](openwiki/testing/gates-and-ci.md#with-a-branch-counter)); no CI machine has one.
 * **Journaled inputs are a fixed set:** preemption, clock, entropy, console bytes
   on COM1, and received network frames. `rdrand`, `rdseed`, and `rdpid` cannot be
   trapped; they are hidden from `cpuid`, and a program that runs them anyway
@@ -470,7 +468,7 @@ Full methodology, verify/replay/reverse-stepi columns, and keyframes at scale:
   not enabled in XCR0.
 - **Guest CPU:** release Linux programs are built for x86-64-v3, so under KVM or
   on hardware they need a Haswell-or-later CPU
-  ([details](docs/architecture/hardware.md#which-cpu-the-guest-needs)).
+  ([details](openwiki/operations/platforms.md#which-cpu-the-guest-needs)).
 
 </details>
 
@@ -515,7 +513,7 @@ Laplace/
 ├── deploy/           # the nightly sweep
 ├── tools/            # laplace-run, -mcp, -gateway, -bundle, -seeds, -fuzz, -sim, qemu-tcg-max, record-cast, mkcpio
 ├── scripts/          # test/ harnesses and demos, build/ third-party gate programs, bench/ overhead
-└── docs/             # architecture notes, how-tos, benchmarks, media
+└── openwiki/         # the documentation: generated and updated with OpenWiki
 ```
 
 ---
@@ -538,12 +536,12 @@ Changes per version: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Documentation, References & License
 
-* **Docs:** [`docs/README.md`](docs/README.md) — design notes for
-  [time travel](docs/architecture/time-travel.md),
-  [orthogonal persistence](docs/architecture/orthogonal-persistence.md),
-  [platforms](docs/architecture/hardware.md), [benchmarks](docs/benchmarks.md),
-  and how-tos for [gdb](docs/testing/reverse-debugging.md) and
-  [MCP](docs/testing/mcp-server.md).
+* **Docs:** [`openwiki/quickstart.md`](openwiki/quickstart.md), a wiki kept with
+  [OpenWiki](https://github.com/langchain-ai/openwiki): [record and replay](openwiki/architecture/record-and-replay.md),
+  [keyframes and storage](openwiki/architecture/keyframes-and-storage.md),
+  [platforms](openwiki/operations/platforms.md), [benchmarks](openwiki/testing/gates-and-ci.md),
+  and how-tos for [gdb](openwiki/workflows/reverse-debugging.md) and
+  [MCP](openwiki/integrations/mcp-server.md).
 * **References / Lineage:** Laplace's demon (the namesake: a known state plus the
   forces acting on it determines every moment); record/replay debugging as in rr
   and QEMU/Simics; the orthogonal-persistence lineage of KeyKOS, EROS, Phantom OS,

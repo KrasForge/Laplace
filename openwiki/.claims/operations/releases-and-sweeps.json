@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:8f3bfb4b7af9d138eccb438973223625c2ff71fac69cbe201514ce1ac8b7be79",
+  "claims": [
+    {
+      "id": "claim_f02b917d4de64c3e82406f855d39bae1",
+      "statement": "The release workflow runs when VERSION changes on main, does nothing on such a push if the release exists, and tags the commit itself.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/release.yml#L3-L15",
+          "version": "repo-lines-v1:sha256:bb5955f165c9b685245610a3d58a17751a31c6020e3ae904053b7ca4aea2e1ca:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM1YzZlMmFkZThjYmQ0NGMwMDJiMjg2YWJjNjNkZDRmYWQxMTc4YTgzZjk3ZGM4MTcxMWEyN2Q1ZGQ4NzUzZTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNmMmZhNzNmMDcwNDg5ZDk3MjRhMDI5ZGZiNTAyYWEwODg1MDdkMDg1NzliYmJjYzk0ZWQ5MzVjMWEwNTMzMTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVmOWNhZTQxNDE4YTVmOGY0YTFhODI5ZmRkZDAyYmY3NzQ4MmUwYjkwMmQzYzBiNGZmYzExYTg3NGZlNGQxZTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM5NDYyZDVmMmMyMDdlNmI0ZjgyODQzZDkxNTRmZjBiYmFkMDM0MzkyNGIyYzNjNGJhYmQ5OWI4N2NjZDRiODIifQ"
+        },
+        {
+          "resource": "repo://.github/workflows/release.yml#L30-L50",
+          "version": "repo-lines-v1:sha256:1693f27cafab5f64d0ab9cf1f906e5acf8e8d8f292321cf45ff52083a4e7e6ce:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJmZGEzYmE0MTE1NTgxZjNkYzViZTA3NTI3OTdiZWE4YTQ1NzY3MGVmZTcyNGI0ZjMyMTlhYTY3ZmRmNzJmYjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA1NWM2NzVkM2JlNzZjZDMzNjA1OGJhMWViMGIzNWM1NDY1MThlNWMzNDk1MWNiNWM5ZTY2MDc5MWYwNDc3N2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJhMWMwNmQ1ODgxNmEzZThhYWE2NzI1M2VhNWFmY2Q0MGU4NTdmYzcyMmQ4NDYwZmM5M2VhOTk0ZDRkYjk0NTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMwNzI1ZjNiYjYyYWJlYzU2NmQ0ZGJiOWU4MTI0ZmJjMjllZmQ1NDNiOTg5N2ZiNzkzNmY3MWMzOWMxMTViZmYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6747e49d4ed94e59aa277be014a65263",
+      "statement": "Release notes are the changelog's section for the version, and an empty one stops the release.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/release.yml#L67-L74",
+          "version": "repo-lines-v1:sha256:685c067c73ae7efab499230102cbf6d11f59bebbae27d952e54ca83a5438fd18:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDcwYTUzZTdlMTc2YzZmYjEzZTAwY2NkMzE2YzZhODc1NmVjMmZhZmE1ZjMzZjhhOWQ1ZjJlYzM1OTA2MTY0ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWNjNzY4ZjI5NTUxY2Q2ZDE2YmQ2YjViNTQwYzNlZjA0MGFmMzRhNDQ3ZjQ1NDQ5NTYwZTgzMzhlNjIzODM1YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWI2NTAwMTIyYzA3YjZlYjlhNWQ1MzE5NmFmNTFhMTA3NmY0ZmJhOTZhNTNkMjc0ODZhNjFhMjZmYTczZmFlOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2JiNmFhNjBjNThjMDNkMWE0NWFiNjdlOGE4YjA0MGI3NWYwNjcyYTdmOGJkY2JhZTJkOGJiMzcyZTEwM2UzMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_06aeb2d55dde405bb5d8924b6837b5bb",
+      "statement": "The self-test and a smoke test of the tarball pass before publishing.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/release.yml#L58-L66",
+          "version": "repo-lines-v1:sha256:5ac6bf12b3f3f51b3a2acd07db387cec4a4920cd1add3731f71466153f04bc75:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmY4M2JkZTA5NmZkNzhlYjNjOGM4OWJjNWFkNTIzMDMxYzk0NzE1N2QzZDMzNzQyYTg5YjNmZjdlM2NiODBhZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWUxMjkwMDVjZTQ4NDIyYjViMTMyYTljYTllOGFhYWYyM2U4YjlhZGE0MmE2ZTQ0MmE0MGNlNjBlOTZiZmMzOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2UwNmRlYzhlNDc1N2NmNjBhYjk0YzZiNTUyYTdiMjc0NjVlNTJlNDIyZTBkMWM3NWIwODQ5ZGU4NDdjOWNiMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZWNiMWY4YzY4MWIyYjc4NTEwNDQxMDc3YzM1ZGRmMjA4YTdmNTVlYjIxNzQ1MGQ4MGIzNDJhMmY2NzkwMTk4YSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_1cf51ee0340747dc985e40403cc50888",
+      "statement": "The Dockerfile builds a runner image that defaults to make selftest as user 1000 and a disk image with the ISO.",
+      "evidence": [
+        {
+          "resource": "repo://Dockerfile#L1-L3",
+          "version": "repo-lines-v1:sha256:86fae1e8f5f7b0175fe411733c0fafa77d28002e0215aaa9cbb3c0852c9ea2d2:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTRhNjRlMGY0MTZkY2RkYTg1NWVkNDE2MTc5N2EzYmViMjNhNWYzZmFlMzBmYjE5M2UyOGE0YjA3ZWM5ZjlhNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjVjZDU1YjFiNjhiMWE0ZDI4NDQzOGY5YTgwMDQ2YzhmOTA1ZGQwMDE1ZjdhNzZmNWYxNTkxNTM3YmEzNTljOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjQ2N2NmZTJiYzVjOTdkOTUzNDAzNWVkZjQ1OTM3YTdmMGY4OGEyM2M4ZGI0ZWU3ZTcxMTM2ZjA3YjY2NjM1NCJ9"
+        },
+        {
+          "resource": "repo://Dockerfile#L13-L24",
+          "version": "repo-lines-v1:sha256:c3ff20c010a65ad59b12b5299b0e7661a6651e5bcbdde811967688e6f730d508:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYyMDM0MmVkZTMxNWFkMDAwZDk1ZDI2ZThjOGFjMjJjNGI4ZWU4ZjM4YjlkYTNkZDI5M2FiZThjZjRmMGU0ZTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgzNGNlZjhkNzliZWJhNTQwNDFlNzdiYzIwNTkwZGMwMmNkODA0NzAxNjY3NTBkY2U0ODc2ODg4MjViMTEwMWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk4MzY2MWY2MDU1YzJjYmRhN2M3NGY3NTU3ZWNiZGIzMjMxMDFmMjk3ZjkzN2ZlY2NjNjc0NDY5NzgyZWQ2ZmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_bfca4f56bce94200978d6ef37b19fcae",
+      "statement": "The image workflow builds on pull requests and publishes on main, testing the runner read-only and without capabilities.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/image.yml#L1-L21",
+          "version": "repo-lines-v1:sha256:a88b7af56ab523e11664a0e7e4f717b5319b0bf2c7d7494ce577ca83ff36ba26:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU4MzBiOGQ4ODM2MzZlZDczNGM2MmY4MDBjNzY5MjA0MzY2NTc4N2FmZmE3MDRlYzIzZjJhMmJkZmVhOWEzODAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIwNjYzMDIyNDk3NGNkZDkxNGM2MzA4ZTQ1ZTZjZmE3ZGIzZDMyOGE2Njg4MzgyNTBkNzM3ZjU0MThmZTlhNTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA0NTlmYzUzOTY1NDg2OWUyNjQ5ZTFiNmEwN2Q0OWFkMGJkZWM3NGEzZTViM2QyYjRjM2NlZjNiMzUxNmFlYzAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3994cb6dba554c1f942958ad4869f5dd",
+      "statement": "A sweep job names a scenario and either schedules or explore_s.",
+      "evidence": [
+        {
+          "resource": "repo://aether/nightly.py#L39-L48",
+          "version": "repo-lines-v1:sha256:565de3824097ed3b1c196ae247f99968eacad92ffd8f9da654f3504d082f66db:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0NDZhNmE5M2M3ZjUxOWQ4YTQ2ZDk4YTQ4MjVlNmIxY2RmMTg4NmQ4YjE0YjVkMjc5ZDBmYjIwY2U2MWNkZWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEwZGVkYzY0ZDAwYmRiMzI5ZGRkZTZiNTM0NjEzNmEyM2E2NjEyYjg1ZWFjMzI5MWI4MmRhOTVmNWVjMTU5N2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVhYTQ4Zjk3MmUyMjk2ZTcyYjQzMWY4NjI4YmUwMzlmZGIzMWVkM2E3MTc1ZWRlNjBhYmRkZjZlMDAzYTdkOTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA5ZjYwNmY3YmMzNmVhNzhlOTFmYzY4NTQ1YWI0ZjM4OTE3NzNmZTRlZjk1Nzc5NDNkYjE0ZWIxNmNlYWYxNmEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_be5af003942a4f1bbd8f4f4af3a0919a",
+      "statement": "Seeds derive from the date unless first_seed is given, and are logged.",
+      "evidence": [
+        {
+          "resource": "repo://aether/nightly.py#L133-L141",
+          "version": "repo-lines-v1:sha256:121836f9b7f339086b71083088969a3337e9de4969aec24347e161f1d6cd7289:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjM3MzE3NDhkMzQ0MzA1M2UxOTJhYTI1YjU4YjRlNGU2ZmFiYTU3NzIxNjQwOTczNjJjNTBhNzQ5NmZlNTZlYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWQ1ZTc0MTQ4NjU4MDhmY2EyZDcwNjQ5ZGViOTA5NGFhMjk2ODI0MmQ4MjhmMDZmNmU5MWUwN2M1NDBhNmI3NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDc4YTI5MDhmMjBiZWYxMWVlYjIxNTdkOWU5MDVkYTZlZTlhYWNjMWE0NDExM2MwMWIyYmY0N2QxMzg4MDQwMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTkyMzY5ZDYzNmFhZmY0YzM3NWY2ZDk4Zjc1YWY4YTQ2ZWE0YjIyOGE4NTM2ODViZDQxZmVhZDUwMWRkMzQ1NyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_b168ce5ea1ae4a97b1b6eec1fde2cf66",
+      "statement": "Findings are uploaded under their SHA-256 and posted with the transcript digest as Idempotency-Key when the environment configures it; a failed delivery fails the run.",
+      "evidence": [
+        {
+          "resource": "repo://aether/nightly.py#L7-L21",
+          "version": "repo-lines-v1:sha256:945983a743e6f2490af8b33182bd4a3d6132ac3acea8c43469d544050027cc45:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImExZDY1ZDM1ODQ4ZmY5NWEwYWNmNzBmMTIyY2ZiMWYwODEzODc5NjlmZTJiNzNiZWFmYzRjMjhhNTliY2NjNWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImViYjlhMTIxMDRlYjNjMmExMWJjNTA2YmVkNWJjNmQ0OTc0NjZlMjA4MTllOTFlMzY3MmRmYmM3MDdiMDZjYmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJkMmZhOGQ0OTlmNjQyZWUxMzBkYmNjMzM5NWI5OTk0OWRkOGVlMGY3ZDUzNDEwMDcwNjYwMzkzNzEyYjFkOGEifQ"
+        },
+        {
+          "resource": "repo://aether/nightly.py#L91-L112",
+          "version": "repo-lines-v1:sha256:8cdbfd811b260866722e85ed74cb6000aab2601872b86e129f66c438e71a0bc8:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE3MjYxNmI5MDVhYzk1NmQxNWY5NmVhMTIwNGJmN2JhN2UwMDAyNjg2Y2FkMWJiMWQwMDA4ZWQ5YjlhYTY3MzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhMWRjOTczZDc4ZmFlNTg2MjU0ZTFjYzRlMmU3NGMyNzYyNDljMjYyMjA3ZjBhNGQ0NDZlZjZmNDA1ODM1MmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVkNjcwYmQwMWZlZjhmNzdjMDA2ODE5Y2RkNDU0MTNiYmFlYzdiMjJlODU2YWNhMzBmNDkzN2FkZDUxMzdiYzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMzNDNjYTdjMzFiN2NkOTFlNmE3NjFmMmQwNWU5OGQ2ODJlMWQ4YmIzYmQxMDY1ZDkzYmQwY2FjN2VjNGJlYzAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_cf8509e1e6684cb3bba5ae285c5b0029",
+      "statement": "Requests that carry secrets do not follow redirects and are tried up to four times.",
+      "evidence": [
+        {
+          "resource": "repo://aether/nightly.py#L71-L88",
+          "version": "repo-lines-v1:sha256:852d0c54c5add553ddf982369966be37c5a30759f23218e62db6b769c32e5185:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMyOGMzZjJhYjBjYmE3ZmIxYmE0ODBkNmY4ODc4YjE0YTNlZjgzMjdjMTQyNzhjOTBhNDUyN2IxYjEzZDdkZDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2NWUyMmUwZmQ0YzdkZGNiNThkZjA3NTVhYWY1ZjEzMjMwOTg1ZWY2NjU5ZTMwNjA1MjYzNjBkZjljZjkzYzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU1MDU3YzdjYjNjZTkxZDY1NWQ0OTRkYWNhYjBkYmU3MTdiMTFlNTI1ZGYxNjlkOGJiYWU3MDJmMjQzOTNmYzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI2MjMxZjBlNTgyMTVhMmQ0MWJiMWU2MTQ2OGEzZjJhOGM3Zjg3NGVmNzU2MzE0Y2E0ZGRiZjQwNTJhM2QwYTIifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-23T21:27:38.085Z"
+  }
+}

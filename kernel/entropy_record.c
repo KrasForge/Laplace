@@ -1,6 +1,6 @@
 /* IKOS Orthogonal Persistence - Deterministic Entropy (#164, epic #159)
  *
- * See include/entropy_record.h and docs/architecture/time-travel.md.
+ * See include/entropy_record.h and openwiki/architecture/record-and-replay.md.
  *
  * Pure decision core: no allocator, no hardware, no I/O. The caller owns the
  * byte buffer and injects the live entropy source, so this is host-testable

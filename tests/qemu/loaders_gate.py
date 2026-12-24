@@ -8,7 +8,10 @@
    Every check it makes also holds on Linux. Recorded under TCG, and under KVM
    where /dev/kvm is usable, at several keyframe intervals, it replays
    byte-exact.
-2. Memory that two processes share, debugged over MCP: watch_last_write in the
+2. A CPU may call registers that are all zero "in use" at one moment and not at the
+   next. A signal frame, which is the program's memory, must not show it
+   (`sabotage=xinuse` stands for such a CPU).
+3. Memory that two processes share, debugged over MCP: watch_last_write in the
    parent lands on the child's store.
 """
 
@@ -51,6 +54,48 @@ def gate_pie():
         os.unlink(seed)
 
 
+SIGNALS = """
+#include <signal.h>
+#include <stdio.h>
+static void on(int s) { (void)s; }
+int main(void) {
+    signal(SIGUSR1, on);
+    for (int i = 0; i < 3000; i++) {
+        long r = 39;                                    /* getpid, then kill, with every XMM register zero */
+        __asm__ volatile("syscall; mov %%rax, %%rdi; mov $10, %%esi; mov $62, %%eax;"
+                         "pxor %%xmm0, %%xmm0; pxor %%xmm1, %%xmm1; pxor %%xmm2, %%xmm2; pxor %%xmm3, %%xmm3;"
+                         "pxor %%xmm4, %%xmm4; pxor %%xmm5, %%xmm5; pxor %%xmm6, %%xmm6; pxor %%xmm7, %%xmm7;"
+                         "pxor %%xmm8, %%xmm8; pxor %%xmm9, %%xmm9; pxor %%xmm10, %%xmm10; pxor %%xmm11, %%xmm11;"
+                         "pxor %%xmm12, %%xmm12; pxor %%xmm13, %%xmm13; pxor %%xmm14, %%xmm14; pxor %%xmm15, %%xmm15;"
+                         "syscall" : "+a"(r) : : "rcx", "r11", "rdi", "rsi", "memory", "xmm0", "xmm1", "xmm2", "xmm3",
+                         "xmm4", "xmm5", "xmm6", "xmm7", "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15");
+    }
+    puts("signals: done");
+    return 0;
+}
+"""
+
+
+def gate_signals():
+    with tempfile.TemporaryDirectory() as d:
+        elf = os.path.join(d, "signals")
+        subprocess.run([os.environ.get("MUSL_CC", "musl-gcc"), "-march=x86-64", "-static", "-O2", "-x", "c", "-", "-o", elf],
+                       input=SIGNALS, text=True, check=True)
+        seed = tg.seed_image([(elf, "/bin/signals")])
+    cpus = [("tcg", ["-cpu", ad.tcg_cpu()])]                # with XSAVE, which QEMU's default CPU has not
+    if os.access("/dev/kvm", os.R_OK | os.W_OK):
+        cpus.append(("kvm", ["-enable-kvm", "-cpu", "host"]))
+    try:
+        for name, accel in cpus:
+            out = ad.boot("run=/bin/signals interval=2 keyframes=64 sabotage=xinuse", accel, seed)
+            tg.show(f"signals, {name}", out, r"selftest: (verify rc|first divergence)")
+            check("signals: done" in out and "(XSAVE)" in out, f"signals, {name}: they arrive, on a CPU with XSAVE")
+            check(re.search(r"selftest: verify rc=0: [0-9]+ epochs replayed, 0 diverged", out) is not None,
+                  f"signals, {name}: the frames are the same whatever the CPU says was in use")
+    finally:
+        os.unlink(seed)
+
+
 def gate_shared():
     syms = tg.symbols(os.path.join(ROOT, "build", "user", "musl_loaders.elf"))
     m = tg.Machine(None, "run=musl_loaders interval=2000 keyframes=64")
@@ -77,6 +122,7 @@ def main():
     else:
         print("[skip] /dev/kvm is not usable", flush=True)
     gate_pie()
+    gate_signals()
     gate_shared()
     if tg.FAILS:
         print(f"FAILED: {tg.FAILS} check(s)")
