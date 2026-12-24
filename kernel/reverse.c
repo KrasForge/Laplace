@@ -1,6 +1,6 @@
 /* IKOS Orthogonal Persistence - Reverse Execution (#170, epic #159)
  *
- * See include/reverse.h and openwiki/architecture/record-and-replay.md.
+ * See include/reverse.h and docs/architecture/record-and-replay.md.
  *
  * Pure composition over the rewind verb (#169): no allocator, no hardware, no
  * I/O of its own.

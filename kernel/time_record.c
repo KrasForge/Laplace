@@ -1,6 +1,6 @@
 /* IKOS Orthogonal Persistence - Virtualized Time Reads (#163, epic #159)
  *
- * See include/time_record.h and openwiki/architecture/record-and-replay.md.
+ * See include/time_record.h and docs/architecture/record-and-replay.md.
  *
  * Pure decision core: no allocator, no hardware, no I/O. The caller owns the
  * value buffer and injects the live clock as a function pointer, so this is

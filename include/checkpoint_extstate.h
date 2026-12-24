@@ -2,7 +2,7 @@
  *
  * Some resources cannot meaningfully be replayed across a power cycle: open
  * network sockets, in-flight DMA buffers, device-register handles. Per
- * openwiki/architecture/keyframes-and-storage.md, the policy is: do NOT serialize
+ * docs/architecture/keyframes-and-storage.md, the policy is: do NOT serialize
  * these at checkpoint time; on restore, mark each such handle "severed" so the
  * next use returns a clean, defined error and the application re-establishes
  * the resource (reconnect, remap DMA, reopen device) instead of touching now

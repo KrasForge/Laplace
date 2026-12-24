@@ -9,7 +9,7 @@
  * region is reused too, and a stale journal is never served because every read
  * checks the journal's own epoch stamp.
  *
- * Convention (openwiki/architecture/record-and-replay.md): journal E holds the inputs
+ * Convention (docs/architecture/record-and-replay.md): journal E holds the inputs
  * recorded from keyframe E up to keyframe E+1 (or up to the stop point for the
  * newest, still-open epoch): preemption steps, time reads, entropy, the
  * divergence checksums of the state at its end, and its length in steps.

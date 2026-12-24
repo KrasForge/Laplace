@@ -18,7 +18,7 @@
  * kernel adapter (revbreak_sync.c) binds a reverse context for a debugger front
  * end.
  *
- * See openwiki/architecture/record-and-replay.md.
+ * See docs/architecture/record-and-replay.md.
  */
 
 #ifndef REVBREAK_H

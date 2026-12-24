@@ -1,6 +1,6 @@
 /* IKOS Orthogonal Persistence - Reverse Breakpoints and Watchpoints (#171)
  *
- * See include/revbreak.h and openwiki/architecture/record-and-replay.md.
+ * See include/revbreak.h and docs/architecture/record-and-replay.md.
  *
  * Pure layer over reverse execution (#170): no allocator, no hardware, no I/O
  * of its own. Both operations scan backward via reverse_step / reverse_continue,

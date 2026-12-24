@@ -1,6 +1,6 @@
 /* IKOS Orthogonal Persistence - Deterministic Preemption (#162, epic #159)
  *
- * See include/sched_record.h and openwiki/architecture/record-and-replay.md.
+ * See include/sched_record.h and docs/architecture/record-and-replay.md.
  *
  * Pure decision core: no allocator, no hardware, no I/O. The scheduler owns the
  * points buffer and the logical clock and calls sched_record_decide() at the
