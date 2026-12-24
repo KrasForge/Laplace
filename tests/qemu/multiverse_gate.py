@@ -65,34 +65,48 @@ def clean():
     e.close()
 
 
-def cpu():
+def cpu(machine=None):
+    """CPU seconds of this process, its children that ended, and a machine that still runs."""
     a, b = resource.getrusage(resource.RUSAGE_SELF), resource.getrusage(resource.RUSAGE_CHILDREN)
-    return a.ru_utime + a.ru_stime + b.ru_utime + b.ru_stime
+    used = a.ru_utime + a.ru_stime + b.ru_utime + b.ru_stime
+    if machine:
+        with open(f"/proc/{machine.proc.pid}/stat") as f:
+            used += sum(int(x) for x in f.read().rpartition(")")[2].split()[11:13]) / os.sysconf("SC_CLK_TCK")
+    return used
+
+
+def booted(machine):
+    """Wait until it answers. Both searches boot once, and how long that takes depends on the computer:
+    it is not part of what they are compared by."""
+    machine.go(0, 1, [])
+    return cpu(machine)
 
 
 def trial(job):
-    """(found, CPU seconds of the machine and this process, runs)"""
+    """(found, CPU seconds of the machine and this process after the boot, runs)"""
     how, seed = job
     scn = sandbox.Scenario.load("lease").variant(run=UNSYNCED)
-    c, t, hit, runs = cpu(), time.time(), None, 0
+    hit, runs = None, 0
     if how == "branch":
         e = multiverse.Explorer(scn, seed)
+        c, t = booted(e.machine), time.time()
         while not hit and time.time() - t < LIMIT:
             hit = e.step()
         runs = e.runs
+        used = cpu(e.machine) - c
         e.close()
-        used = cpu() - c
         if hit and not transcript.same(sandbox.run(scn, seed, hit[0]).violation, hit[1]):
             hit = None                       # not real unless a cold boot does it too
     else:
         rng = random.Random(f"flat-{seed}")
         with multiverse.Machine(scn, seed) as m:
+            c, t = booted(m), time.time()
             while not hit and time.time() - t < LIMIT:
                 s = rng.randrange(1 << 40)
                 r = m.go(0, 10**12, transcript.draw(scn, s, 4) + [{"when": "at 1ms", "do": f"reseed {s}"}])[0]
                 runs += 1
                 hit = oracles.judge(scn, r)
-        used = cpu() - c
+            used = cpu(m) - c
     return how, bool(hit), used, runs
 
 

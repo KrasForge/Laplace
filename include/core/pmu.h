@@ -36,6 +36,9 @@ const char* pmu_hypervisor(void);
  * disarmed. pmu_use(true) turns it on where the probe allows. */
 void pmu_use(bool on);
 bool pmu_counting(void);
+/* `sabotage=pmu`: the branch counter misses one at each hit of a watchpoint. */
+void pmu_sabotage(void);
+void pmu_watch_hit(void);
 /* A segment starts: count from zero; with `defer` > 0, an overflow NMI after
  * that many branches. */
 void pmu_segment_start(uint64_t defer);
