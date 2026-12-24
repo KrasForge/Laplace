@@ -5,15 +5,19 @@ description: Pack a recording into one checked file, verify it, and open it for 
 tags: [bundle, recording, sharing, verification]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-23T21:27:38.085Z
+    at: 2026-12-24T00:07:57.960Z
 sources:
+  - id: openwiki-source-4cafadc5b53d95bb3a4e74cc
+    resource: repo://kernel/core/net.c
   - id: openwiki-source-06aa1c7b2d9e4733083ddfad
     resource: repo://tools/laplace_bundle.py
+  - id: openwiki-source-dd7966980b5ee9da6bb26dba
+    resource: repo://tools/laplace_fuzz_proto.py
   - id: openwiki-source-0788b57aab255742ab83e257
     resource: repo://tools/laplace_mcp_host.py
   - id: openwiki-source-bb7a2595a71300bc3e17def6
     resource: repo://tools/laplace-bundle
-generated: { by: "claude-code", at: "2026-12-23T21:27:38.085Z" }
+generated: { by: "claude-code", at: "2026-12-24T00:07:57.960Z" }
 ---
 
 # Recording bundles
@@ -58,10 +62,9 @@ compares the number of epochs and the end position with the manifest.
 ## Trust
 
 - **A bundle from somebody else is untrusted input.** Only the member names above are accepted, and
-  sizes and hashes are checked before a part is used. Its kernel runs in QEMU. When an agent opens it,
-  the machine has no network card and gdb loads no scripts from it. `laplace-bundle open` and `verify`
-  do not turn off QEMU's default network card, so run them on a stranger's bundle only where that is
-  acceptable.
+  sizes and hashes are checked before a part is used. Its kernel runs in QEMU, and
+  its network card is connected to nothing. The card is there because a program that used the network
+  replays only on a machine that has one, if an older Laplace recorded it. When an agent opens a bundle, gdb loads no scripts from it.
 - **A bundle holds the program's memory and its inputs.** Treat it as confidential if they were.
 
 ## In the code

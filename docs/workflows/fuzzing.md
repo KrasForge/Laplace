@@ -92,6 +92,27 @@ difference halts fuzzing and names the page. A wrong reset would make every late
 The host and the kernel talk through a shared memory file (`include/fuzz_proto.h`): one test case in,
 a coverage map and the exit reason out. A malformed request is refused, not run.
 
+## External fuzzers: AFL++ and LibAFL
+
+Both use the same shared memory transport. QEMU and Laplace's kernel stay as they are.
+
+- **AFL++:** `make afl-proxy` builds `build/laplace-afl-proxy`, a proxy that speaks AFL++'s fork-server
+  protocol. It never forks: it boots one Laplace machine, which resets between test cases.
+- **LibAFL:** `tools/laplace-libafl` (Rust, `cargo build --release`) is a LibAFL executor. Its mutator changes
+  payload bytes, preemption countdowns, entropy and injected system call faults together.
+
+```sh
+AFL_SKIP_BIN_CHECK=1 afl-fuzz -i tests/qemu/seeds/fuzztlv -o afl -t 30000 -- \
+    build/laplace-afl-proxy --run musl_fuzztlv --out crashes
+tools/laplace-triage crashes
+
+tools/laplace-libafl/target/release/laplace-libafl --run musl_fuzzrace --out out --time 600 --stop-on-crash
+```
+
+Neither can mark a crash as verified. Both save it to `raw_crashes/`. A replay from a cold boot then moves it
+to `verified_crashes/`, or to `quarantine/` if it diverges. `tools/laplace-triage` does this for AFL++, and the
+LibAFL tool does it at the end of a campaign.
+
 ## Limits
 
 - Coverage needs the target compiled with it. `fuzz/build` does that.
@@ -102,4 +123,5 @@ a coverage map and the exit reason out. A malformed request is refused, not run.
 ## In the code
 
 `kernel/core/fuzz.c`, `kernel/core/fuzzshm.c`, `tools/laplace_fuzz_proto.py`. Gates:
-`tests/qemu/fuzz_gate.sh`, `fuzz_shm_gate.py`, `fuzz_driver_gate.py`, `fuzz_native_gate.py`.
+`tests/qemu/fuzz_gate.sh`, `fuzz_shm_gate.py`, `fuzz_driver_gate.py`, `fuzz_native_gate.py`,
+`fuzz_backends_gate.sh`.

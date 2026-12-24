@@ -3,6 +3,7 @@
 
 #include "core/timetravel.h"
 #include "core/machine.h"
+#include "core/pmu.h"
 #include "core/preempt.h"
 #include "core/proc.h"
 #include "core/files.h"
@@ -1275,16 +1276,35 @@ static int locate_hit(uint64_t epoch, uint64_t segment, uint32_t ordinal, tt_hit
     return rc;
 }
 
+/* Data watchpoints can trap thousands of times in a segment, and on some
+ * computers (Xeon 6975P-C under two hypervisors) the branch counter then does
+ * not lead to the preemption point: the replay runs on and diverges. Why is not
+ * known. The count was not seen to be too low at the point; the counter's
+ * interrupt may come too late. After a search that failed, once more without
+ * the counter. True: do it, from where it began. */
+static bool try_uncounted(int rc, const tt_pos_t* from, bool* counter) {
+    static bool told;
+    if (rc >= 0 || !g_try_again || !pmu_counting() || !preempt_use_counter(false)) return false;
+    *counter = true;
+    if (!told) kprintf("timetravel: a search failed: again without the branch counter\n");
+    told = true;
+    kio_clear_mismatch();
+    return tt_goto_pos(from) == TT_OK;
+}
+
 /* A search, again from where it began if a breakpoint may have been passed. */
 static int search(int (*once)(tt_hit_t* hit), tt_hit_t* hit) {
     tt_pos_t from;
     tt_position(&from);
     uint64_t lost = machine_drs_lost_silently();
-    int tries = 0;
-    for (;;) {
-        int rc = once(hit);
-        if (!lost_again(&lost, machine_drs_lost_silently(), &tries) || tt_goto_pos(&from) != TT_OK) return rc;
-    }
+    int rc, tries = 0;
+    bool counter = false;
+    do {
+        rc = once(hit);
+    } while ((lost_again(&lost, machine_drs_lost_silently(), &tries) && tt_goto_pos(&from) == TT_OK) ||
+             try_uncounted(rc, &from, &counter));
+    if (counter) preempt_use_counter(true);
+    return rc;
 }
 
 static int continue_once(tt_hit_t* hit);
@@ -1606,9 +1626,12 @@ int tt_last_change(uint32_t pid, uint64_t addr, uint32_t len, tt_pos_t* where) {
     tt_position(&from);
     uint64_t lost = machine_drs_lost_silently();
     int rc, tries = 0;
+    bool counter = false;
     do {
         rc = last_change(&w);
-    } while (lost_again(&lost, machine_drs_lost_silently(), &tries) && tt_goto_pos(&from) == TT_OK);
+    } while ((lost_again(&lost, machine_drs_lost_silently(), &tries) && tt_goto_pos(&from) == TT_OK) ||
+             try_uncounted(rc, &from, &counter));
+    if (counter) preempt_use_counter(true);
     machine_put_hwbps(saved);
     if (rc != TT_OK) return rc;
     tt_position(where);

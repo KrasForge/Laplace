@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- Stock AFL++ and LibAFL fuzz targets inside Laplace over the fuzzing transport
+  (#270): `tools/laplace-afl-proxy` (`make afl-proxy`), a fork-server proxy in
+  the pattern of AFL++'s afl-proxy, and `tools/laplace-libafl`, a custom LibAFL
+  executor with a structured fuzz-case.v1 mutator (payload, schedule, faults).
+  Neither marks a crash verified: both save it to `raw_crashes/`, and a cold-boot
+  replay (`tools/laplace-triage`) promotes it. New fixtures: a record parser
+  (`musl_fuzztlv`) and a transfer race that needs bytes and a preemption together
+  (`musl_fuzzrace`).
+- A recording says whether its machine had a network card, and a replay keeps to
+  that. A program that tried the network in a machine without one (every
+  `laplace-session`) did not replay, and `laplace-check` failed it.
+- `laplace-bundle open` and `verify` no longer give a bundle's kernel QEMU's
+  default network: its card is connected to nothing. The MCP server's
+  `load_bundle` does the same instead of leaving the card out, so recordings
+  of programs that used the network open there too.
+- gdb's `reverse-continue` to a breakpoint no longer fails, or stops at another
+  hit than the last one, when the CPU's debug status still has what the trap
+  before was for (a hypervisor's fault).
+- A replay of a program that gets signals no longer diverges at times on some
+  computers (6 in 100 runs of one test on AMD EPYC at GitHub). The signal frame
+  held what the CPU said of its FPU registers being in use, which can change
+  without a register changing. It now always says that all are.
+- `watch_last_write`, and the searches of gdb's `continue` and
+  `reverse-continue`, try again without the branch counter when a replay fails.
+  On some computers (Xeon 6975P-C on GitHub) the counter does not lead a replay
+  to the right place when a watchpoint is hit thousands of times, and the search
+  ended with `watch failed`.
+
 - `tools/laplace-session` records one program of the host in a machine of its
   own, with gdb and MCP on Unix sockets instead of ports, and leaves nothing
   behind (#265). `tools/laplace-mcp` takes `--unix-socket`.

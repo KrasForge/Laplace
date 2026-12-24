@@ -92,6 +92,19 @@ def inspect(work, name, disk):
     return good, (int(m[2]) if m else 0), (span and int(span[2])), text
 
 
+def recording(disk):
+    """Whether a superblock on the disk names a keyframe."""
+    data = disk.read_bytes()
+    at = data.find(AB_MAGIC)
+    while at != -1:
+        if at % SECTOR == 504:
+            magic, _, slot = struct.unpack_from(SB_HEAD, data, at - 504)
+            if magic == SB_MAGIC and slot != SB_NO_SLOT:
+                return True
+        at = data.find(AB_MAGIC, at + 1)
+    return False
+
+
 def cuts_of(work, name, what, size, ncuts, rng, full):
     """Record `what`, cut its writes `ncuts` times, and count the cuts that lost something."""
     disk, wlog = work / f"{name}.img", work / f"{name}.log-writes"
@@ -166,7 +179,7 @@ def main():
         fail += cuts_of(work, "small", 'run="musl_bigmem resident 2 100000" keyframes=6 stop_after=60 interval=15 exit',
                         SMALL_DISK, ncuts, rng, True)
 
-        # SIGKILL while it records.
+        # SIGKILL while it records: some time after the first keyframe, however long the boot took.
         for k, secs in enumerate((1.3, 2.1)):
             img = work / f"kill{k}.img"
             with open(img, "wb") as h:
@@ -174,7 +187,10 @@ def main():
             p = subprocess.Popen(command("run=counter keyframes=6 interval=5",
                                          ["-drive", f"file={img},format=raw,if=ide,index=0"], work / "kill.log"),
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            time.sleep(secs if KVM else secs + 2)
+            deadline = time.monotonic() + 60
+            while not recording(img) and time.monotonic() < deadline:
+                time.sleep(0.1)
+            time.sleep(secs)
             p.send_signal(signal.SIGKILL)
             p.wait()
             good, epochs, newest, text = inspect(work, f"kill{k}", img)
