@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `laplace-bundle open` and `verify` no longer give a bundle's kernel QEMU's
+  default network: its card is connected to nothing. The MCP server's
+  `load_bundle` does the same instead of leaving the card out, so recordings
+  of programs that used the network open there too.
+
 - `tools/laplace-session` records one program of the host in a machine of its
   own, with gdb and MCP on Unix sockets instead of ports, and leaves nothing
   behind (#265). `tools/laplace-mcp` takes `--unix-socket`.
