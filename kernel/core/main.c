@@ -104,6 +104,7 @@ typedef struct {
     bool     norecord;
     bool     nopmu;
     uint64_t verify_times;       /* replays of the whole recording by selftest (#282) */
+    char     check[256];         /* a recovery checker (#271) */
     bool     inspect;            /* the recording on the disk, not run (#267, #272) */
     bool     verify;             /* with inspect: verify every epoch */
     fuzz_config_t fuzz;
@@ -112,6 +113,7 @@ typedef struct {
 } boot_options_t;
 
 static boot_options_t g_opts;
+static bool g_omit_commit_flush;          /* sabotage=noflush (#271) */
 
 static uint32_t parse_u32(const char* s, uint32_t len) {
     uint32_t v = 0;
@@ -222,6 +224,10 @@ static void parse_cmdline(const char* cmd) {
             g_opts.stepover = 2;
         } else if (len == 14 && strncmp(tok, "sabotage=clock", 14) == 0) {
             kio_sabotage(KIO_SABOTAGE_CLOCK);
+        } else if (len == 16 && strncmp(tok, "sabotage=noflush", 16) == 0) {
+            g_omit_commit_flush = true;
+        } else if (len > 6 && strncmp(tok, "check=", 6) == 0) {
+            copy_value(g_opts.check, sizeof(g_opts.check), tok + 6, len - 6);
         } else if (len == 16 && strncmp(tok, "sabotage=entropy", 16) == 0) {
             kio_sabotage(KIO_SABOTAGE_ENTROPY);
         } else if (len == 12 && strncmp(tok, "sabotage=dr6", 12) == 0) {
@@ -282,6 +288,31 @@ static uint32_t split_words(char* s, const char** out, uint32_t max) {
 /* run= is a comma-separated list of programs, each with its arguments:
  * run="/bin/lua /scripts/t.lua,noise". env= is the environment for every
  * Linux program, space-separated. */
+/* `check=PROG ARGS` (#271): after a boot from a disk (usually one cut at a
+ * mutated power-cut point), freeze whatever the recording resumed and run a
+ * checker over the machine's state (its files); its exit status ends the run
+ * ("check: ... exited with status N"). */
+static uint32_t g_check_pid;
+static void start_checker(bool resumed) {
+    kprintf("check: recovery %s\n", resumed ? "resumed a keyframe" : "found no keyframe to resume (cold boot)");
+    for (uint32_t i = 0; i < proc_count(); i++) {
+        process_t* p = proc_at(i);
+        if (p->state != PROCESS_STATE_ZOMBIE && p->state != PROCESS_STATE_TERMINATED) {
+            machine_block(p, WAIT_FROZEN, 0, 0);
+        }
+    }
+    machine_set_current(0);
+    static char entry[256];
+    const char* argv[32];
+    for (uint32_t i = 0; i < sizeof(entry); i++) entry[i] = g_opts.check[i];
+    uint32_t argc = split_words(entry, argv, 32);
+    const lp_image_t* img = argc ? proc_find_image(argv[0]) : 0;
+    process_t* p = img ? proc_spawn_args(img, argc, argv, 0, 0) : 0;
+    if (!p) panic("check: cannot start '%s'", g_opts.check);
+    g_check_pid = (uint32_t)p->pid;
+    machine_set_check_pid(g_check_pid);
+}
+
 static void spawn_run_list(void) {
     static char envbuf[sizeof(g_opts.env)];
     const char* envp[32];
@@ -561,6 +592,12 @@ int ab_store_barrier(fat_block_device_t* dev) {
     return g_disk_flush ? g_disk_flush() : 0;
 }
 
+/* sabotage=noflush (#271): the planted durability bug, no barrier before a
+ * commit's write, so a power cut may keep the commit and lose what it names. */
+int ab_store_barrier_before(fat_block_device_t* dev) {
+    return g_omit_commit_flush ? 0 : ab_store_barrier(dev);
+}
+
 static int counted_read(void* d, uint32_t sector, uint32_t count, void* buf) {
     (void)d;
     return g_inner->read_sectors(g_inner->private_data, sector, count, buf);
@@ -793,7 +830,9 @@ void laplace_main(uint32_t mb_magic, uint32_t mb_info) {
             kprintf("boot: the recording on disk could not be restored; cold boot\n");
         }
     }
-    if (!resumed) {
+    if (g_opts.check[0]) {
+        start_checker(resumed);
+    } else if (!resumed) {
         if (sim_on()) sim_boot(); else spawn_run_list();
     }
 
@@ -812,6 +851,14 @@ void laplace_main(uint32_t mb_magic, uint32_t mb_info) {
                 run_us / 1000, det_now() / 1000000);
     }
     monitor_live_stopped();
+    if (g_check_pid) {
+        const machine_stop_t* st = machine_last_stop();
+        if (st->reason == STOP_EXITED && st->pid == g_check_pid) {
+            kprintf("check: %s exited with status %lu\n", g_opts.check, st->code & 0xFF);
+        } else {
+            kprintf("check: %s did not finish (stop reason %d)\n", g_opts.check, (int)st->reason);
+        }
+    }
     if (g_opts.exit && !g_opts.selftest && !g_opts.bench) {
         /* `exit` alone: the run is the result (fuzzing, a program's output). */
         boot_qemu_exit(monitor_fuzz_halted() ? 1 : 0);

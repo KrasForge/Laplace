@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Crash-consistency fuzzing of the machine's disk (#271): `tools/laplace-powercut`
+  records the disk's writes and flushes through an NBD server, cuts the power at
+  mutated points with the unflushed writes kept, lost, reordered, or torn, and
+  boots each image with `check=PROG`, a checker that runs over the recovered
+  machine's files while what it resumed is frozen. A violation is saved as a
+  crash-consistency.v1 bundle with a standalone failing disk image.
+  `sabotage=noflush` plants a missing barrier before a commit.
+
 - Stock AFL++ and LibAFL fuzz targets inside Laplace over the fuzzing transport
   (#270): `tools/laplace-afl-proxy` (`make afl-proxy`), a fork-server proxy in
   the pattern of AFL++'s afl-proxy, and `tools/laplace-libafl`, a custom LibAFL

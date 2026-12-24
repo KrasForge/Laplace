@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""laplace-powercut: crash-consistency fuzzing of Laplace's persistence (#271).
+
+  record   boot a workload with its disk behind a recording NBD server
+           (tools/laplace_nbd.py) and keep the disk's write and flush stream
+  fuzz     cut the power at mutated points of that stream, materialize each
+           disk image, boot Laplace's recovery from it, and run an invariant
+           checker in the recovered machine
+
+A power cut at write index k keeps every write that a flush made durable
+before k, plus any subset of the writes issued since that flush (a disk may
+reorder them), each whole, not at all, or torn at a sector boundary. Cut
+points are biased towards the windows right after a commit record (a
+superblock flip), and half the cuts lose only one to three writes of their
+window: that is where a missing barrier shows. Others keep an in-order prefix,
+or any subset.
+
+A recovery is a violation when
+  - the store could not restore what it holds (a checksum error, a torn
+    superblock or region: "could not be restored", a section or the pages
+    of a keyframe that did not restore),
+  - it resumed an older keyframe than the newest one whose commit a flush had
+    made durable (a durability loss), or
+  - the checker (`--check PROG ARGS`, run by `check=`) exits non-zero or does
+    not finish.
+Each violation is saved as a crash-consistency.v1 bundle: bundle.json (the
+kind, the exact cut write index, the writes kept and torn, the recovered and
+durable keyframes, the recovery log), image.img (the failing disk image: boot
+it to see the corruption again), and pre-cut.trace (the write stream up to the
+cut: the store's journal of what it wrote before the power went).
+
+Usage:
+  tools/laplace-powercut record --run musl_fsledger --out ledger.trace [--keyframes 8] [--append ARGS]
+  tools/laplace-powercut fuzz --trace ledger.trace --check "musl_fsledger check" --cuts 100 --out DIR [--seed N]
+  tools/laplace-powercut boot IMAGE --check "musl_fsledger check"       (one image, as fuzz checks it)
+"""
+
+import argparse
+import concurrent.futures
+import json
+import os
+import random
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import laplace_nbd  # noqa: E402
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+SECTOR = 512
+SB_MAGIC = struct.pack("<Q", 0x494B4F53534E4250)      # a keyframe region's superblock ("IKOSSNBP")
+
+
+def qemu_args(kernel, append, drive, serial="stdio"):
+    q = os.environ.get("QEMU", "qemu-system-x86_64")
+    accel = ["-enable-kvm", "-cpu", "host"] if os.environ.get("QEMU_ACCEL") == "kvm" else []
+    return [q, *accel, "-m", "256M", "-display", "none", "-no-reboot",
+            "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", "-kernel", kernel, "-append", append,
+            "-drive", drive, "-serial", serial, "-serial", "null", "-serial", "null"]
+
+
+# ---- record ----
+
+def record(a):
+    work = tempfile.mkdtemp(prefix="laplace-powercut-")
+    sock = os.path.join(work, "nbd.sock")
+    srv = laplace_nbd.RecordingServer(sock, a.size << 20, a.out)
+    append = f"run={a.run} interval={a.interval} stop_after={a.keyframes} {a.append} exit"
+    t0 = time.time()
+    r = subprocess.run(qemu_args(a.kernel, append, f"file=nbd:unix:{sock},format=raw,if=ide,cache=none"),
+                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       timeout=a.timeout)
+    srv.close()
+    log = r.stdout.decode(errors="replace").replace("\r", "")
+    meta = {"run": a.run, "append": append, "size": a.size << 20, "writes": srv.writes, "flushes": srv.flushes,
+            "kernel": os.path.abspath(a.kernel), "seconds": round(time.time() - t0, 1)}
+    with open(a.out + ".json", "w") as f:
+        json.dump(meta, f, indent=2)
+    shutil.rmtree(work, ignore_errors=True)
+    print(f"laplace-powercut: recorded {srv.writes} writes and {srv.flushes} flushes ({a.out})")
+    for line in log.splitlines():
+        if line.startswith(("monitor:", "timetravel: store")):
+            print("  " + line)
+    if srv.writes == 0:
+        sys.exit("laplace-powercut: the workload wrote nothing")
+
+
+# ---- the trace ----
+
+class Trace:
+    def __init__(self, path):
+        self.size, self.ops = laplace_nbd.read_trace(path)
+        self.writes = [i for i, op in enumerate(self.ops) if op[0] == "W"]
+        self.commits = {}      # op index -> epoch, for keyframe superblock flips
+        for i, op in enumerate(self.ops):
+            # A commit names a slot (0 or 1); a freshly formatted region names none.
+            if op[0] == "W" and len(op[2]) >= 24 and op[2][:8] == SB_MAGIC and \
+                    struct.unpack_from("<I", op[2], 12)[0] <= 1:
+                self.commits[i] = struct.unpack_from("<Q", op[2], 16)[0]
+
+    def last_flush_before(self, k):
+        for i in range(k - 1, -1, -1):
+            if self.ops[i][0] == "F":
+                return i
+        return -1
+
+    def durable_epoch(self, k):
+        """The newest keyframe whose commit record a flush made durable before op k."""
+        f = self.last_flush_before(k)
+        epochs = [e for i, e in self.commits.items() if i < f]
+        return max(epochs) if epochs else None
+
+
+def materialize(trace, k, keep, torn, path):
+    """The disk after a cut at op k: every write before the last flush, and of
+    the writes since, those in `keep` whole and those in `torn` up to a sector."""
+    f = trace.last_flush_before(k)
+    with open(path, "wb") as img:
+        img.truncate(trace.size)
+        for i in range(k):
+            op = trace.ops[i]
+            if op[0] != "W":
+                continue
+            _, off, data = op
+            if i > f:
+                if i in torn:
+                    data = data[:torn[i] * SECTOR]
+                elif i not in keep:
+                    continue
+            if data:
+                img.seek(off)
+                img.write(data)
+
+
+def choose_cut(trace, rng):
+    """A cut op index and which writes of its window survive."""
+    if trace.commits and rng.random() < 0.6:
+        # Just after a commit record, before the flush that follows it (if any).
+        c = rng.choice(sorted(trace.commits))
+        end = c + 1
+        while end < len(trace.ops) and trace.ops[end][0] != "F":
+            end += 1
+        k = rng.randint(c + 1, end)
+    else:
+        k = rng.randint(1, len(trace.ops))
+    f = trace.last_flush_before(k)
+    window = [i for i in range(f + 1, k) if trace.ops[i][0] == "W"]
+    keep, torn = set(), {}
+    strategy = rng.random()
+    if strategy < 0.5 and window:
+        # Lose only a few: the disk kept nearly everything, commit records
+        # included, but one to three writes never made it (or made it torn).
+        # This is where a missing barrier shows.
+        lost = set(rng.sample(window, min(len(window), rng.randint(1, 3))))
+        for i in window:
+            if i not in lost:
+                keep.add(i)
+            elif len(trace.ops[i][2]) // SECTOR > 1 and rng.random() < 0.3:
+                torn[i] = rng.randint(1, len(trace.ops[i][2]) // SECTOR - 1)
+    elif strategy < 0.65:
+        # In order: the disk wrote a prefix of the window, the last one torn.
+        m = rng.randint(0, len(window))
+        keep.update(window[:m])
+        if m < len(window) and len(trace.ops[window[m]][2]) // SECTOR > 1:
+            torn[window[m]] = rng.randint(1, len(trace.ops[window[m]][2]) // SECTOR - 1)
+    else:
+        # Any subset, each write whole, lost, or torn.
+        for i in window:
+            r = rng.random()
+            sectors = len(trace.ops[i][2]) // SECTOR
+            if r < 0.45:
+                keep.add(i)
+            elif r < 0.6 and sectors > 1:
+                torn[i] = rng.randint(1, sectors - 1)
+    return k, keep, torn
+
+
+# ---- recovery check ----
+
+RESUMED = re.compile(r"boot: resumed the machine from keyframe (\d+)")
+CHECK = re.compile(r"check: .* exited with status (\d+)")
+BROKEN = re.compile(r"could not be restored|did not restore|a damaged input record")
+
+
+def boot_check(kernel, image, check, timeout, tries=3):
+    """Boot `image` (a copy is used) with check=; returns the verdict pieces.
+    A boot that did not find the disk at all (the IDE probe can time out on a
+    loaded host) says nothing about the image: it is booted again."""
+    for _ in range(tries):
+        r = boot_check_once(kernel, image, check, timeout)
+        if "no IDE or AHCI disk" not in r["log"]:
+            return r
+    r["infra_error"] = "the disk was not found at boot"
+    return r
+
+
+def boot_check_once(kernel, image, check, timeout):
+    with tempfile.TemporaryDirectory(prefix="laplace-pc-boot-") as d:
+        img = os.path.join(d, "disk.img")
+        shutil.copyfile(image, img)
+        args = qemu_args(kernel, f'check="{check}" exit', f"file={img},format=raw,if=ide,index=0")
+        try:
+            out = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, timeout=timeout).stdout
+        except subprocess.TimeoutExpired as e:
+            out = (e.output or b"") + b"\n(no result: timeout)\n"
+    log = out.decode(errors="replace").replace("\r", "")
+    m = RESUMED.search(log)
+    c = CHECK.search(log)
+    return {"resumed": int(m.group(1)) if m else None, "check_status": int(c.group(1)) if c else None,
+            "broken": bool(BROKEN.search(log)), "log": log}
+
+
+def verdict(r, durable):
+    if r.get("infra_error"):
+        return "infrastructure_error"
+    if r["broken"]:
+        return "checksum_error"
+    if durable is not None and (r["resumed"] is None or r["resumed"] < durable):
+        return "durability_loss"
+    if r["check_status"] is None:
+        return "checker_did_not_finish"
+    if r["check_status"] != 0:
+        return "invariant_failed"
+    return None
+
+
+def fuzz(a):
+    trace = Trace(a.trace)
+    meta = {}
+    if os.path.exists(a.trace + ".json"):
+        with open(a.trace + ".json") as f:
+            meta = json.load(f)
+    kernel = a.kernel or meta.get("kernel") or os.path.join(ROOT, "build", "laplace.elf")
+    seed = a.seed if a.seed is not None else int(time.time())
+    rng = random.Random(seed)
+    print(f"laplace-powercut: {len(trace.writes)} writes, {len(trace.ops) - len(trace.writes)} flushes, "
+          f"{len(trace.commits)} keyframe commits; {a.cuts} cuts, seed {seed}")
+    os.makedirs(a.out, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix="laplace-pc-", dir="/dev/shm" if os.path.isdir("/dev/shm") else None)
+    plans = [choose_cut(trace, rng) for _ in range(a.cuts)]
+
+    def one(n):
+        k, keep, torn = plans[n]
+        img = os.path.join(tmp, f"cut{n}.img")
+        materialize(trace, k, keep, torn, img)
+        r = boot_check(kernel, img, a.check, a.timeout)
+        durable = trace.durable_epoch(k)
+        return n, k, keep, torn, img, r, durable, verdict(r, durable)
+
+    violations = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=a.jobs) as pool:
+        for n, k, keep, torn, img, r, durable, v in pool.map(one, range(a.cuts)):
+            write_index = sum(1 for i in range(k) if trace.ops[i][0] == "W")
+            line = (f"cut {n:3d}: at write {write_index} (op {k}), {len(keep)} kept / {len(torn)} torn since the "
+                    f"last flush; durable keyframe {durable}, resumed {r['resumed']}, check {r['check_status']}")
+            if v:
+                print(f"{line} -> crash_consistency_violation: {v}")
+                b = os.path.join(a.out, f"violation-{n:03d}")
+                os.makedirs(b, exist_ok=True)
+                shutil.move(img, os.path.join(b, "image.img"))
+                with open(os.path.join(b, "pre-cut.trace"), "wb") as f:
+                    f.write(laplace_nbd.TRACE_MAGIC + struct.pack("<Q", trace.size))
+                    for i in range(k):
+                        op = trace.ops[i]
+                        if op[0] == "W":
+                            data = op[2]
+                            if i > trace.last_flush_before(k) and i in torn:
+                                data = data[:torn[i] * SECTOR]
+                            elif i > trace.last_flush_before(k) and i not in keep:
+                                continue
+                            f.write(b"W" + struct.pack("<QI", op[1], len(data)) + data)
+                        else:
+                            f.write(b"F")
+                bundle = {"format": "crash-consistency.v1", "violation": "crash_consistency_violation",
+                          "kind": v, "cut_write_index": write_index, "cut_op_index": k,
+                          "last_flush_op": trace.last_flush_before(k), "kept_ops": sorted(keep),
+                          "torn_ops": {str(i): s for i, s in sorted(torn.items())},
+                          "durable_keyframe": durable, "resumed_keyframe": r["resumed"],
+                          "check": a.check, "check_status": r["check_status"], "seed": seed, "cut": n,
+                          "workload": meta, "repro": f"tools/laplace-powercut boot {b}/image.img --check '{a.check}'",
+                          "recovery_log": r["log"][-6000:]}
+                with open(os.path.join(b, "bundle.json"), "w") as f:
+                    json.dump(bundle, f, indent=2)
+                violations.append(b)
+            else:
+                if a.verbose:
+                    print(line + " -> ok")
+                os.unlink(img)
+    shutil.rmtree(tmp, ignore_errors=True)
+    summary = {"cuts": a.cuts, "violations": len(violations), "bundles": violations, "seed": seed}
+    with open(os.path.join(a.out, "summary.json"), "w") as f:
+        json.dump(summary, f, indent=2)
+    print(f"laplace-powercut: {a.cuts} power cuts, {len(violations)} crash-consistency violations")
+    sys.exit(1 if violations else 0)
+
+
+def boot_one(a):
+    r = boot_check(a.kernel or os.path.join(ROOT, "build", "laplace.elf"), a.image, a.check, a.timeout)
+    for line in r["log"].splitlines():
+        if line.startswith(("boot: resumed", "check:", "timetravel:", "fsledger:")) or BROKEN.search(line):
+            print(line)
+    v = verdict(r, None)
+    print(f"laplace-powercut: {'crash_consistency_violation: ' + v if v else 'recovered and checked ok'}")
+    sys.exit(1 if v else 0)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="crash-consistency fuzzing of Laplace's persistence (#271)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("record")
+    r.add_argument("--run", required=True)
+    r.add_argument("--out", required=True)
+    r.add_argument("--keyframes", type=int, default=8)
+    r.add_argument("--interval", type=int, default=10)
+    r.add_argument("--size", type=int, default=64, help="MiB")
+    r.add_argument("--append", default="")
+    r.add_argument("--kernel", default=os.path.join(ROOT, "build", "laplace.elf"))
+    r.add_argument("--timeout", type=int, default=600)
+    f = sub.add_parser("fuzz")
+    f.add_argument("--trace", required=True)
+    f.add_argument("--check", required=True)
+    f.add_argument("--cuts", type=int, default=100)
+    f.add_argument("--out", required=True)
+    f.add_argument("--seed", type=int)
+    f.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2)))
+    f.add_argument("--kernel")
+    f.add_argument("--timeout", type=int, default=300)
+    f.add_argument("--verbose", action="store_true")
+    b = sub.add_parser("boot")
+    b.add_argument("image")
+    b.add_argument("--check", required=True)
+    b.add_argument("--kernel")
+    b.add_argument("--timeout", type=int, default=300)
+    a = ap.parse_args()
+    {"record": record, "fuzz": fuzz, "boot": boot_one}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()

@@ -113,6 +113,35 @@ Neither can mark a crash as verified. Both save it to `raw_crashes/`. A replay f
 to `verified_crashes/`, or to `quarantine/` if it diverges. `tools/laplace-triage` does this for AFL++, and the
 LibAFL tool does it at the end of a campaign.
 
+## Power cuts: crash-consistency fuzzing
+
+Programs' files live in keyframes, so a file is as durable as the store's commit protocol.
+`tools/laplace-powercut` fuzzes that protocol on the machine's own disk, where writes issued since the
+last FLUSH CACHE may reach the medium in any order:
+
+```sh
+tools/laplace-powercut record --run musl_fsledger --out ledger.trace --keyframes 8 --interval 20
+tools/laplace-powercut fuzz --trace ledger.trace --check "musl_fsledger check" --cuts 100 --out cuts/
+tools/laplace-powercut boot cuts/violation-000/image.img --check "musl_fsledger check"
+```
+
+- `record` puts the disk behind a recording NBD server (`tools/laplace_nbd.py`) and keeps every write and
+  flush, in order, with the data.
+- `fuzz` cuts the power at write k. Everything a flush made durable before k is kept. Of the writes since,
+  any subset is kept, in any order, each whole, lost, or torn at a sector. Half the cuts lose only one to
+  three writes, which is where a missing barrier shows. Each image boots with `check=PROG`: the recovery
+  resumes what it can, freezes it, and runs the checker over the machine's files.
+- A violation is a keyframe that does not restore, an older keyframe resumed than one a flush made durable,
+  or a checker that fails. Each is saved as a crash-consistency.v1 bundle: `bundle.json` (the kind, the cut
+  write index, the writes kept and torn), `image.img` (a standalone disk that shows the corruption on a cold
+  boot), and `pre-cut.trace`.
+
+`sabotage=noflush` plants the classic bug, no barrier before a commit's write (`ab_store_barrier_before`):
+page-pool data is not checksummed on the disk, so a keyframe can then commit over file pages that never got
+there. `tests/qemu/powercut_gate.sh` requires that to be caught, and 100 cuts of the barriered store to show
+nothing. This complements `tests/qemu/torn_gate.py` (cuts of the in-order write log) and the simulator's
+POSIX disk for a node's `/data` (`workflows/cluster-simulation.md`).
+
 ## Limits
 
 - Coverage needs the target compiled with it. `fuzz/build` does that.

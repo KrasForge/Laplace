@@ -218,6 +218,8 @@ uint64_t machine_device_write(uint32_t device, const void* buf, uint64_t len) {
     return len;
 }
 void machine_request_stop(void) { g_stop_request = true; }
+static uint32_t g_check_pid;
+void machine_set_check_pid(uint32_t pid) { g_check_pid = pid; }
 static bool g_lenient;
 void machine_set_lenient(bool on) { g_lenient = on; }
 static bool g_norecord;
@@ -1099,6 +1101,7 @@ static bool entry_is_exit(void) {
  * the group's last running thread). */
 static bool exit_ends_machine(void) {
     if (!entry_is_exit()) return false;
+    if (g_check_pid && (uint32_t)g_cur->pid == g_check_pid) return true;   /* a recovery checker (#271) */
     bool group = g_pending.vector == VEC_SYSCALL || g_cur->context.rax != LX_exit ||
                  running_threads(g_cur->tgid) <= 1;
     for (uint32_t i = 0; i < proc_count(); i++) {
