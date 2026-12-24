@@ -3,7 +3,8 @@
 
   * two of tools/laplace-session run at the same time; tools/laplace-mcp reaches each over its Unix socket;
   * export_replay_receipt agrees with the machine's own answers and with the disk;
-  * SIGTERM ends the machine and removes its files within 200 ms (LAPLACE_SLOWER multiplies that);
+  * SIGTERM ends the machine and removes its files within 200 ms (LAPLACE_SLOWER multiplies that, and the
+    time a repaired program gets to end);
   * open_program of a server held to a directory records the programs in it;
   * tools/laplace-check fails a program with a race and passes it repaired.
 
@@ -143,7 +144,8 @@ def main():
                     s.terminate()
                     s.wait(20)
         for name, status in (("racy", 1), ("locked", 0)):
-            r = subprocess.run([os.path.join(ROOT, "tools/laplace-check"), "--seeds", "1-3", "--dir", work, "--", built[name]],
+            r = subprocess.run([os.path.join(ROOT, "tools/laplace-check"), "--seeds", "1-3", "--timeout", str(60 * SLOWER),
+                                "--dir", work, "--", built[name]],
                                stdout=subprocess.PIPE, text=True)
             receipt = json.loads(r.stdout)
             check(r.returncode == status and receipt["epochs_diverged"] == 0 and receipt["epochs_checked"] >= 1,
@@ -156,7 +158,7 @@ def main():
         address = re.search(r"0x[0-9a-f]+", mcp.tool("evaluate", expression="&balance")[0])
         hit, err = mcp.tool("watch_last_write", addr=address[0], len=8)
         check(not err and "last write at" in hit, "the last write of the variable is found")
-        text, err = mcp.tool("open_program", path="locked", seeds=[1, 2])
+        text, err = mcp.tool("open_program", path="locked", seeds=[1, 2], seconds=int(60 * SLOWER))
         check(not err and "none of 1 to 2 broke it" in text, "the repaired one ends well under both seeds")
         text, err = mcp.tool("open_program", path="../../etc/hostname")
         check(err, "a path outside the workspace is refused")
