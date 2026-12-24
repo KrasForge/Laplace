@@ -44,7 +44,7 @@ static inline int64_t err(int e) { return -(int64_t)e; }
 static uint8_t  g_rxq[RXQ_N][FRAME_MAX];
 static uint16_t g_rxq_len[RXQ_N];
 static uint32_t g_rxq_n;
-static bool     g_nic;
+static bool     g_nic;          /* the programs have a card: as recorded, whatever this machine has */
 static uint8_t  g_mac[6];
 
 bool net_has_nic(void) { return g_nic; }
@@ -1142,6 +1142,7 @@ static void canon(const sock_t* s, sock_t* c) {
 
 static void save(ksf_writer_t* w, void* ctx) {
     (void)ctx;
+    ksf_put_u32(w, g_nic);
     ksf_put_u32(w, g_isn);
     ksf_put_u32(w, g_gen);
     ksf_put_u32(w, g_ephemeral | (uint32_t)g_ip_id << 16);
@@ -1169,7 +1170,8 @@ static void save(ksf_writer_t* w, void* ctx) {
 
 static int restore(ksf_reader_t* r, uint32_t version, void* ctx) {
     (void)ctx;
-    if (version != 2) return -1;
+    if (version != 2 && version != 3) return -1;
+    g_nic = version == 2 ? e1000_present() : ksf_get_u32(r) != 0;
     for (int32_t i = 0; i < NSOCK; i++) {
         if (g_s[i].used) {
             kfree(g_s[i].rbuf);
@@ -1231,6 +1233,6 @@ void net_init(void) {
         e1000_mac(g_mac);
         kprintf("boot: network: 10.0.2.15/24, gateway 10.0.2.2; received frames are journaled inputs\n");
     }
-    static const ksf_subsys_t sub = { KS_ID_NET, "net", 2, save, restore, checksum, 0 };
+    static const ksf_subsys_t sub = { KS_ID_NET, "net", 3, save, restore, checksum, 0 };
     if (kstate_register(&sub) != KSF_OK) panic("net: cannot register its keyframe section");
 }

@@ -10,6 +10,9 @@
   replay (`tools/laplace-triage`) promotes it. New fixtures: a record parser
   (`musl_fuzztlv`) and a transfer race that needs bytes and a preemption together
   (`musl_fuzzrace`).
+- A recording says whether its machine had a network card, and a replay keeps to
+  that. A program that tried the network in a machine without one (every
+  `laplace-session`) did not replay, and `laplace-check` failed it.
 - `laplace-bundle open` and `verify` no longer give a bundle's kernel QEMU's
   default network: its card is connected to nothing. The MCP server's
   `load_bundle` does the same instead of leaving the card out, so recordings

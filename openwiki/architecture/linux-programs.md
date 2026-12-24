@@ -5,7 +5,7 @@ description: How the Laplace kernel boots, loads unmodified Linux x86-64 program
 tags: [kernel, linux-abi, processes, memory, filesystem, network]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-23T21:27:38.085Z
+    at: 2026-12-24T00:07:57.960Z
 sources:
   - id: openwiki-source-1d9b0c1b240073ff6829623f
     resource: repo://include/core/files.h
@@ -31,7 +31,9 @@ sources:
     resource: repo://kernel/core/linux.c
   - id: openwiki-source-39579f74aa8406c9c0c41833
     resource: repo://kernel/core/main.c
-generated: { by: "claude-code", at: "2026-12-23T21:27:38.085Z" }
+  - id: openwiki-source-4cafadc5b53d95bb3a4e74cc
+    resource: repo://kernel/core/net.c
+generated: { by: "claude-code", at: "2026-12-24T00:07:57.960Z" }
 ---
 
 # Running Linux programs
@@ -94,6 +96,9 @@ a kernel entry and are journaled with that step. A replay takes them from the jo
 neither device. What the stack transmits is suppressed in a replay.
 
 The stack has one address, 10.0.2.15, with a gateway at 10.0.2.2, as in QEMU's user-mode network.
+
+Without a card, connecting to another machine fails at once. Whether there was a card is part of the
+recording, so a replay does not depend on the machine it runs on.
 
 ## CPU state
 
