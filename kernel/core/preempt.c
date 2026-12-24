@@ -365,7 +365,11 @@ static pm_verdict_t check(process_t* p, const process_context_t* c, bool pass) {
     if (v == PM_NO && pass) note_miss(p, &s);
     if (v == PM_MATCH) {
         g_stats.matched++;
-        if (g_stepped) g_stats.matched_rep++;
+        /* A point the record places inside a string instruction, whether the
+         * replay stepped its iterations or met it at the instruction itself
+         * (interrupted before its first iteration): the same kind as
+         * recorded_rep counts. */
+        if (g_stepped || g_view.hdr.rep) g_stats.matched_rep++;
     }
     return v;
 }

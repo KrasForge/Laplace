@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""laplace-triage: verify the crashes a fuzzer saved, offline (#270).
+
+  tools/laplace-triage OUT [--kernel ELF] [--initrd CPIO]
+
+Every OUT/raw_crashes/NAME/ (case.fc1, disk.img, meta.json), as
+tools/laplace-afl-proxy and tools/laplace-libafl save them, is booted cold
+(`inspect verify`). One whose recording replays byte-exact moves to
+OUT/verified_crashes/NAME/; anything else to OUT/quarantine/NAME/ as
+non_reproducible_fuzz_case. Each gets a replay_receipt.json. Prints one JSON
+line per crash; exits 0 when at least one crash was verified, 1 when none
+was, 2 when there was nothing to triage.
+"""
+
+import argparse
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import laplace_fuzz_proto as lfp  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out")
+    ap.add_argument("--kernel")
+    ap.add_argument("--initrd")
+    a = ap.parse_args()
+    raw = os.path.join(a.out, "raw_crashes")
+    names = sorted(os.listdir(raw)) if os.path.isdir(raw) else []
+    if not names:
+        print("laplace-triage: no raw crashes", file=sys.stderr)
+        sys.exit(2)
+    store = lfp.CrashStore(a.out, verify=lambda img: lfp.verify_replay(img, kernel=a.kernel, initrd=a.initrd))
+    verified = 0
+    for n in names:
+        r = store.promote(os.path.join(raw, n))
+        verified += r["status"] == "verified"
+        print(json.dumps({"name": n, "status": r["status"], "epochs": r["verify_replay"]["epochs"],
+                          "epochs_diverged": r["verify_replay"]["epochs_diverged"], "path": r["path"]}))
+    sys.exit(0 if verified else 1)
+
+
+if __name__ == "__main__":
+    main()

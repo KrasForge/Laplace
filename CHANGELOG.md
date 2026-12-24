@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Stock AFL++ and LibAFL fuzz targets inside Laplace over the fuzzing transport
+  (#270): `tools/laplace-afl-proxy` (`make afl-proxy`), a fork-server proxy in
+  the pattern of AFL++'s afl-proxy, and `tools/laplace-libafl`, a custom LibAFL
+  executor with a structured fuzz-case.v1 mutator (payload, schedule, faults).
+  Neither marks a crash verified: both save it to `raw_crashes/`, and a cold-boot
+  replay (`tools/laplace-triage`) promotes it. New fixtures: a record parser
+  (`musl_fuzztlv`) and a transfer race that needs bytes and a preemption together
+  (`musl_fuzzrace`).
 - A recording says whether its machine had a network card, and a replay keeps to
   that. A program that tried the network in a machine without one (every
   `laplace-session`) did not replay, and `laplace-check` failed it.

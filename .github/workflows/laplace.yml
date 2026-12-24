@@ -126,7 +126,7 @@ jobs:
       - name: Toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y nasm musl-tools qemu-system-x86 gdb grub-pc-bin xorriso mtools
+          sudo apt-get install -y nasm musl-tools qemu-system-x86 gdb grub-pc-bin xorriso mtools afl++
       - name: Build
         run: make
       - name: Boot, record, verify every epoch byte-exact (in-kernel self-test)
@@ -161,6 +161,8 @@ jobs:
         run: python3 tests/qemu/fuzz_shm_gate.py
       - name: tools/laplace-fuzz finds the heisenbug by schedule and entropy, minimizes and verifies it; coverage grows (in QEMU)
         run: python3 tests/qemu/fuzz_driver_gate.py
+      - name: Stock afl-fuzz through laplace-afl-proxy and a LibAFL executor find planted crashes, verified cold (in QEMU)
+        run: bash tests/qemu/fuzz_backends_gate.sh
       - name: A Lua session typed on the console and a pipeline replay byte-exact (in QEMU)
         run: python3 tests/qemu/console_gate.py
       - name: An HTTP server answers the host while recording; it and a loopback pair replay byte-exact (in QEMU)
