@@ -164,7 +164,7 @@ def from_disk():
         with open(disk, "wb") as f:
             f.truncate(1 << 30)
         q = subprocess.Popen(
-            [QEMU, "-m", "512M", "-display", "none", "-no-reboot", "-kernel", KERNEL,
+            [QEMU, *lfp.accel_args(), "-m", "512M", "-display", "none", "-no-reboot", "-kernel", KERNEL,
              "-append", "run=musl_httpd interval=20 exit", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
              "-netdev", f"user,id=n0,hostfwd=tcp:127.0.0.1:{port}-:8080", "-device", "e1000,netdev=n0",
              "-drive", f"file={disk},format=raw,if=ide,index=0",
