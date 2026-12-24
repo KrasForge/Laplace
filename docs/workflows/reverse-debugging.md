@@ -5,7 +5,7 @@ description: Attach stock gdb to a recorded Laplace machine and go backward from
 tags: [gdb, reverse-debugging, watchpoint, debugging]
 verified:
   - by: openwiki/0.11.0
-    at: 2026-12-23T21:27:38.085Z
+    at: 2026-12-24T00:04:12.057Z
 sources:
   - id: openwiki-source-c37e9220de244def80414586
     resource: repo://include/core/machine.h

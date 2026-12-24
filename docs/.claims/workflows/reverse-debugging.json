@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:2d2b89a65ccabc401bf4acccad6a2c4c8b216f049a8abce60b51489defe45fce",
+  "pageVersion": "sha256:8b8f1546376b2537312ece2af3067540b9635f01e535df267f373f3577602458",
   "claims": [
     {
       "id": "claim_abb6fe57123a426981923d14380ff0b2",
@@ -38,7 +38,7 @@
       "evidence": [
         {
           "resource": "repo://include/gdbstub.h#L12-L15",
-          "version": "repo-lines-v1:sha256:0d4b0a56261a6ac822f8ecfcb03a8c84445d36e2a04b1329245609b0a999e66f:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWRlODM5Yjk2YWRhMzgxOGY5ZWNiMmE1YjNmNjE5ZWQwYTRhNTdiMDk4OTQ3MTQxNWE2YmVmMDA3YjU0YzkxOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjZhMGYzM2RmNzIwMzVmMWJhNjVlNmY1MDk3NWQxNmY3MDBhODk2OTc2NTM5ZmJhZGE3NzAzMTAzMWU5NmQ4OSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWY3NGIzZTQwNzZkMjE0NmQzZTBiNTI1MDc1M2VkNmE1YmM1Y2M1YjYxMzRmZDZhZjJjMDJiNjc5OTA2N2ZhMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzkzYWZjM2I1ZjZmZDgxOWExYWI0ZGEyNTk0OWRmODc2ODIxMjNiYWJiMjE2ODMwMGE2NmY4M2ZjN2U5YjBjNiJ9"
+          "version": "repo-lines-v1:sha256:75656af708dfb6dd547df9f205e03727bcd3b0cd8c16caede359d1c26e88d3d7:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWRlODM5Yjk2YWRhMzgxOGY5ZWNiMmE1YjNmNjE5ZWQwYTRhNTdiMDk4OTQ3MTQxNWE2YmVmMDA3YjU0YzkxOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmI0NzQwMWViZmFiZWZhODA2YWU3MDBhNjg0MmM5ZDBiNWM0ODYzOGQyZTQyNWRjN2Q2Njc3MGFmMWZhYzA4NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWY3NGIzZTQwNzZkMjE0NmQzZTBiNTI1MDc1M2VkNmE1YmM1Y2M1YjYxMzRmZDZhZjJjMDJiNjc5OTA2N2ZhMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzkzYWZjM2I1ZjZmZDgxOWExYWI0ZGEyNTk0OWRmODc2ODIxMjNiYWJiMjE2ODMwMGE2NmY4M2ZjN2U5YjBjNiJ9"
         }
       ]
     },
@@ -47,7 +47,7 @@
       "statement": "The monitor commands are where, window, verify, stats, and goto.",
       "evidence": [
         {
-          "resource": "repo://kernel/core/monitor.c#L143-L206",
+          "resource": "repo://kernel/core/monitor.c#L147-L210",
           "version": "repo-lines-v1:sha256:8d663b4c2954855611a82959fd4b1a2ed026a7ea84719c7fb7cc29a774b84278:eyJzZWxlY3RlZExpbmVDb3VudCI6NjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZlMWYyZDA4MjU2YzI1Y2Q3NzM2NTY3NDE2MzJhY2RhY2ViY2UzNGM3YzFhYWZlYjcxNTQ4NzdlZDgyNzJiZTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdkYzZhYTAwNGY1YWRjYzIwOTE1YTA2NDY5ZWY4MDIwODg5NzVkYTE3ZWM3NmMxNTRkMmU2Mzk5N2IyYTQwZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI1NjRlOTk0MmNlZjI5YjdkNWYwNzc1ZmYxYzY4NTNiYzIyNjA3YzUwMmFhYjE2MjFjNDY0YmNmY2FjZDZmOTAifQ"
         }
       ]
@@ -57,7 +57,7 @@
       "statement": "The monitor serves the gdb and MCP serial ports while the machine is stopped.",
       "evidence": [
         {
-          "resource": "repo://kernel/core/monitor.c#L251-L267",
+          "resource": "repo://kernel/core/monitor.c#L255-L271",
           "version": "repo-lines-v1:sha256:ede07f8741e1121f99ba8a3daa9cce230837248ea6def52a4c25624c4c654a3f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1ZGYwZjYyMjJiYmVkNzJlMWE1ZDBkYzZjNTM0Njg4ODc0OGU4NzdhYjBiMDRmZjRjYTU5MTM4M2EzNzUxYjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAxY2FkZTZmNzAxN2EwOGQ2Y2RiYzU3YzQ2YzVlMDdhMmM5YjBhNDY0ZmViNzIyZTA4MWIyMDY3Mzk2YWVjMzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
@@ -103,6 +103,6 @@
   ],
   "verification": {
     "by": "openwiki/0.11.0",
-    "at": "2026-12-23T21:27:38.085Z"
+    "at": "2026-12-24T00:04:12.057Z"
   }
 }
