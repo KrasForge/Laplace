@@ -96,6 +96,39 @@ jobs:
           gcc -I../include -Wall -o /tmp/t_msl    test_mcp_server.c           ../kernel/mcp_server.c ../kernel/mcp.c && /tmp/t_msl
           gcc -I../include -Wall -o /tmp/t_jr     test_journal_ring.c         ../kernel/journal_ring.c ../kernel/checkpoint_journal.c ../kernel/journal_capture.c ../kernel/keyframe_ring.c && /tmp/t_jr
 
+  praxis-worker:
+    # EXEC-01 (#272): the Laplace worker for Praxis, with Praxis and Techne
+    # checked out next to Laplace, and a two-stage ProcessGraph end to end.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    needs: unit-tests
+    env:
+      QEMU: ${{ github.workspace }}/tools/qemu-tcg-max
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: KrasForge/Praxis
+          path: .deps/Praxis
+      - uses: actions/checkout@v4
+        with:
+          repository: KrasForge/Techne
+          path: .deps/Techne
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm musl-tools qemu-system-x86
+      - name: Build
+        run: make
+      - name: Install Praxis, Techne, and the worker
+        run: pip install -e .deps/Praxis -e .deps/Techne -e 'integrations/praxis[test]'
+      - name: "Executors, hard cancel, and the ProcessGraph: fuzz the heisenbug, then a Techne client finds heisenbug.c:42"
+        working-directory: integrations/praxis
+        run: python -m pytest -q -s
+
   headless-demos:
     runs-on: ubuntu-latest
     timeout-minutes: 30

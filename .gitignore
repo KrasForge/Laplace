@@ -1,3 +1,4 @@
 /build/
 __pycache__/
 /tools/laplace-libafl/target/
+/integrations/praxis/*.egg-info/

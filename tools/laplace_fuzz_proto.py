@@ -246,7 +246,10 @@ class Machine:
                 "-device", "ivshmem-plain,memdev=ivshmem",
                 "-serial", f"file:{self.log_path}", "-serial", "null", "-serial", "null"]
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.STDOUT, start_new_session=True)
+                                     stderr=subprocess.STDOUT,
+                                     # A supervisor that kills our process group (a Praxis worker's hard
+                                     # cancel, #272) asks for QEMU to stay in it.
+                                     start_new_session=os.environ.get("LAPLACE_FUZZ_SAME_GROUP") != "1")
 
     def console(self):
         try:
@@ -292,7 +295,10 @@ class Machine:
 
     def kill(self):
         try:
-            os.killpg(self.proc.pid, 9)
+            if os.environ.get("LAPLACE_FUZZ_SAME_GROUP") == "1":
+                self.proc.kill()                 # QEMU is not a group leader then
+            else:
+                os.killpg(self.proc.pid, 9)
         except OSError:
             pass
         self.proc.wait()

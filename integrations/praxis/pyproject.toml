@@ -1,0 +1,22 @@
+[project]
+name = "laplace-praxis-worker"
+version = "0.1.0"
+description = "Laplace as a Praxis remote worker: record, fuzz, and inspect executors (#272)"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["praxis-runtime"]
+
+[project.optional-dependencies]
+serve = ["uvicorn>=0.34,<1"]
+techne = ["praxis-harness"]
+test = ["pytest>=8"]
+
+[project.scripts]
+laplace-praxis-worker = "laplace_praxis.cli:main"
+
+[tool.setuptools]
+packages = ["laplace_praxis"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
