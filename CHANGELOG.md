@@ -6,6 +6,13 @@
   default network: its card is connected to nothing. The MCP server's
   `load_bundle` does the same instead of leaving the card out, so recordings
   of programs that used the network open there too.
+- gdb's `reverse-continue` to a breakpoint no longer fails, or stops at another
+  hit than the last one, when the CPU's debug status still has what the trap
+  before was for (a hypervisor's fault).
+- A replay of a program that gets signals no longer diverges at times on some
+  computers (6 in 100 runs of one test on AMD EPYC at GitHub). The signal frame
+  held what the CPU said of its FPU registers being in use, which can change
+  without a register changing. It now always says that all are.
 - `watch_last_write`, and the searches of gdb's `continue` and
   `reverse-continue`, try again without the branch counter when a replay fails.
   On some computers (Xeon 6975P-C on GitHub) the counter does not lead a replay

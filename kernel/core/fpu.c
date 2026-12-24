@@ -145,6 +145,25 @@ static void canonicalize(uint8_t* a) {
     wr32(a, OFF_MXCSR_MASK, g_mxcsr_mask);
 }
 
+static bool g_sabotage;
+void fpu_sabotage_in_use(void) { g_sabotage = true; }
+
+static bool all_zero(const uint8_t* p, uint32_t n) {
+    while (n && !*p) p++, n--;
+    return n == 0;
+}
+
+static void sabotage_in_use(uint8_t* a) {
+    static uint32_t r;                         /* not reset by a replay: it sees other values */
+    if (!g_sabotage || !g_xsave) return;
+    r = r * 1103515245u + 12345u;
+    if (r & (1u << 16)) return;
+    uint64_t bv = rd64(a, OFF_XSTATE_BV);
+    if (all_zero(a + OFF_XMM, LEGACY_END - OFF_XMM)) bv &= ~(uint64_t)XCR0_SSE;
+    if (all_zero(a + OFF_YMM_HI, YMM_HI_SIZE)) bv &= ~(uint64_t)XCR0_AVX;
+    wr64(a, OFF_XSTATE_BV, bv);
+}
+
 void fpu_save(uint8_t* a) {
     if (g_xsave) {
         __asm__ volatile("xsave64 %0" : "+m"(*(uint8_t(*)[FPU_AREA_MAX])a)
@@ -153,6 +172,7 @@ void fpu_save(uint8_t* a) {
         __asm__ volatile("fxsave64 %0" : "=m"(*(uint8_t(*)[512])a));
     }
     canonicalize(a);
+    sabotage_in_use(a);
 }
 
 void fpu_restore(const uint8_t* a) {
