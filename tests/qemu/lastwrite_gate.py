@@ -12,6 +12,8 @@ third corrupts a guard word.
      are of one schedule seed, so they are the same).
      The same with `sabotage=dr6`, which leaves DR6 empty at every 97th debug
      trap, as KVM inside another hypervisor does now and then on some Intel CPUs.
+     With `sabotage=dr6old`, where DR6 still names the breakpoint of the trap
+     before, gdb's reverse-continue stops at the breakpoint and not after it.
   3. gdb takes debug registers for itself (library events), so its searches may
      need all four, over a recording that is full of preemption points: none is
      left for those, and the replay has to find them by stepping.
@@ -74,6 +76,26 @@ def search(rounds, more="", steps=12):
         m.close()
 
 
+def back_to_put(more):
+    """Where gdb's reverse-continue to a breakpoint on put() stops, from the store in it and from the end."""
+    m = tg.Machine(None, f'run="musl_corrupt 2000" interval=1000 sched_seed=1 {more}', "256M")
+    try:
+        mcp = tg.Mcp(m.mcp_port)
+        end, r = mcp.tool("where"), []
+        for start in ("the store", "the end"):
+            if start == "the store":
+                mcp.tool("watch_last_write", pid=1, addr=GUARD, len=4)
+            else:
+                mcp.tool("rewind_to", epoch=field(end, "epoch"), offset=field(end, "offset"))
+            m.gdb("break *put", "reverse-continue")
+            at = mcp.tool("where")
+            r.append(tuple(field(at, k) for k in ("epoch", "offset", "insn", "rip")))
+        mcp.close()
+        return r
+    finally:
+        m.close()
+
+
 def no_register_left(rounds=4000000):
     """Search back over a recording with preemption points, all four breakpoints in use."""
     m = tg.Machine(None, f'run="musl_spinner compute A {rounds}","musl_spinner compute B {rounds}" interval=10 keyframes=4', "256M")
@@ -122,10 +144,12 @@ def main():
         short, stepped = pool.submit(search, 20000, "sched_seed=1"), pool.submit(search, 20000, "sched_seed=1 nopmu")
         silent = pool.submit(search, 20000, "sched_seed=1 nopmu sabotage=dr6")
         lost = pool.submit(search, 20000, "sched_seed=1 nopmu sabotage=drs")
+        old = [pool.submit(back_to_put, more) for more in ("nopmu", "sabotage=dr6old", "nopmu sabotage=dr6old")]
         big, short, stepped, silent = big.result(), short.result(), stepped.result(), silent.result()
         lost = lost.result()
         interleaved, reached, out = full.result()
         idle = idle.result()
+        old = [x.result() for x in old]
     print(f"  10M+ instructions: {big['pos']}, MCP {big['mcp_s']:.3f} s, gdb {big['gdb_s']} s")
     for name, r in (("the long trace", big), ("a short one", short), ("a short one without counters", stepped),
                     ("a short one with DR6 empty at times", silent),
@@ -150,6 +174,11 @@ def main():
     check(same, "and when the breakpoints' addresses vanish now and then")
     if not same:
         print(lost, stepped, sep="\n")
+    right = old[0]
+    check(all(x[3] == lo for x in right), "gdb's reverse-continue stops at a breakpoint on put")
+    for at, name in zip(old[1:], ("counted", "stepped")):
+        if not check(at == right, f"and at the same one when DR6 still names the breakpoint of the trap before ({name})"):
+            print(at, right, sep="\n")
     check(interleaved, "two loops preempt each other")
     check(reached, "with all four debug registers in use, a search runs back over them to the start")
     if not reached:
