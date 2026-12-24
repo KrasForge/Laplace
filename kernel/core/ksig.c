@@ -297,6 +297,10 @@ static bool build_frame(process_t* p, uint32_t sig) {
         put64(fp, 472, fpu_xcr0());                     /* xfeatures */
         put32(fp, 480, fsize);                          /* xstate_size */
         put32(fp, fsize, 0x46505845u);                  /* FP_XSTATE_MAGIC2 */
+        /* What the CPU says was in use can change without a register changing (seen on
+         * AMD EPYC under two hypervisors), and the frame is the program's memory. So
+         * the frame says all of it; Linux does so for x87 and SSE. */
+        fpu_mark_used(fp);
     }
     uint32_t fbytes = fsize + (xs ? 4 : 0);
     sp = (sp - fbytes) & ~63ULL;
