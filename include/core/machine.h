@@ -185,7 +185,7 @@ void     machine_sabotage_dr6(void);
 /* `sabotage=dr6old`: a debug trap also shows what the one before was for. */
 void     machine_sabotage_dr6_old(void);
 /* `sabotage=drs`: the breakpoints' addresses vanish now and then. */
-void     machine_sabotage_drs(void);
+void     machine_sabotage_drs(uint32_t every);   /* 0: never */
 /* How often a hypervisor lost the debug registers' contents; and how often
  * other than at a debug trap, so that a breakpoint may have been passed. */
 uint64_t machine_drs_lost(void);

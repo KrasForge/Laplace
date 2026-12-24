@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `selftest` no longer reports `FAILED` when the hypervisor loses a breakpoint while
+  a replay is damaged on purpose. Such a check is done again. Recordings and
+  replays were right.
+
 - Laplace as a Praxis remote worker (#272, `integrations/praxis/`): `laplace`
   (record), `laplace-fuzz` (budgeted campaigns, `worker.usage`) and
   `laplace-inspect` (a staged crash with MCP for a Techne subagent) executors

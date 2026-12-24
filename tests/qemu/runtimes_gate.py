@@ -115,6 +115,8 @@ def run(name):
                 seed, f'run="{cmd}" interval=2 nopmu sabotage=dr6 verify_times={TIMES}', mem)
             out += "== silently lost\n" + tg.record_and_verify(
                 seed, f'run="{cmd}" interval=2 nopmu sabotage=drs verify_times={TIMES}', mem)
+            out += "== lost in a check\n" + tg.record_and_verify(
+                seed, f'run="{cmd}" interval=2 nopmu sabotage=drs-check', mem)
         if name == "python":
             # Many keyframes close together, on a RAM disk that is most of the machine's memory.
             out += "== close keyframes\n" + tg.record_and_verify(seed, f'run="{cmd}" interval=10 keyframes=64', mem)
@@ -146,6 +148,9 @@ def main():
                 m = re.search(r"== silently lost[\s\S]*?(\d+) consecutive replays: \d+ epochs, epochs_diverged=0\b", out)
                 good &= tg.check(m is not None and int(m[1]) == TIMES and "replaying that part again" in out,
                                  f"xsave: and with breakpoints passed because of it, which are replayed: {TIMES} replays")
+                check = out.partition("== lost in a check")[2]
+                good &= tg.check("after a lost breakpoint: again" in check and "selftest: PASSED" in check,
+                                 "xsave: a breakpoint lost while the self-test damages a replay does not fail the self-test")
             if name == "python":
                 # Up to 64 are kept; a fast computer is done before it has taken as many.
                 m = re.search(r"== close keyframes[\s\S]*?window epochs \d+\.\.\d+ \((\d+) keyframes\)"

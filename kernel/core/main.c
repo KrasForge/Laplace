@@ -104,6 +104,7 @@ typedef struct {
     bool     norecord;
     bool     nopmu;
     uint64_t verify_times;       /* replays of the whole recording by selftest (#282) */
+    bool     lose_in_checks;     /* the test of damaged(): lose breakpoints at its first try */
     char     check[256];         /* a recovery checker (#271) */
     bool     inspect;            /* the recording on the disk, not run (#267, #272) */
     bool     verify;             /* with inspect: verify every epoch */
@@ -235,7 +236,9 @@ static void parse_cmdline(const char* cmd) {
         } else if (len == 15 && strncmp(tok, "sabotage=dr6old", 15) == 0) {
             machine_sabotage_dr6_old();
         } else if (len == 12 && strncmp(tok, "sabotage=drs", 12) == 0) {
-            machine_sabotage_drs();
+            machine_sabotage_drs(53);
+        } else if (len == 18 && strncmp(tok, "sabotage=drs-check", 18) == 0) {
+            g_opts.lose_in_checks = true;
         } else if (len == 12 && strncmp(tok, "sabotage=pmu", 12) == 0) {
             pmu_sabotage();
         } else if (len == 15 && strncmp(tok, "sabotage=xinuse", 15) == 0) {
@@ -364,6 +367,25 @@ void boot_qemu_exit(uint8_t v) {
     outb(0xF4, v);
 }
 
+/* A replay with one thing damaged has to diverge in the component `want`; its name
+ * as reported, or "-". A replay is not run again by itself here, because the damage
+ * is done once. So a breakpoint that the hypervisor lost (core/machine.c) can show
+ * up as another divergence: then the check is done again, damage included. */
+static const char* damaged(void (*damage)(void), const char* want, tt_verify_t* bad) {
+    for (int tries = 1;; tries++) {
+        uint64_t lost = machine_drs_lost();
+        if (g_opts.lose_in_checks) machine_sabotage_drs(tries == 1);
+        damage();
+        tt_verify(bad);
+        const char* who = bad->diverged ? kstate_component_name(bad->first_component) : "-";
+        if (strcmp(who, want) == 0 || machine_drs_lost() == lost || tries == 8) return who;
+        kprintf("selftest: '%s' was reported for '%s' after a lost breakpoint: again\n", who, want);
+    }
+}
+static void damage_probe(void) { kstate_perturb_next_restore(KS_ID_PROBE); }
+static void damage_fs(void) { kstate_perturb_next_restore(KS_ID_FS); }
+static void damage_record(void) { kio_perturb_record_next(true); }
+
 static bool selftest(void) {
     tt_window_t w;
     if (!tt_window(&w)) {
@@ -450,27 +472,21 @@ static bool selftest(void) {
 
     /* ... and a kernel subsystem restored wrongly, named by the report (#243).
      * The probe's state lasts the whole epoch, so this holds for any program. */
-    kstate_perturb_next_restore(KS_ID_PROBE);
-    rc = tt_verify(&bad);
-    const char* who = bad.diverged ? kstate_component_name(bad.first_component) : "-";
+    const char* who = damaged(damage_probe, "probe", &bad);
     kprintf("selftest: perturbed kernel-state section 'probe': %s (epoch %lu component %u: %s)\n",
             bad.diverged ? "divergence detected" : "NOT detected", bad.first_epoch,
             bad.first_component, who);
     ok = ok && bad.diverged && strcmp(who, "probe") == 0;
     /* ... and the filesystem (#247), which every machine has. */
-    kstate_perturb_next_restore(KS_ID_FS);
-    rc = tt_verify(&bad);
-    who = bad.diverged ? kstate_component_name(bad.first_component) : "-";
+    who = damaged(damage_fs, "fs", &bad);
     kprintf("selftest: perturbed kernel-state section 'fs': %s (epoch %lu component %u: %s)\n",
             bad.diverged ? "divergence detected" : "NOT detected", bad.first_epoch,
             bad.first_component, who);
     ok = ok && bad.diverged && strcmp(who, "fs") == 0;
     /* ... and a replay whose input call is not the recorded one (#242),
      * caught at that call's step. */
-    kio_perturb_record_next(true);
-    rc = tt_verify(&bad);
+    who = damaged(damage_record, "inputs", &bad);
     tt_set_try_again(true);
-    who = bad.diverged ? kstate_component_name(bad.first_component) : "-";
     if (!kio_perturb_record_applied()) {
         kprintf("selftest: input record with other arguments: the oldest epoch has no input "
                 "records (skipped)\n");
