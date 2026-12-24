@@ -1,0 +1,17 @@
+# A Laplace worker for a Praxis host (#272). See README.md.
+worker_id = "laplace-1"
+data_dir = "/var/lib/laplace-worker"
+registry_url = "https://praxis.example:8443"
+registration_token_env = "PRAXIS_WORKER_TOKEN"
+dispatch_token_sha256 = "<sha256 of the host's dispatch token>"
+capacity = 2
+heartbeat_seconds = 5
+
+[executors]
+laplace = "fake"            # the kind Praxis's config accepts; the worker puts the Laplace executor here
+"laplace-fuzz" = "fake"
+"laplace-inspect" = "fake"
+
+[server]
+host = "127.0.0.1"
+port = 9443

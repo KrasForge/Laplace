@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Laplace as a Praxis remote worker (#272, `integrations/praxis/`): `laplace`
+  (record), `laplace-fuzz` (budgeted campaigns, `worker.usage`) and
+  `laplace-inspect` (a staged crash with MCP for a Techne subagent) executors
+  behind Praxis's own worker node, with generation fencing, hard cancel, and
+  crashes staged only after a cold-boot replay.
+
 - Crash-consistency fuzzing of the machine's disk (#271): `tools/laplace-powercut`
   records the disk's writes and flushes through an NBD server, cuts the power at
   mutated points with the unflushed writes kept, lost, reordered, or torn, and
