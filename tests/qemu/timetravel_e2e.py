@@ -223,6 +223,8 @@ def main():
                 break
             hit, err = mcp.tool("watch_last_write", pid=pid, addr=addr, len=4)
             check(not err and field(hit, "rip") == facts["after_store"], "an earlier overflow, by the same store")
+            at, _ = mcp.tool("read_memory", pid=pid, addr=addr, len=4)
+            clobbered = field(at, "u32")   # what this store left: gdb attaches here, not at the last one
             mcp.tool("reverse_stepi")
             before, _ = mcp.tool("read_memory", pid=pid, addr=addr, len=4)
         check(field(before, "u32") == 48, "before the store, batch_limit was still 48")
