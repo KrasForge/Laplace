@@ -344,13 +344,13 @@ static void settle_drs(void) {
     if (g_dr_settle) cpu_cpuid(0, 0, r);
 }
 
-/* The test of running again: now and then the addresses vanish at once. */
-static bool g_sabotage_drs;
-void machine_sabotage_drs(void) { g_sabotage_drs = true; }
+/* The test of running again: at every so many loads the addresses vanish at once. */
+static uint32_t g_sabotage_drs;
+void machine_sabotage_drs(uint32_t every) { g_sabotage_drs = every; }
 
 static void sabotage_drs(void) {
     static uint32_t loads;
-    if (!g_sabotage_drs || ++loads % 53) return;
+    if (!g_sabotage_drs || ++loads % g_sabotage_drs) return;
     for (int i = 0; i < MACHINE_MAX_HWBP; i++) write_dr(i, 0);
 }
 
