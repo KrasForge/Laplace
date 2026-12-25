@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "laplace.chora-des-replay-v1.json",
+  "title": "laplace.chora-des-replay-v1",
+  "description": "Deterministic Macro-to-Micro Chora DES -> Laplace fault_schedule_probe replay receipt (ADR-0017 LAPLACE-310), binding a chora.witness-v1 race schedule to an x86-64 binary replay with epochs_diverged == 0 across cold runs.",
+  "type": "object",
+  "required": [
+    "schema",
+    "execution_mode",
+    "program",
+    "witness",
+    "fault_schedule",
+    "execution",
+    "verification",
+    "bundle",
+    "network_isolated",
+    "digest"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "laplace.chora-des-replay-v1"
+    },
+    "execution_mode": {
+      "enum": ["laplace_vm", "native_host"]
+    },
+    "program": {
+      "type": "object",
+      "required": ["name", "sha256", "args"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "args": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "witness": {
+      "type": "object",
+      "required": [
+        "schema",
+        "model_id",
+        "model_sha256",
+        "invariant_id",
+        "violation_kind",
+        "master_seed",
+        "trajectory_id",
+        "invariant_margin_ms",
+        "parameter_point",
+        "ordered_events",
+        "digest"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": { "const": "chora.witness-v1" },
+        "model_id": { "type": "string", "minLength": 1 },
+        "model_sha256": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "invariant_id": { "type": "string", "minLength": 1 },
+        "violation_kind": { "type": "string", "minLength": 1 },
+        "master_seed": { "type": "integer", "minimum": 0 },
+        "trajectory_id": { "type": "integer", "minimum": 0 },
+        "invariant_margin_ms": { "type": "number" },
+        "parameter_point": { "type": "object" },
+        "ordered_events": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["event_id", "timestamp_ns", "priority", "kind", "actor"],
+            "properties": {
+              "event_id": { "type": "integer", "minimum": 0 },
+              "timestamp_ns": { "type": "integer", "minimum": 0 },
+              "priority": { "type": "integer" },
+              "kind": { "type": "string", "minLength": 1 },
+              "actor": { "type": "string", "minLength": 1 },
+              "syscall": { "type": ["string", "null"] },
+              "duration_ns": { "type": "integer", "minimum": 0 },
+              "epoch": { "type": "integer", "minimum": 0 },
+              "detail": { "type": "string" }
+            }
+          }
+        },
+        "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      }
+    },
+    "fault_schedule": {
+      "type": "object",
+      "required": [
+        "schema",
+        "witness_digest",
+        "trajectory_id",
+        "schedule_seed",
+        "sched_quantum",
+        "faults",
+        "fault_args",
+        "cli_flags",
+        "timing_injections",
+        "parameters",
+        "digest"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": { "const": "laplace.chora-fault-schedule-v1" },
+        "witness_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "trajectory_id": { "type": "integer", "minimum": 0 },
+        "schedule_seed": { "type": "integer", "minimum": 0 },
+        "sched_quantum": { "type": "integer", "minimum": 1 },
+        "faults": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "nth"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "enum": ["EINTR", "partial_read", "dropped_fsync"] },
+              "nth": { "type": "integer", "minimum": 1 },
+              "syscall": { "type": ["string", "null"] },
+              "nr": { "type": ["integer", "null"], "minimum": 0 },
+              "max_bytes": { "type": ["integer", "null"], "minimum": 1 },
+              "errno": { "type": ["integer", "null"], "minimum": 0 }
+            }
+          }
+        },
+        "fault_args": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "cli_flags": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "timing_injections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["timestamp_ns", "kind", "syscall", "duration_ms", "nth"],
+            "additionalProperties": false,
+            "properties": {
+              "timestamp_ns": { "type": "integer", "minimum": 0 },
+              "kind": { "type": "string", "minLength": 1 },
+              "syscall": { "type": "string", "minLength": 1 },
+              "duration_ms": { "type": "number", "minimum": 0 },
+              "nth": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "parameters": {
+          "type": "object",
+          "required": [
+            "lease_ttl_ms",
+            "fsync_stall_ms",
+            "lock_hold_ms",
+            "eintr_count",
+            "eintr_backoff_ms",
+            "eintr_nth",
+            "eintr_syscall_nr",
+            "fsync_nth",
+            "dropped_fsync_errno",
+            "secondary_poll_offset_ms",
+            "violation_kind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "lease_ttl_ms": { "type": "number", "minimum": 0 },
+            "fsync_stall_ms": { "type": "number", "minimum": 0 },
+            "lock_hold_ms": { "type": "number", "minimum": 0 },
+            "eintr_count": { "type": "integer", "minimum": 0 },
+            "eintr_backoff_ms": { "type": "number", "minimum": 0 },
+            "eintr_nth": { "type": "integer", "minimum": 1 },
+            "eintr_syscall_nr": { "type": "integer", "minimum": 0 },
+            "fsync_nth": { "type": "integer", "minimum": 1 },
+            "dropped_fsync_errno": { "type": "integer", "minimum": 0 },
+            "secondary_poll_offset_ms": { "type": "number", "minimum": 0 },
+            "violation_kind": { "type": "string", "minLength": 1 }
+          }
+        },
+        "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "required": [
+        "stop_reason",
+        "crashed",
+        "bug_reproduced",
+        "violation",
+        "violation_kind",
+        "primary_epoch",
+        "secondary_epoch",
+        "fsync_stall_ms",
+        "lease_ttl_ms",
+        "eintr_injected",
+        "epoch",
+        "step",
+        "trace_digest",
+        "output"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "stop_reason": { "type": "string" },
+        "crashed": { "type": "boolean" },
+        "bug_reproduced": { "type": "boolean" },
+        "violation": { "type": ["string", "null"] },
+        "violation_kind": { "type": ["string", "null"] },
+        "primary_epoch": { "type": ["integer", "null"], "minimum": 0 },
+        "secondary_epoch": { "type": ["integer", "null"], "minimum": 0 },
+        "fsync_stall_ms": { "type": "number", "minimum": 0 },
+        "lease_ttl_ms": { "type": "number", "minimum": 0 },
+        "eintr_injected": { "type": "integer", "minimum": 0 },
+        "epoch": { "type": "integer", "minimum": 0 },
+        "step": { "type": "integer", "minimum": 0 },
+        "trace_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "output": { "type": "string" }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "required": [
+        "verified",
+        "cold_runs",
+        "epochs",
+        "epochs_diverged",
+        "trace_digest",
+        "disk_superblock_crc"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "verified": { "const": true },
+        "cold_runs": { "type": "integer", "minimum": 2 },
+        "epochs": { "type": "integer", "minimum": 1 },
+        "epochs_diverged": { "const": 0 },
+        "trace_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "disk_superblock_crc": { "type": ["string", "null"] }
+      }
+    },
+    "bundle": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["file", "path", "sha256", "size"],
+          "additionalProperties": false,
+          "properties": {
+            "file": { "type": "string", "pattern": "\\.laplace$" },
+            "path": { "type": "string" },
+            "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "size": { "type": "integer", "minimum": 1 }
+          }
+        }
+      ]
+    },
+    "network_isolated": {
+      "const": true
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

@@ -92,6 +92,7 @@ jobs:
           python3 test_aether.py
           python3 test_adr0015_basanos.py --unit-only
           python3 test_adr0018_hw_cosim.py --unit-only
+          python3 test_adr0017_chora_des_bridge.py --unit-only
           gcc -I../include -Wall -o /tmp/t_rd     test_replay_driver.c        ../kernel/replay_driver.c ../kernel/replay_engine.c && /tmp/t_rd
           gcc -I../include -Wall -o /tmp/t_ds     test_divergence_scan.c      ../kernel/divergence_scan.c ../kernel/divergence.c && /tmp/t_ds
           gcc -I../include -Wall -o /tmp/t_gsl    test_gdb_serial.c           ../kernel/gdb_serial.c ../kernel/gdbstub.c ../kernel/gdbstub_sync.c && /tmp/t_gsl

@@ -6,7 +6,16 @@ import os
 
 import laplace_mcp_host as mcp
 
-from . import campaign, detonate, hw_cosim, logos, probe, sandbox, transcript
+from . import (
+    campaign,
+    chora_des_bridge,
+    detonate,
+    hw_cosim,
+    logos,
+    probe,
+    sandbox,
+    transcript,
+)
 
 JOBS = max(1, min(8, (os.cpu_count() or 4) // 2))
 
@@ -45,7 +54,14 @@ def _guard(fn):
         try:
             with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
                 return host.bounded(fn(host, args, pool))
-        except (sandbox.SimError, probe.ProbeError, detonate.DetonationError, hw_cosim.HwCosimError, ValueError) as e:
+        except (
+            sandbox.SimError,
+            probe.ProbeError,
+            detonate.DetonationError,
+            hw_cosim.HwCosimError,
+            chora_des_bridge.ChoraDesBridgeError,
+            ValueError,
+        ) as e:
             raise mcp.ToolError(str(e)) from None
     return tool
 
@@ -198,6 +214,29 @@ def run_hw_cosim_probe_tool(host, args, _pool):
     return json.dumps(receipt, sort_keys=True, separators=(",", ":"))
 
 
+def replay_chora_des_witness_tool(host, args, _pool):
+    program = host.bundle_path(args.get("program"))
+    out = _out(host)
+    bundle_out = os.path.join(out, os.path.basename(args["bundle"])) if args.get("bundle") else None
+    witness = args.get("witness")
+    if isinstance(witness, str):
+        witness = host.bundle_path(witness)
+    receipt = chora_des_bridge.replay_chora_witness_on_binary(
+        program,
+        witness,
+        args=args.get("args") or (),
+        base_seed=args.get("base_seed"),
+        verify_runs=args.get("verify_runs", 2),
+        mode=args.get("mode", "auto"),
+        bundle_out=bundle_out,
+        memory=args.get("memory", "256M"),
+        stop_after=args.get("stop_after", 0),
+        timeout=float(args.get("timeout", 120.0)),
+        dir=out,
+    )
+    return json.dumps(receipt, sort_keys=True, separators=(",", ":"))
+
+
 def _schema(required, **props):
     return {"type": "object", "properties": props, "required": required}
 
@@ -283,4 +322,21 @@ TOOLS = (
              memory={"type": "string"},
              bundle={"type": "string"}),
      _guard(run_hw_cosim_probe_tool)),
+    ("replay_chora_des_witness",
+     ("Translate a Chora chora.witness-v1 DES race witness into a deterministic Laplace fault_schedule_probe "
+      "schedule (--schedule-seed, EINTR/fsync delay injection), replay it on a compiled x86-64 binary verifying "
+      "epochs_diverged=0 across verify_runs>=2 cold runs, and emit a canonical SHA-256 digested "
+      "laplace.chora-des-replay-v1 receipt."),
+     _schema(["program", "witness"],
+             program={"type": "string"},
+             witness={"type": ["object", "string"]},
+             args={"type": "array", "items": {"type": "string"}},
+             base_seed={"type": "integer", "minimum": 0},
+             verify_runs={"type": "integer", "minimum": 2, "maximum": 100},
+             mode={"type": "string", "enum": list(chora_des_bridge.EXECUTION_MODES)},
+             stop_after={"type": "integer", "minimum": 0},
+             timeout={"type": "number"},
+             memory={"type": "string"},
+             bundle={"type": "string"}),
+     _guard(replay_chora_des_witness_tool)),
 )
