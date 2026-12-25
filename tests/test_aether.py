@@ -25,6 +25,10 @@ try:
     import jsonschema
 except ImportError:
     jsonschema = None
+try:
+    import yaml
+except ImportError:
+    yaml = None
 S = 10**9
 fails = 0
 
@@ -426,6 +430,73 @@ def test_nightly():
         nightly.time.sleep = real
         server.shutdown()
     check(refused(campaign.seeds, "1-x") and refused(campaign.seeds, "9-1") and len(campaign.seeds("3")) == 1, "seeds: A-B")
+
+
+def test_oikos_nightly_manifest():
+    manifest_path = os.path.join(ROOT, "deploy", "oikos", "nightly-sweep.yaml")
+    with open(manifest_path) as f:
+        raw = f.read()
+    if yaml is None:
+        check("LAPLACE_INBOX_URL" in raw and "LAPLACE_INBOX_SECRET" in raw and "modulo-backend" in raw,
+              "nightly-sweep.yaml wires Modulo inbox and Cilium egress (raw text fallback)")
+        return
+
+    docs = [d for d in yaml.safe_load_all(raw) if d]
+    by_kind = {d["kind"]: d for d in docs}
+    check(set(by_kind) == {"ExternalSecret", "CronJob", "CiliumNetworkPolicy"},
+          "nightly-sweep.yaml defines ExternalSecret, CronJob, and CiliumNetworkPolicy")
+    check(all(d["metadata"]["namespace"] == "laplace" and d["metadata"]["name"] == "laplace-sweep" for d in docs),
+          "nightly-sweep.yaml resources live in namespace laplace as laplace-sweep")
+
+    # ExternalSecret wires both Garage S3 and Modulo Reviewer Inbox credentials from OpenBao.
+    es = by_kind["ExternalSecret"]
+    es_data = {item["secretKey"]: item["remoteRef"] for item in es["spec"]["data"]}
+    check(es["spec"]["secretStoreRef"] == {"kind": "ClusterSecretStore", "name": "openbao"}
+          and es["spec"]["target"]["name"] == "laplace-sweep",
+          "nightly-sweep ExternalSecret targets laplace-sweep via openbao")
+    check({"LAPLACE_S3_KEY_ID", "LAPLACE_S3_SECRET", "LAPLACE_INBOX_URL", "LAPLACE_INBOX_SECRET"} <= set(es_data),
+          "nightly-sweep ExternalSecret maps S3 and Modulo inbox keys")
+    check(es_data["LAPLACE_INBOX_URL"] == {"key": "apis/laplace", "property": "LAPLACE_INBOX_URL"}
+          and es_data["LAPLACE_INBOX_SECRET"] == {"key": "apis/laplace", "property": "LAPLACE_INBOX_SECRET"},
+          "nightly-sweep ExternalSecret fetches LAPLACE_INBOX_URL and LAPLACE_INBOX_SECRET from OpenBao apis/laplace")
+
+    # CronJob wires LAPLACE_INBOX_URL and LAPLACE_INBOX_SECRET via secretKeyRef (no hardcoded secret).
+    cj = by_kind["CronJob"]
+    pod_spec = cj["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+    container = pod_spec["containers"][0]
+    env_by_name = {e["name"]: e for e in container["env"]}
+    check("value" not in env_by_name.get("LAPLACE_INBOX_URL", {})
+          and "value" not in env_by_name.get("LAPLACE_INBOX_SECRET", {}),
+          "nightly-sweep CronJob does not hardcode inbox webhook URL or secret")
+    check(env_by_name.get("LAPLACE_INBOX_URL", {}).get("valueFrom", {}).get("secretKeyRef")
+          == {"name": "laplace-sweep", "key": "LAPLACE_INBOX_URL"}
+          and env_by_name.get("LAPLACE_INBOX_SECRET", {}).get("valueFrom", {}).get("secretKeyRef")
+          == {"name": "laplace-sweep", "key": "LAPLACE_INBOX_SECRET"},
+          "nightly-sweep CronJob wires LAPLACE_INBOX_URL and LAPLACE_INBOX_SECRET from ExternalSecret laplace-sweep")
+    check(any(ef.get("secretRef", {}).get("name") == "laplace-sweep" for ef in container.get("envFrom", [])),
+          "nightly-sweep CronJob mounts laplace-sweep secret via envFrom")
+
+    # CiliumNetworkPolicy explicitly confines egress to Garage (:3900) and Modulo (:8080).
+    cnp = by_kind["CiliumNetworkPolicy"]
+    check(cnp["spec"]["endpointSelector"] == {"matchLabels": {"app": "laplace-sweep"}},
+          "nightly-sweep CiliumNetworkPolicy selects app=laplace-sweep")
+    egress = cnp["spec"]["egress"]
+    check(len(egress) == 2 and all("toEntities" not in rule for rule in egress),
+          "nightly-sweep CiliumNetworkPolicy allows only explicit endpoint egress (no world/entity wildcards)")
+
+    def allows(ns_label, app_key, app_val, port):
+        for rule in egress:
+            eps = rule.get("toEndpoints", [])
+            ports = [p for tp in rule.get("toPorts", []) for p in tp.get("ports", [])]
+            if (any(ep.get("matchLabels") == {"k8s:io.kubernetes.pod.namespace": ns_label, app_key: app_val} for ep in eps)
+                    and {"port": str(port), "protocol": "TCP"} in ports):
+                return True
+        return False
+
+    check(allows("garage", "k8s:app.kubernetes.io/name", "garage", 3900),
+          "nightly-sweep CiliumNetworkPolicy permits TCP/3900 egress to Garage")
+    check(allows("modulo", "k8s:app", "modulo-backend", 8080),
+          "nightly-sweep CiliumNetworkPolicy permits TCP/8080 egress to Modulo backend")
 
 
 for name, fn in list(globals().items()):
