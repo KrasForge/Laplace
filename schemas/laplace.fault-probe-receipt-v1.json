@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "laplace.fault-probe-receipt-v1.json",
+  "title": "laplace.fault-probe-receipt-v1",
+  "description": "Deterministic proof bundle receipt from fault_schedule_probe (ADR-0015 BASANOS-244), certifying schedule_seed + syscall/IO fault injection (EINTR, partial_read, dropped_fsync) with epochs_diverged == 0 across cold replays.",
+  "type": "object",
+  "required": [
+    "schema",
+    "program",
+    "schedule",
+    "faults",
+    "execution",
+    "verification",
+    "bundle",
+    "network_isolated",
+    "digest"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "laplace.fault-probe-receipt-v1"
+    },
+    "program": {
+      "type": "object",
+      "required": ["name", "sha256", "args"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "args": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "schedule": {
+      "type": "object",
+      "required": ["schedule_seed", "sched_quantum"],
+      "additionalProperties": false,
+      "properties": {
+        "schedule_seed": { "type": "integer", "minimum": 0 },
+        "sched_quantum": { "type": ["integer", "null"], "minimum": 1 }
+      }
+    },
+    "faults": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "nth"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "enum": ["EINTR", "partial_read", "dropped_fsync"] },
+          "nth": { "type": "integer", "minimum": 1 },
+          "syscall": { "type": ["string", "null"] },
+          "nr": { "type": ["integer", "null"], "minimum": 0 },
+          "max_bytes": { "type": ["integer", "null"], "minimum": 1 },
+          "errno": { "type": ["integer", "null"], "minimum": 0 }
+        }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "required": ["stop_reason", "crashed", "epoch", "step", "output"],
+      "additionalProperties": false,
+      "properties": {
+        "stop_reason": { "type": "string" },
+        "crashed": { "type": "boolean" },
+        "epoch": { "type": "integer", "minimum": 0 },
+        "step": { "type": "integer", "minimum": 0 },
+        "output": { "type": "string" }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "required": ["verified", "cold_runs", "epochs", "epochs_diverged", "disk_superblock_crc"],
+      "additionalProperties": false,
+      "properties": {
+        "verified": { "const": true },
+        "cold_runs": { "type": "integer", "minimum": 1 },
+        "epochs": { "type": "integer", "minimum": 1 },
+        "epochs_diverged": { "const": 0 },
+        "disk_superblock_crc": { "type": ["string", "null"] }
+      }
+    },
+    "bundle": {
+      "type": "object",
+      "required": ["file", "path", "sha256", "size"],
+      "additionalProperties": false,
+      "properties": {
+        "file": { "type": "string", "pattern": "\\.laplace$" },
+        "path": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "network_isolated": {
+      "const": true
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

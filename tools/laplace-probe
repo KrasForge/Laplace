@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""laplace-probe: ADR-0015 BASANOS-244 CLI for fault_schedule_probe and laplace_trace_inspect.
+
+  tools/laplace-probe fault --schedule-seed 7 --fault dropped_fsync:1:5 --verify-runs 10 --out proof.laplace -- ./prog
+  tools/laplace-probe inspect --bundle proof.laplace --addr 0x404040 --len 4 [--logos ce.json]
+"""
+
+import argparse
+import json
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from aether import probe
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    pf = sub.add_parser("fault", help="run fault_schedule_probe and emit a verified .laplace bundle receipt")
+    pf.add_argument("--schedule-seed", type=int, default=1)
+    pf.add_argument("--sched-quantum", type=int)
+    pf.add_argument("--fault", action="append", default=[], help="eintr:NR:NTH | partial_read:NTH:MAX | dropped_fsync:NTH[:ERRNO]")
+    pf.add_argument("--verify-runs", type=int, default=1)
+    pf.add_argument("--stop-after", type=int, default=0)
+    pf.add_argument("--timeout", type=float, default=120.0)
+    pf.add_argument("--memory", default="256M")
+    pf.add_argument("--out", help="output .laplace bundle path")
+    pf.add_argument("--receipt", help="output receipt JSON path")
+    pf.add_argument("program")
+    pf.add_argument("args", nargs=argparse.REMAINDER)
+
+    pi = sub.add_parser("inspect", help="run laplace_trace_inspect (watch_last_write / import_logos_counterexample)")
+    pi.add_argument("--bundle")
+    pi.add_argument("--addr")
+    pi.add_argument("--pid", type=int)
+    pi.add_argument("--len", type=int, default=4, dest="length")
+    pi.add_argument("--logos", dest="logos_counterexample")
+    pi.add_argument("--seed", type=int, default=1)
+
+    a = ap.parse_args()
+    try:
+        if a.cmd == "fault":
+            args = list(a.args)
+            if args and args[0] == "--":
+                args = args[1:]
+            res = probe.fault_schedule_probe(
+                a.program,
+                args=args,
+                schedule_seed=a.schedule_seed,
+                sched_quantum=a.sched_quantum,
+                faults=a.fault,
+                bundle_out=a.out,
+                verify_runs=a.verify_runs,
+                stop_after=a.stop_after,
+                timeout=a.timeout,
+                memory=a.memory,
+                receipt_out=a.receipt,
+            )
+        else:
+            res = probe.laplace_trace_inspect(
+                bundle_path=a.bundle,
+                addr=a.addr,
+                pid=a.pid,
+                length=a.length,
+                logos_counterexample=a.logos_counterexample,
+                seed=a.seed,
+            )
+        print(json.dumps(res, indent=2, sort_keys=True))
+    except probe.ProbeError as e:
+        print(f"laplace-probe: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

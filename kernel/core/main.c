@@ -240,6 +240,12 @@ static void parse_cmdline(const char* cmd) {
             pmu_sabotage();
         } else if (len == 15 && strncmp(tok, "sabotage=xinuse", 15) == 0) {
             fpu_sabotage_in_use();
+        } else if (len == 13 && strncmp(tok, "syscall_trace", 13) == 0) {
+            linux_set_syscall_trace(true);
+        } else if (len > 9 && strncmp(tok, "io_fault=", 9) == 0) {
+            if (!linux_add_io_fault(tok + 9, len - 9)) {
+                kprintf("boot: ignoring malformed io_fault option\n");
+            }
         }
     }
     if (g_opts.interval == 0) g_opts.interval = 1;

@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "laplace.detonation-receipt-v1.json",
+  "title": "laplace.detonation-receipt-v1",
+  "description": "Air-gapped supply-chain detonation receipt from detonate_supply_chain_hook (ADR-0015 BASANOS-245), enforcing -nic none (network_isolated=true, host_egress_bytes=0) and UNK_DeadDrop syscall detection.",
+  "type": "object",
+  "required": [
+    "schema",
+    "hook_type",
+    "target",
+    "network_isolated",
+    "host_egress_bytes",
+    "classification",
+    "unk_deaddrop_detected",
+    "indicators",
+    "syscall_summary",
+    "execution",
+    "verification",
+    "bundle",
+    "digest"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "laplace.detonation-receipt-v1"
+    },
+    "hook_type": {
+      "enum": ["build.rs", "setup.py", "postinstall", "native"]
+    },
+    "target": {
+      "type": "object",
+      "required": ["path", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "network_isolated": {
+      "const": true
+    },
+    "host_egress_bytes": {
+      "const": 0
+    },
+    "classification": {
+      "enum": ["benign", "suspicious", "UNK_DeadDrop"]
+    },
+    "unk_deaddrop_detected": {
+      "type": "boolean"
+    },
+    "indicators": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "syscall_summary": {
+      "type": "object",
+      "required": [
+        "schema",
+        "total_syscalls",
+        "counts",
+        "files_opened",
+        "secret_reads",
+        "network_attempts",
+        "exec_attempts",
+        "egress_bytes_attempted",
+        "host_egress_bytes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": { "const": "laplace.syscall-summary-v1" },
+        "total_syscalls": { "type": "integer", "minimum": 0 },
+        "counts": { "type": "object" },
+        "files_opened": { "type": "array", "items": { "type": "string" } },
+        "secret_reads": { "type": "array", "items": { "type": "object" } },
+        "network_attempts": { "type": "array", "items": { "type": "object" } },
+        "exec_attempts": { "type": "array", "items": { "type": "object" } },
+        "egress_bytes_attempted": { "type": "integer", "minimum": 0 },
+        "host_egress_bytes": { "const": 0 }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "required": ["stop_reason", "epoch", "step", "schedule_seed", "output"],
+      "additionalProperties": false,
+      "properties": {
+        "stop_reason": { "type": "string" },
+        "epoch": { "type": "integer", "minimum": 0 },
+        "step": { "type": "integer", "minimum": 0 },
+        "schedule_seed": { "type": ["integer", "null"], "minimum": 0 },
+        "output": { "type": "string" }
+      }
+    },
+    "verification": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["verified", "cold_runs", "epochs", "epochs_diverged"],
+          "additionalProperties": false,
+          "properties": {
+            "verified": { "const": true },
+            "cold_runs": { "type": "integer", "minimum": 1 },
+            "epochs": { "type": "integer", "minimum": 1 },
+            "epochs_diverged": { "const": 0 }
+          }
+        }
+      ]
+    },
+    "bundle": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["file", "path", "sha256", "size"],
+          "additionalProperties": false,
+          "properties": {
+            "file": { "type": "string", "pattern": "\\.laplace$" },
+            "path": { "type": "string" },
+            "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "size": { "type": "integer", "minimum": 1 }
+          }
+        }
+      ]
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}
