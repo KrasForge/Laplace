@@ -150,7 +150,7 @@ static void boot(void) {
     if (getenv("QEMU_ACCEL") && strcmp(getenv("QEMU_ACCEL"), "kvm") == 0) {
         argv[n++] = "-enable-kvm"; argv[n++] = "-cpu"; argv[n++] = "host";
     }
-    const char* fixed[] = { "-m", "256M", "-display", "none", "-no-reboot", "-device",
+    const char* fixed[] = { "-m", "256M", "-display", "none", "-no-reboot", "-nic", "none", "-device",
                             "isa-debug-exit,iobase=0xf4,iosize=0x04", "-kernel", g_opt.kernel, "-append", append,
                             "-drive", drive, "-object", mem, "-device", "ivshmem-plain,memdev=ivshmem",
                             "-serial", seri, "-serial", "null", "-serial", "null" };

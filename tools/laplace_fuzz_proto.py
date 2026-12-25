@@ -237,7 +237,7 @@ class Machine:
         self.shm = Shm(self.shm_path)
         kernel = kernel or default_kernel()
         initrd = initrd if initrd is not None else default_seed()
-        args = [qemu_bin(), *accel_args(), "-m", memory, "-display", "none", "-no-reboot",
+        args = [qemu_bin(), *accel_args(), "-m", memory, "-display", "none", "-no-reboot", "-nic", "none",
                 "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
                 "-kernel", kernel, "-append", f"run={run} {append} exit".strip(),
                 *(["-initrd", initrd] if initrd else []),

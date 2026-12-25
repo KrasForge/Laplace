@@ -59,7 +59,7 @@ SB_MAGIC = struct.pack("<Q", 0x494B4F53534E4250)      # a keyframe region's supe
 def qemu_args(kernel, append, drive, serial="stdio"):
     q = os.environ.get("QEMU", "qemu-system-x86_64")
     accel = ["-enable-kvm", "-cpu", "host"] if os.environ.get("QEMU_ACCEL") == "kvm" else []
-    return [q, *accel, "-m", "256M", "-display", "none", "-no-reboot",
+    return [q, *accel, "-m", "256M", "-display", "none", "-no-reboot", "-nic", "none",
             "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", "-kernel", kernel, "-append", append,
             "-drive", drive, "-serial", serial, "-serial", "null", "-serial", "null"]
 

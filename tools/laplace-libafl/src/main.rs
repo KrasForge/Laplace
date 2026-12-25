@@ -185,7 +185,7 @@ impl Machine {
         if std::env::var("QEMU_ACCEL").as_deref() == Ok("kvm") {
             cmd.args(["-enable-kvm", "-cpu", "host"]);
         }
-        cmd.args(["-m", "256M", "-display", "none", "-no-reboot", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"])
+        cmd.args(["-m", "256M", "-display", "none", "-no-reboot", "-nic", "none", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"])
             .args(["-kernel", kernel, "-append", &format!("run={run} exit")])
             .args(["-drive", &format!("file={},format=raw,if=ide,index=0", disk.display())])
             .args([
@@ -490,7 +490,7 @@ fn verify_replay(kernel: &str, initrd: Option<&str>, disk: &Path) -> (bool, Stri
     if std::env::var("QEMU_ACCEL").as_deref() == Ok("kvm") {
         cmd.args(["-enable-kvm", "-cpu", "host"]);
     }
-    cmd.args(["-m", "256M", "-display", "none", "-no-reboot", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"])
+    cmd.args(["-m", "256M", "-display", "none", "-no-reboot", "-nic", "none", "-device", "e1000", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"])
         .args(["-kernel", kernel, "-append", "inspect verify exit"])
         .args(["-drive", &format!("file={},format=raw,if=ide,index=0", img.display())])
         .args(["-serial", "stdio", "-serial", "null", "-serial", "null"])

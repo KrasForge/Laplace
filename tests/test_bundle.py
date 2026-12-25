@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Host-side unit test: laplace.bundle-v1 archives (#281), without a machine."""
 
+import importlib.machinery
+import importlib.util
 import json
 import os
 import pathlib
@@ -14,6 +16,8 @@ import zipfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import laplace_bundle as lb  # noqa: E402
+import laplace_fuzz_proto as lfp  # noqa: E402
+import laplace_mcp_host as mcp_host  # noqa: E402
 
 FAILS = 0
 
@@ -58,6 +62,52 @@ def valid(schema, v, root):
             return False
         return all(valid(props[k], x, root) for k, x in v.items() if k in props)
     return all(valid(schema["items"], x, root) for x in v) if isinstance(v, list) and "items" in schema else True
+
+
+def is_airgapped(args, require_unplugged_e1000=False):
+    """True iff QEMU args explicitly disable the default user-mode NIC (`-nic none`)
+    and attach no host network backend (`-net`, `-netdev`, non-`none` `-nic`, or
+    a `-device` wired to `netdev=`/`vlan=`/`hostfwd=`)."""
+    args = [a for a in args if a != ""]
+    has_nic_none = False
+    has_unplugged_e1000 = False
+    i = 0
+    while i < len(args):
+        flag = args[i]
+        if flag == "-nic":
+            if i + 1 >= len(args) or args[i + 1] != "none":
+                return False
+            has_nic_none = True
+            i += 2
+            continue
+        if flag.startswith("-nic="):
+            if flag != "-nic=none":
+                return False
+            has_nic_none = True
+            i += 1
+            continue
+        if flag in ("-net", "-netdev") or flag.startswith(("-net=", "-netdev=")):
+            return False
+        if flag == "-device" and i + 1 < len(args):
+            dev = args[i + 1]
+            if any(tok in dev for tok in ("netdev=", "vlan=", "hostfwd=")):
+                return False
+            if dev == "e1000":
+                has_unplugged_e1000 = True
+            i += 2
+            continue
+        if flag.startswith("-device="):
+            dev = flag.split("=", 1)[1]
+            if any(tok in dev for tok in ("netdev=", "vlan=", "hostfwd=")):
+                return False
+            if dev == "e1000":
+                has_unplugged_e1000 = True
+        i += 1
+    if not has_nic_none:
+        return False
+    if require_unplugged_e1000 and not has_unplugged_e1000:
+        return False
+    return True
 
 
 def rewrite(src, dst, edit):
@@ -137,18 +187,116 @@ def main():
         check(refused(bad, d / "o3"), "refused: half a file")
         check(not (d / "evil").exists(), "nothing was written outside the destination")
 
+        # Sabotage checks: the air-gap predicate must fail closed on every network-enabling form.
+        check(is_airgapped(["qemu", "-m", "256M", "-nic", "none", "-device", "e1000"], require_unplugged_e1000=True),
+              "air-gap predicate accepts -nic none with unplugged e1000")
+        for label, bad_args in [
+            ("default QEMU NIC (missing -nic none)", ["qemu", "-m", "256M", "-device", "e1000"]),
+            ("-nic user,model=e1000", ["qemu", "-nic", "user,model=e1000"]),
+            ("-nic=user", ["qemu", "-nic=user"]),
+            ("-nic none followed by -nic user", ["qemu", "-nic", "none", "-nic", "user"]),
+            ("legacy -net user", ["qemu", "-nic", "none", "-net", "user"]),
+            ("-netdev user,id=n0", ["qemu", "-nic", "none", "-netdev", "user,id=n0"]),
+            ("-netdev=user,id=n0", ["qemu", "-nic", "none", "-netdev=user,id=n0"]),
+            ("-device e1000,netdev=n0", ["qemu", "-nic", "none", "-device", "e1000,netdev=n0"]),
+            ("-device=virtio-net-pci,netdev=n0", ["qemu", "-nic", "none", "-device=virtio-net-pci,netdev=n0"]),
+        ]:
+            check(not is_airgapped(bad_args), f"sabotage rejected: {label}")
+
         # A bundle's kernel is a stranger's: no command may start it with a network.
         fake, said = d / "qemu", d / "args"
-        fake.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" > '{said}'\n")
+        fake.write_text(
+            "#!/bin/sh\n"
+            f"{{ printf '%s\\n' \"$@\"; printf '%s\\n' '---END---'; }} >> '{said}'\n"
+            "prev=''\n"
+            "for a in \"$@\"; do\n"
+            "  if [ \"$prev\" = '-serial' ]; then\n"
+            "    case \"$a\" in file:*) printf 'monitor: ready\\n' > \"${a#file:}\" ;; esac\n"
+            "  fi\n"
+            "  prev=\"$a\"\n"
+            "done\n"
+        )
         fake.chmod(0o755)
+
+        def invocations():
+            if not said.exists():
+                return []
+            runs, cur = [], []
+            for line in said.read_text().splitlines():
+                if line == "---END---":
+                    runs.append(cur)
+                    cur = []
+                else:
+                    cur.append(line)
+            return runs
+
         for cmd in ("open", "verify"):
             said.unlink(missing_ok=True)
             subprocess.run([sys.executable, ROOT / "tools/laplace-bundle", cmd, a], env=dict(os.environ, QEMU=str(fake)),
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
-            args = said.read_text().split("\n") if said.exists() else []
-            pairs = list(zip(args, args[1:]))
-            check(("-nic", "none") in pairs and ("-device", "e1000") in pairs and "-netdev" not in args,
-                  f"{cmd}: the machine's network card is connected to nothing")
+            runs = invocations()
+            check(len(runs) == 1 and is_airgapped(runs[0], require_unplugged_e1000=True),
+                  f"{cmd}: QEMU launches with -nic none and no host network backend")
+
+        # verify --times 2 must air-gap every cold replay invocation.
+        said.unlink(missing_ok=True)
+        subprocess.run([sys.executable, ROOT / "tools/laplace-bundle", "verify", "--times", "2", a],
+                       env=dict(os.environ, QEMU=str(fake)),
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+        runs = invocations()
+        check(len(runs) == 2 and all(is_airgapped(r, require_unplugged_e1000=True) for r in runs),
+              "verify --times 2: every cold replay boot disables default QEMU NIC with -nic none")
+
+        # pack (default verify=True) also boots QEMU via verify_replay and must be air-gapped.
+        said.unlink(missing_ok=True)
+        subprocess.run([sys.executable, ROOT / "tools/laplace-bundle", "pack", "--disk", disk,
+                        "--kernel", prog, "--seed", d / "seed.cpio", "-o", d / "packed.laplace"],
+                       env=dict(os.environ, QEMU=str(fake)),
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+        runs = invocations()
+        check(len(runs) == 1 and is_airgapped(runs[0], require_unplugged_e1000=True),
+              "pack (verified): QEMU launches with -nic none and no host network backend")
+
+        # Parity with laplace-mcp (load_bundle via laplace_mcp_host.Machine).
+        said.unlink(missing_ok=True)
+        old_qemu = os.environ.get("QEMU")
+        os.environ["QEMU"] = str(fake)
+        try:
+            m = mcp_host.Machine(str(a), str(d), timeout=10.0)
+            m.close()
+        finally:
+            if old_qemu is None:
+                os.environ.pop("QEMU", None)
+            else:
+                os.environ["QEMU"] = old_qemu
+        runs = invocations()
+        check(len(runs) == 1 and is_airgapped(runs[0], require_unplugged_e1000=True),
+              "laplace-mcp load_bundle: matches open/verify air-gapped -nic none behavior")
+
+        # Related tools: laplace_fuzz_proto.Machine and laplace-powercut also disable default QEMU NIC.
+        said.unlink(missing_ok=True)
+        (d / "fuzz").mkdir()
+        old_qemu = os.environ.get("QEMU")
+        os.environ["QEMU"] = str(fake)
+        try:
+            fm = lfp.Machine("noop", workdir=str(d / "fuzz"), kernel=str(prog), initrd=str(d / "seed.cpio"),
+                             disk_size=4096)
+            fm.proc.wait(timeout=10)
+            fm.close()
+        finally:
+            if old_qemu is None:
+                os.environ.pop("QEMU", None)
+            else:
+                os.environ["QEMU"] = old_qemu
+        runs = invocations()
+        check(len(runs) == 1 and is_airgapped(runs[0]),
+              "laplace_fuzz_proto.Machine: disables default QEMU NIC with -nic none")
+
+        pc_loader = importlib.machinery.SourceFileLoader("laplace_powercut", str(ROOT / "tools/laplace-powercut"))
+        pc_mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(pc_loader.name, pc_loader))
+        pc_loader.exec_module(pc_mod)
+        check(is_airgapped(pc_mod.qemu_args(str(prog), "exit", "file=disk.img,format=raw,if=ide")),
+              "laplace-powercut: disables default QEMU NIC with -nic none")
     print("FAILED" if FAILS else "PASSED")
     return 1 if FAILS else 0
 
