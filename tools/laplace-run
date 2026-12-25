@@ -25,8 +25,9 @@
 #   laplace-run selftest exit                     # record, verify, exit
 #
 # The console is this terminal (Ctrl-A X quits QEMU). When the machine
-# stops, gdb attaches on $GDB_HOST:$GDB_PORT (default 127.0.0.1:1235; the
-# port has no access control, so open it only behind a firewall) and MCP on
+# stops, gdb attaches on $GDB_HOST:$GDB_PORT (default 127.0.0.1:1235;
+# LAPLACE-INV-05 confines raw :1235 to loopback — front remote access with
+# tools/laplace-gateway --gdb-listen for mTLS) and MCP on
 # 127.0.0.1:$MCP_PORT (default 1236, through tools/laplace-mcp). Guest port
 # 8080 is forwarded to 127.0.0.1:$HTTP_PORT (default 8080).
 #
@@ -68,6 +69,15 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+gdb_host="${GDB_HOST:-127.0.0.1}"
+case "$gdb_host" in
+    127.0.0.1|::1|\[::1\]|localhost) ;;
+    *)
+        echo "laplace-run: refusing non-loopback GDB_HOST='$gdb_host' (LAPLACE-INV-05: raw gdbstub has no auth; bind loopback and front with tools/laplace-gateway --gdb-listen)" >&2
+        exit 2
+        ;;
+esac
+
 [ -f "$kernel" ] || { echo "laplace-run: no kernel at $kernel" >&2; exit 2; }
 command -v "$QEMU" >/dev/null || { echo "laplace-run: $QEMU not found (install qemu-system-x86)" >&2; exit 2; }
 [ -f "$disk" ] || truncate -s 1G "$disk"
@@ -81,7 +91,7 @@ set +e
     -kernel "$kernel" "${initrd[@]}" -append "${seeded:+$seeded }$*" \
     -drive "file=$disk,format=raw,if=ide,index=0" "${net[@]}" \
     -serial mon:stdio \
-    -serial "tcp:${GDB_HOST:-127.0.0.1}:${GDB_PORT:-1235},server,nowait,nodelay" \
+    -serial "tcp:${gdb_host}:${GDB_PORT:-1235},server,nowait,nodelay" \
     -serial "tcp:127.0.0.1:${MCP_PORT:-1236},server,nowait,nodelay"
 status=$?
 set -e

@@ -1,0 +1,14 @@
+{
+  "name": "metron",
+  "about": "live Metron WAP orchestrator/publisher and audit client under vdisk power cuts and vnet partitions (wired via aether/services.py or --image)",
+  "run": [
+    "/usr/bin/python3 -I -S /metron/node_publish.py",
+    "/usr/bin/python3 -I -S /metron/node_client.py"
+  ],
+  "end": ["3m", "fail"],
+  "memory": "1100M",
+  "oracles": ["wap", "sqlite_wal", "healthy"],
+  "never": ["^VIOLATION", "^TRACE "],
+  "states": ["^published", "^audited", "^acked"],
+  "faults": {"horizon": "8s", "net": [1, 2], "disk": [1], "power": [1], "pause": [1, 2], "slow": true}
+}

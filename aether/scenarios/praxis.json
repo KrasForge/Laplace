@@ -1,0 +1,16 @@
+{
+  "name": "praxis",
+  "about": "live Praxis host with SQLite WAL journal, two lease workers, and event reader under vdisk power cuts and vnet partitions (wired via aether/services.py or --image)",
+  "run": [
+    "/usr/bin/python3 -I -S /praxis/host.py",
+    "/usr/bin/python3 -I -S /praxis/worker.py",
+    "/usr/bin/python3 -I -S /praxis/worker.py",
+    "/usr/bin/python3 -I -S /praxis/reader.py"
+  ],
+  "end": ["2m", "fail"],
+  "memory": "1100M",
+  "oracles": ["fencing", "sqlite_wal", "healthy"],
+  "never": ["^VIOLATION", "^TRACE "],
+  "states": ["^claimed gen=", "^published task=", "^retried", "^reads after", "^up cursor="],
+  "faults": {"horizon": "8s", "net": [1, 2, 3, 4], "disk": [1], "power": [1, 2, 3, 4], "pause": [1, 2, 3, 4], "slow": true}
+}

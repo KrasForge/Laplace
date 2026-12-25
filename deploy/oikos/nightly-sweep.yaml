@@ -1,11 +1,13 @@
-# Laplace's nightly cluster sweep (#293) for Oikos: add it to apps/laplace next to the self-test, whose
-# pod it is shaped like (OIKOS-020: /dev/kvm from the device plugin, nothing privileged).
+# Laplace's nightly cluster sweep (#293, #311) for Oikos: add it to apps/laplace next to the
+# self-test, whose pod it is shaped like (OIKOS-020: /dev/kvm from the device plugin, nothing
+# privileged).
 #
 # The runner image of this repository's Dockerfile has all it runs, once built from a version with
-# aether/ in it. The rest of Oikos needs a small change of its own (not in this repository): a bucket
-# and a key in Garage, and the network policy that lets the sweep reach Garage. A night that finds
-# something ends as a failed job; its log names the files in the bucket. LAPLACE_INBOX_URL and
-# LAPLACE_INBOX_SECRET would also post each finding to a webhook (aether/nightly.py).
+# aether/ in it. A night that finds something ends as a failed job; its log names the files in the
+# Garage bucket and posts each shrunk finding + bundle reference to Modulo's Reviewer Inbox webhook
+# via LAPLACE_INBOX_URL (http://modulo-backend.modulo.svc:8080/api/public/blueprints/webhook/<id>/<node>)
+# and LAPLACE_INBOX_SECRET (aether/nightly.py). Keep apps/laplace/nightly-sweep.yaml and
+# policies/cilium/{laplace,modulo}/policy.yaml in KrasForge/Oikos synced with this manifest.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
@@ -26,6 +28,10 @@ spec:
     remoteRef: {key: infra/oikos/garage-laplace, property: access_key}
   - secretKey: LAPLACE_S3_SECRET
     remoteRef: {key: infra/oikos/garage-laplace, property: secret_key}
+  - secretKey: LAPLACE_INBOX_URL
+    remoteRef: {key: apis/laplace, property: LAPLACE_INBOX_URL}
+  - secretKey: LAPLACE_INBOX_SECRET
+    remoteRef: {key: apis/laplace, property: LAPLACE_INBOX_SECRET}
 
 ---
 # Every night: thousands of fault schedules against the oracles, and a search from deep states. What
@@ -79,6 +85,16 @@ spec:
               value: us-east-1
             - name: LAPLACE_S3_BUCKET
               value: laplace-failures
+            - name: LAPLACE_INBOX_URL
+              valueFrom:
+                secretKeyRef:
+                  name: laplace-sweep
+                  key: LAPLACE_INBOX_URL
+            - name: LAPLACE_INBOX_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: laplace-sweep
+                  key: LAPLACE_INBOX_SECRET
             envFrom:
             - secretRef:
                 name: laplace-sweep
@@ -107,14 +123,14 @@ spec:
             emptyDir: {}
 
 ---
-# The namespace denies everything else. Only the sweep may reach Garage.
+# The namespace denies everything else. Only the sweep may reach Garage and Modulo's Reviewer Inbox.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: laplace-sweep
   namespace: laplace
   annotations:
-    oikos.io/why: 'the nightly sweep delivers what it finds to Garage'
+    oikos.io/why: 'the nightly sweep delivers failure bundles to Garage and posts findings to Modulo Reviewer Inbox'
 spec:
   endpointSelector:
     matchLabels:
@@ -127,4 +143,12 @@ spec:
     toPorts:
     - ports:
       - port: '3900'
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: modulo
+        k8s:app: modulo-backend
+    toPorts:
+    - ports:
+      - port: '8080'
         protocol: TCP

@@ -9,6 +9,9 @@ import glob
 import http.server
 import json
 import os
+import shutil
+import sqlite3
+import struct
 import subprocess
 import sys
 import tempfile
@@ -16,12 +19,16 @@ import threading
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)
-from aether import campaign, logos, multiverse, nightly, oracles, sandbox, transcript  # noqa: E402
+from aether import campaign, logos, multiverse, nightly, oracles, sandbox, services, transcript  # noqa: E402
 
 try:
     import jsonschema
 except ImportError:
     jsonschema = None
+try:
+    import yaml
+except ImportError:
+    yaml = None
 S = 10**9
 fails = 0
 
@@ -61,6 +68,184 @@ def test_oracles():
     scn = sandbox.Scenario({"name": "x", "run": ["a"], "oracles": ["fencing"], "never": ["panic"]})
     v = oracles.judge(scn, Said((1, 1, "a panic"), (2, 1, "promised gen=2"), (3, 1, "stores gen=1")))
     check(v["oracle"] == "never", "the first violation counts")
+
+
+def _snapshot_wal_db(src_dir, dst_dir, name="state.db"):
+    """Copy a live SQLite DB and its -wal/-shm files as a power-cut snapshot."""
+    os.makedirs(dst_dir, exist_ok=True)
+    dst = os.path.join(dst_dir, name)
+    for suffix in ("", "-wal", "-shm"):
+        src = os.path.join(src_dir, name + suffix)
+        if os.path.isfile(src):
+            shutil.copy2(src, dst + suffix)
+    return dst
+
+
+def test_sqlite_wal_oracle():
+    sw = oracles.sqlite_wal
+    # Log-based checks: clean Praxis & WAL recovery streams pass.
+    check(not sw(Said((1, 1, "up cursor=0 integrity=ok"), (2, 1, "wal committed seq=4"),
+                      (3, 1, "wal recovered seq=4"), (4, 1, "up cursor=4 integrity=ok"))),
+          "sqlite_wal: clean WAL and Praxis startup logs pass")
+    # Integrity failure fails closed.
+    v = sw(Said((1, 1, "up cursor=4 integrity=*** in database main ***")))
+    check(v and v["oracle"] == "sqlite_wal" and v["node"] == 1, "sqlite_wal: failed PRAGMA integrity_check fails closed")
+    # Cursor regression after power cut fails closed.
+    v = sw(Said((1, 1, "up cursor=5 integrity=ok"), (2, 1, "up cursor=3 integrity=ok")))
+    check(v and v["oracle"] == "sqlite_wal" and "cursor=5" in v["text"], "sqlite_wal: regressed cursor fails closed")
+    # Committed WAL sequence regression fails closed.
+    v = sw(Said((1, 1, "wal committed seq=7"), (2, 1, "wal recovered seq=5")))
+    check(v and v["oracle"] == "sqlite_wal" and "7 was committed" in v["text"], "sqlite_wal: lost committed WAL seq fails closed")
+    # Explicit torn/malformed lines fail closed.
+    check(sw(Said((1, 1, "wal TORN: frame 3"))) and sw(Said((1, 1, "database disk image is malformed"))),
+          "sqlite_wal: torn WAL and malformed DB messages fail closed")
+    # Judge picks sqlite_wal via Scenario.
+    scn = sandbox.Scenario({"name": "w", "run": ["a"], "oracles": ["sqlite_wal", "healthy"]})
+    v = oracles.judge(scn, Said((1, 1, "wal committed seq=2"), (2, 1, "wal recovered seq=1")))
+    check(v and v["oracle"] == "sqlite_wal", "sqlite_wal: judged through Scenario.oracles")
+
+    # Binary WAL & power-cut sabotage checks on a real SQLite WAL database.
+    with tempfile.TemporaryDirectory() as d:
+        live_dir = os.path.join(d, "live")
+        os.makedirs(live_dir)
+        live_db = os.path.join(live_dir, "state.db")
+        con = sqlite3.connect(live_db)
+        try:
+            con.execute("PRAGMA journal_mode=WAL")
+            con.execute("PRAGMA synchronous=FULL")
+            con.execute("PRAGMA wal_autocheckpoint=0")
+            con.execute("CREATE TABLE commits(seq INTEGER PRIMARY KEY, payload TEXT)")
+            for i in range(1, 6):
+                con.execute("INSERT INTO commits VALUES (?, ?)", (i, f"entry-{i}"))
+                con.commit()
+
+            # 1. Clean power-cut snapshot with all WAL frames intact passes, without mutating evidence.
+            clean_db = _snapshot_wal_db(live_dir, os.path.join(d, "clean"))
+            wal_before = open(clean_db + "-wal", "rb").read()
+            check(oracles.verify_sqlite_wal(clean_db, expected_committed=5, query="SELECT COUNT(*) FROM commits") is None,
+                  "sqlite_wal: clean WAL passes checksum, integrity_check, and commit conservation")
+            check(oracles.verify_sqlite_wal(clean_db, expected_committed=5) is None,
+                  "sqlite_wal: clean WAL passes commit-frame count check")
+            check(open(clean_db + "-wal", "rb").read() == wal_before,
+                  "sqlite_wal: verification does not mutate original WAL evidence")
+
+            # 2. Sabotage: torn trailing WAL frame (mid-frame sector loss).
+            torn_trunc = _snapshot_wal_db(live_dir, os.path.join(d, "torn_trunc"))
+            with open(torn_trunc + "-wal", "r+b") as f:
+                f.truncate(len(wal_before) - 512)
+            v = oracles.verify_sqlite_wal(torn_trunc)
+            check(v and v["oracle"] == "sqlite_wal" and "torn/truncated" in v["text"],
+                  "sqlite_wal sabotage: truncated mid-frame WAL fails closed")
+
+            # 3. Sabotage: torn sector write inside last WAL frame payload (checksum mismatch).
+            torn_sector = _snapshot_wal_db(live_dir, os.path.join(d, "torn_sector"))
+            data = bytearray(wal_before)
+            data[-256] ^= 0xFF
+            with open(torn_sector + "-wal", "wb") as f:
+                f.write(data)
+            v = oracles.verify_sqlite_wal(torn_sector)
+            check(v and v["oracle"] == "sqlite_wal" and "checksum mismatch" in v["text"],
+                  "sqlite_wal sabotage: torn sector inside WAL frame fails closed")
+
+            # 4. Sabotage: torn/corrupted WAL header.
+            torn_hdr = _snapshot_wal_db(live_dir, os.path.join(d, "torn_hdr"))
+            hdr_bad = bytearray(wal_before)
+            hdr_bad[24] ^= 0x01
+            with open(torn_hdr + "-wal", "wb") as f:
+                f.write(hdr_bad)
+            v = oracles.verify_sqlite_wal(torn_hdr)
+            check(v and v["oracle"] == "sqlite_wal" and "header checksum mismatch" in v["text"],
+                  "sqlite_wal sabotage: corrupted WAL header fails closed")
+
+            # 5. Sabotage: un-fsynced tail frames dropped on power cut (valid WAL, but lost commits).
+            page_size = struct.unpack(">I", wal_before[8:12])[0]
+            frame_size = 24 + page_size
+            unfsynced = _snapshot_wal_db(live_dir, os.path.join(d, "unfsynced"))
+            with open(unfsynced + "-wal", "wb") as f:
+                f.write(wal_before[:-2 * frame_size])
+            if os.path.exists(unfsynced + "-shm"):
+                os.unlink(unfsynced + "-shm")
+            v = oracles.verify_sqlite_wal(unfsynced, expected_committed=5, query="SELECT COUNT(*) FROM commits")
+            check(v and v["oracle"] == "sqlite_wal" and "un-fsynced/lost" in v["text"],
+                  "sqlite_wal sabotage: dropped un-fsynced WAL commits fail closed")
+
+            # 6. Sabotage: corrupted main DB (missing fsync / torn main DB page).
+            corrupt_db = _snapshot_wal_db(live_dir, os.path.join(d, "corrupt"))
+            for suffix in ("-wal", "-shm"):
+                if os.path.exists(corrupt_db + suffix):
+                    os.unlink(corrupt_db + suffix)
+            with open(corrupt_db, "wb") as f:
+                f.write(b"NOT A SQLITE DATABASE" + b"\x00" * 4096)
+            v = oracles.verify_sqlite_wal(corrupt_db)
+            check(v and v["oracle"] == "sqlite_wal", "sqlite_wal sabotage: corrupted main database fails closed")
+
+            # 7. Run.wal_dbs attachment checked by sqlite_wal(run).
+            run = Said((1, 1, "up cursor=5 integrity=ok"))
+            run.wal_dbs = [torn_sector]
+            v = sw(run)
+            check(v and v["oracle"] == "sqlite_wal" and "checksum mismatch" in v["text"],
+                  "sqlite_wal: Run.wal_dbs violations fail closed")
+
+            # 8. Missing database fails closed; cleanly checkpointed database passes.
+            check(oracles.verify_sqlite_wal(os.path.join(d, "nope.db")) is not None,
+                  "sqlite_wal: missing database fails closed")
+        finally:
+            con.close()
+        check(oracles.verify_sqlite_wal(live_db, expected_committed=5, query="SELECT COUNT(*) FROM commits") is None,
+              "sqlite_wal: cleanly checkpointed WAL database passes")
+
+
+def test_live_services():
+    # Fail closed when live binaries/checkouts are not configured.
+    check(refused(services.discover_service, "praxis", env={})
+          and refused(services.discover_service, "metron", env={})
+          and refused(services.discover_service, "unknown", env={}),
+          "services: missing or unknown live services fail closed")
+    # Standalone reference C simulations are rejected by verify_live_scenario.
+    check(refused(services.verify_live_scenario, sandbox.Scenario.load("lease"), "praxis")
+          and refused(services.verify_live_scenario, sandbox.Scenario.load("ledger"), "metron"),
+          "services: standalone C reference simulations are refused as live service checks")
+
+    with tempfile.TemporaryDirectory() as d:
+        # Binary adapter wiring for live Praxis and Metron executables.
+        praxis_bin = os.path.join(d, "praxis")
+        metron_bin = os.path.join(d, "metron")
+        for p in (praxis_bin, metron_bin):
+            with open(p, "wb") as f:
+                f.write(b"#!/bin/sh\nexit 0\n")
+            os.chmod(p, 0o755)
+
+        p_scn = services.praxis_scenario(binary=praxis_bin)
+        m_scn = services.metron_scenario(binary=metron_bin)
+        services.verify_live_scenario(p_scn, "praxis")
+        services.verify_live_scenario(m_scn, "metron")
+        check(p_scn.files() == {"/bin/praxis": praxis_bin} and "sqlite_wal" in p_scn.oracles and "fencing" in p_scn.oracles,
+              "services: live Praxis binary scenario wired with fencing + sqlite_wal + vdisk/vnet faults")
+        check(m_scn.files() == {"/bin/metron": metron_bin} and "sqlite_wal" in m_scn.oracles and "wap" in m_scn.oracles,
+              "services: live Metron binary scenario wired with wap + sqlite_wal + vdisk/vnet faults")
+        check(all(transcript.WHEN.match(s["when"]) and transcript.DO.match(s["do"]) for s in transcript.draw(p_scn, 1, 50))
+              and all(transcript.WHEN.match(s["when"]) and transcript.DO.match(s["do"]) for s in transcript.draw(m_scn, 1, 50)),
+              "services: live Praxis and Metron scenarios draw valid vdisk/vnet fault schedules")
+
+        # Source checkout adapter wiring (both env var discovery and explicit source_root).
+        p_root = os.path.join(d, "Praxis")
+        m_root = os.path.join(d, "Metron")
+        os.makedirs(os.path.join(p_root, "src", "praxis"))
+        os.makedirs(os.path.join(p_root, "laplace"))
+        os.makedirs(os.path.join(m_root, "src", "metron"))
+        for rel in ("src/praxis/__init__.py", "laplace/host.py", "laplace/worker.py", "laplace/reader.py"):
+            with open(os.path.join(p_root, rel), "w") as f:
+                f.write("# stub\n")
+        with open(os.path.join(m_root, "src", "metron", "__init__.py"), "w") as f:
+            f.write("# stub\n")
+
+        p_src = services.praxis_scenario(env={"LAPLACE_PRAXIS_ROOT": p_root}, python_bin=sys.executable)
+        m_src = services.metron_scenario(env={"LAPLACE_METRON_ROOT": m_root}, python_bin=sys.executable,
+                                         out_dir=os.path.join(d, "metron-shims"))
+        services.verify_live_scenario(p_src, "praxis")
+        services.verify_live_scenario(m_src, "metron")
+        check("/praxis/host.py" in p_src.files() and "/metron/node_publish.py" in m_src.files(),
+              "services: source checkout adapters wire live Praxis and Metron entrypoints")
 
 
 def test_scenarios():
@@ -245,6 +430,73 @@ def test_nightly():
         nightly.time.sleep = real
         server.shutdown()
     check(refused(campaign.seeds, "1-x") and refused(campaign.seeds, "9-1") and len(campaign.seeds("3")) == 1, "seeds: A-B")
+
+
+def test_oikos_nightly_manifest():
+    manifest_path = os.path.join(ROOT, "deploy", "oikos", "nightly-sweep.yaml")
+    with open(manifest_path) as f:
+        raw = f.read()
+    if yaml is None:
+        check("LAPLACE_INBOX_URL" in raw and "LAPLACE_INBOX_SECRET" in raw and "modulo-backend" in raw,
+              "nightly-sweep.yaml wires Modulo inbox and Cilium egress (raw text fallback)")
+        return
+
+    docs = [d for d in yaml.safe_load_all(raw) if d]
+    by_kind = {d["kind"]: d for d in docs}
+    check(set(by_kind) == {"ExternalSecret", "CronJob", "CiliumNetworkPolicy"},
+          "nightly-sweep.yaml defines ExternalSecret, CronJob, and CiliumNetworkPolicy")
+    check(all(d["metadata"]["namespace"] == "laplace" and d["metadata"]["name"] == "laplace-sweep" for d in docs),
+          "nightly-sweep.yaml resources live in namespace laplace as laplace-sweep")
+
+    # ExternalSecret wires both Garage S3 and Modulo Reviewer Inbox credentials from OpenBao.
+    es = by_kind["ExternalSecret"]
+    es_data = {item["secretKey"]: item["remoteRef"] for item in es["spec"]["data"]}
+    check(es["spec"]["secretStoreRef"] == {"kind": "ClusterSecretStore", "name": "openbao"}
+          and es["spec"]["target"]["name"] == "laplace-sweep",
+          "nightly-sweep ExternalSecret targets laplace-sweep via openbao")
+    check({"LAPLACE_S3_KEY_ID", "LAPLACE_S3_SECRET", "LAPLACE_INBOX_URL", "LAPLACE_INBOX_SECRET"} <= set(es_data),
+          "nightly-sweep ExternalSecret maps S3 and Modulo inbox keys")
+    check(es_data["LAPLACE_INBOX_URL"] == {"key": "apis/laplace", "property": "LAPLACE_INBOX_URL"}
+          and es_data["LAPLACE_INBOX_SECRET"] == {"key": "apis/laplace", "property": "LAPLACE_INBOX_SECRET"},
+          "nightly-sweep ExternalSecret fetches LAPLACE_INBOX_URL and LAPLACE_INBOX_SECRET from OpenBao apis/laplace")
+
+    # CronJob wires LAPLACE_INBOX_URL and LAPLACE_INBOX_SECRET via secretKeyRef (no hardcoded secret).
+    cj = by_kind["CronJob"]
+    pod_spec = cj["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+    container = pod_spec["containers"][0]
+    env_by_name = {e["name"]: e for e in container["env"]}
+    check("value" not in env_by_name.get("LAPLACE_INBOX_URL", {})
+          and "value" not in env_by_name.get("LAPLACE_INBOX_SECRET", {}),
+          "nightly-sweep CronJob does not hardcode inbox webhook URL or secret")
+    check(env_by_name.get("LAPLACE_INBOX_URL", {}).get("valueFrom", {}).get("secretKeyRef")
+          == {"name": "laplace-sweep", "key": "LAPLACE_INBOX_URL"}
+          and env_by_name.get("LAPLACE_INBOX_SECRET", {}).get("valueFrom", {}).get("secretKeyRef")
+          == {"name": "laplace-sweep", "key": "LAPLACE_INBOX_SECRET"},
+          "nightly-sweep CronJob wires LAPLACE_INBOX_URL and LAPLACE_INBOX_SECRET from ExternalSecret laplace-sweep")
+    check(any(ef.get("secretRef", {}).get("name") == "laplace-sweep" for ef in container.get("envFrom", [])),
+          "nightly-sweep CronJob mounts laplace-sweep secret via envFrom")
+
+    # CiliumNetworkPolicy explicitly confines egress to Garage (:3900) and Modulo (:8080).
+    cnp = by_kind["CiliumNetworkPolicy"]
+    check(cnp["spec"]["endpointSelector"] == {"matchLabels": {"app": "laplace-sweep"}},
+          "nightly-sweep CiliumNetworkPolicy selects app=laplace-sweep")
+    egress = cnp["spec"]["egress"]
+    check(len(egress) == 2 and all("toEntities" not in rule for rule in egress),
+          "nightly-sweep CiliumNetworkPolicy allows only explicit endpoint egress (no world/entity wildcards)")
+
+    def allows(ns_label, app_key, app_val, port):
+        for rule in egress:
+            eps = rule.get("toEndpoints", [])
+            ports = [p for tp in rule.get("toPorts", []) for p in tp.get("ports", [])]
+            if (any(ep.get("matchLabels") == {"k8s:io.kubernetes.pod.namespace": ns_label, app_key: app_val} for ep in eps)
+                    and {"port": str(port), "protocol": "TCP"} in ports):
+                return True
+        return False
+
+    check(allows("garage", "k8s:app.kubernetes.io/name", "garage", 3900),
+          "nightly-sweep CiliumNetworkPolicy permits TCP/3900 egress to Garage")
+    check(allows("modulo", "k8s:app", "modulo-backend", 8080),
+          "nightly-sweep CiliumNetworkPolicy permits TCP/8080 egress to Modulo backend")
 
 
 for name, fn in list(globals().items()):

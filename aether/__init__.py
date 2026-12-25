@@ -3,6 +3,7 @@
   sandbox      run a scenario once: real programs, one node each, one seed
   vnet, vdisk  draw network and disk faults for it
   oracles      what must hold, whatever happens
+  services     wire live Praxis and Metron binaries/checkouts into scenarios
   transcript   the faults that broke it: laplace.fault-transcript-v1, shrunk
   logos        a Logos counterexample as faults for the real programs
   multiverse   branch many futures from deep states
