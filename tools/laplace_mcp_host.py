@@ -28,8 +28,8 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import laplace_bundle as lb  # noqa: E402
-import laplace_fuzz_proto as lfp  # noqa: E402
+import laplace_bundle as lb
+import laplace_fuzz_proto as lfp
 
 LIMIT = 2048            # bytes of a tool result's text
 HEAD = 1500             # of a spilled one's, that the client sees at once
@@ -208,7 +208,11 @@ class Machine:
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             deadline = time.monotonic() + timeout
             while True:
-                text = open(console, errors="replace").read() if os.path.exists(console) else ""
+                if os.path.exists(console):
+                    with open(console, errors="replace") as cf:
+                        text = cf.read()
+                else:
+                    text = ""
                 if "monitor: " in text:
                     break
                 if "inspect: no recording" in text:
@@ -266,9 +270,10 @@ class Opened:
 
 
 HOST_TOOLS = [
-    ("open_program", "Record a program of the workspace in a machine of its own until it faults or exits, and stop there. "
-     "All other tools then work on that recording. With seeds, it runs under one thread schedule after another until one "
-     "breaks it: the same seed gives the same run.",
+    ("open_program",
+     ("Record a program of the workspace in a machine of its own until it faults or exits, and stop there. "
+      "All other tools then work on that recording. With seeds, it runs under one thread schedule after another until one "
+      "breaks it: the same seed gives the same run."),
      schema(["path"], path={"type": "string", "description": "an x86-64 Linux program, relative to the workspace; build it with -g"},
             args={"type": "array", "items": {"type": "string"}},
             files={"type": "object", "description": "files for it: path in the workspace -> absolute path in the machine",
@@ -277,37 +282,72 @@ HOST_TOOLS = [
             beside={"type": "array", "items": {"type": "string"}, "description": "programs of Laplace to run at the same time, such as noise"},
             stop_after={"type": "integer", "description": "end the recording after so many keyframes: for a program that never ends"},
             seconds={"type": "integer", "description": "for each run, 1 to 600; default 60"})),
-    ("load_bundle", "Open a .laplace bundle (a recorded crash or run, from laplace-bundle or laplace-fuzz): its hashes "
-     "are checked and its machine starts, stopped at the end of the recording. All other tools then work on it.",
+    ("load_bundle",
+     ("Open a .laplace bundle (a recorded crash or run, from laplace-bundle or laplace-fuzz): its hashes "
+      "are checked and its machine starts, stopped at the end of the recording. All other tools then work on it."),
      schema(["path"], path={"type": "string", "description": "the bundle's file name"})),
-    ("verify_bundle_determinism", "Replay a bundle's whole recording from cold boots and compare every epoch with what was "
-     "recorded. epochs_diverged=0 means byte-exact.",
+    ("verify_bundle_determinism",
+     ("Replay a bundle's whole recording from cold boots and compare every epoch with what was "
+      "recorded. epochs_diverged=0 means byte-exact."),
      schema(path={"type": "string", "description": "default: the loaded one"},
             times={"type": "integer", "minimum": 1, "maximum": 100})),
-    ("continue_reverse", "Run backward to the last time a breakpoint was reached (break: a function, file:line, or "
-     "*0xADDRESS) or a value was written (watch: an address, len 1, 2, 4 or 8), before the current position; "
-     "without either, to the start of the recording. Says where that is, with the source line and three frames.",
+    ("continue_reverse",
+     ("Run backward to the last time a breakpoint was reached (break: a function, file:line, or "
+      "*0xADDRESS) or a value was written (watch: an address, len 1, 2, 4 or 8), before the current position; "
+      "without either, to the start of the recording. Says where that is, with the source line and three frames."),
      schema(**{"break": {"type": "string"}, "watch": NUM, "len": {"type": "integer"}})),
-    ("inspect_backtrace", "The call stack at the current position, with functions, arguments and source lines; "
-     "locals=true adds the local variables of one frame.",
+    ("inspect_backtrace",
+     ("The call stack at the current position, with functions, arguments and source lines; "
+      "locals=true adds the local variables of one frame."),
      schema(pid={"type": "integer", "description": "a thread id; default: the current one"},
             frames={"type": "integer", "minimum": 1, "maximum": 64}, locals={"type": "boolean"},
             frame={"type": "integer", "description": "whose locals (default 0)"})),
-    ("evaluate", "The value of a C or C++ expression in a frame at the current position, e.g. this->parts_[i] or "
-     "&p->next. It reads variables and memory; it calls no functions and changes nothing.",
+    ("evaluate",
+     ("The value of a C or C++ expression in a frame at the current position, e.g. this->parts_[i] or "
+      "&p->next. It reads variables and memory; it calls no functions and changes nothing."),
      schema(["expression"], expression={"type": "string"}, frame={"type": "integer"}, pid={"type": "integer"})),
-    ("read_memory_and_regs", "A thread's general registers and, with addr, up to 256 bytes of its memory, at the current "
-     "position.", schema(pid={"type": "integer", "description": "a thread id; default: the current one"}, addr=NUM,
-                         len={"type": "integer"})),
-    ("export_replay_receipt", "A receipt of the recording as JSON, for a validator: where the machine is and why it "
-     "stopped, a hash of the current thread's registers, how many epochs replay byte-exact (all are replayed), and the "
-     "checksum of the newest keyframe's superblock on the disk (null where this server does not have the disk).", schema()),
-    ("laplace_trace_inspect", "Map crash addresses (via backward watch_last_write) and/or a logos.counterexample-v1 "
-     "(via import_logos_counterexample) back to the writing instruction, epoch, and fault steps.",
+    ("read_memory_and_regs",
+     ("A thread's general registers and, with addr, up to 256 bytes of its memory, at the current "
+      "position."), schema(pid={"type": "integer", "description": "a thread id; default: the current one"}, addr=NUM,
+                           len={"type": "integer"})),
+    ("export_replay_receipt",
+     ("A receipt of the recording as JSON, for a validator: where the machine is and why it "
+      "stopped, a hash of the current thread's registers, how many epochs replay byte-exact (all are replayed), and the "
+      "checksum of the newest keyframe's superblock on the disk (null where this server does not have the disk)."), schema()),
+    ("laplace_trace_inspect",
+     ("Map crash addresses (via backward watch_last_write) and/or a logos.counterexample-v1 "
+      "(via import_logos_counterexample) back to the writing instruction, epoch, and fault steps."),
      schema(addr=NUM, pid={"type": "integer"}, len={"type": "integer", "enum": [1, 2, 4, 8]},
             bundle={"type": "string"}, logos_counterexample={"type": "string"},
             seed={"type": "integer"}, run={"type": "array", "items": {"type": "string"}},
             include_backtrace={"type": "boolean"}, include_registers={"type": "boolean"})),
+    ("run_hw_cosim_probe",
+     ("Run a deterministic Verilator C++ <-> Laplace HW/SW co-simulation with cycle-exact "
+      "IRQ jitter, DMA delay/reordering, and SEU bit-flip fault injection, enforcing -nic none air-gap isolation "
+      "(pdk_nda_airgap safe), validating SystemRDL MMIO contract parity (systemrdl_sha256), and emitting a canonical "
+      "SHA-256 digested laplace.hw-cosim-receipt-v1 receipt verified across verify_runs >= 2 cold runs (epochs_diverged=0)."),
+     schema(["program"],
+            program={"type": "string"},
+            args={"type": "array", "items": {"type": "string"}},
+            schedule={"type": ["object", "string"]},
+            seed={"type": "integer", "minimum": 0},
+            max_cycles={"type": "integer", "minimum": 1},
+            irq_jitter={"type": "array", "items": {"type": ["object", "string"]}},
+            dma_delay={"type": "array", "items": {"type": ["object", "string"]}},
+            seu_bitflip={"type": "array", "items": {"type": ["object", "string"]}},
+            faults={"type": "array", "items": {"type": ["object", "string"]}},
+            systemrdl_sha256={"type": "string"},
+            systemrdl_path={"type": "string"},
+            firmware_header_path={"type": "string"},
+            require_runtime_rdl_match={"type": "boolean"},
+            verify_runs={"type": "integer", "minimum": 2, "maximum": 100},
+            pdk_nda_airgap={"type": "boolean"},
+            verilator_model={"type": "string"},
+            mode={"type": "string", "enum": ["auto", "laplace_vm", "verilator_host"]},
+            stop_after={"type": "integer", "minimum": 0},
+            timeout={"type": "number"},
+            memory={"type": "string"},
+            bundle={"type": "string"})),
     ("read_spill", "More of a result that was too long to return: a page of it, from a byte offset.",
      schema(["id"], id={"type": "string"}, offset={"type": "integer"})),
 ]
@@ -427,11 +467,17 @@ class Host:
             # tools/list_changed (Techne reads the list once), and then would never find them.
             with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "laplace_mcp_tools.json")) as f:
                 tools = json.load(f)
+        seen = {t["name"] for t in tools}
         for name, about, form in HOST_TOOLS:
             if (name == "load_bundle" and self.bundles == "") or (name == "open_program" and self.workspace is None):
                 continue
-            tools.append({"name": name, "description": about, "inputSchema": form})
-        tools += [{"name": n, "description": a, "inputSchema": s} for n, a, s, _ in self.extra.values()]
+            if name not in seen:
+                tools.append({"name": name, "description": about, "inputSchema": form})
+                seen.add(name)
+        for n, a, s, _ in self.extra.values():
+            if n not in seen:
+                tools.append({"name": n, "description": a, "inputSchema": s})
+                seen.add(n)
         return tools
 
     def bounded(self, text):
@@ -615,13 +661,13 @@ class Host:
             argv += ["-iex", f"set sysroot {self.machine.sysroot}"]
             if len(self.machine.files["programs"]) == 1:
                 argv.append(self.machine.files["programs"][0])
-        argv += ["-ex", "python exec(%r)" % LIBSTDCXX]
+        argv += ["-ex", f"python exec({LIBSTDCXX!r})"]
         argv += ["-ex", "target remote " + (self.gdb_port if isinstance(self.gdb_port, str) else f"127.0.0.1:{self.gdb_port}"),
                  "-ex", "echo \\n@@@\\n"]
         for c in commands:
             argv += ["-ex", c]
         r = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                           timeout=GDB_TIMEOUT, cwd=self.dir)
+                           timeout=GDB_TIMEOUT, cwd=self.dir, check=False)
         out = r.stdout.decode(errors="replace")
         if self.machine and self.machine.sysroot:
             out = out.replace(self.machine.sysroot, "")
@@ -651,7 +697,7 @@ class Host:
             arm = "echo"
         before = self.ask_kernel("where")
         # A breakpoint that gdb refuses must not run the machine back to the start.
-        out = self.gdb("python exec(%r)" % f"""
+        script = f"""
 try:
     gdb.execute({arm!r})
     if {arm != "echo"} and not gdb.breakpoints():
@@ -659,7 +705,8 @@ try:
     gdb.execute("reverse-continue")
 except gdb.error as e:
     print("@@refused", e)
-""", "echo @@frames\\n", "backtrace 3")
+"""
+        out = self.gdb(f"python exec({script!r})", "echo @@frames\\n", "backtrace 3")
         if "@@refused" in out:
             raise ToolError(out.split("@@refused", 1)[1].split("@@frames")[0].strip() + "; the position is unchanged")
         if arm != "echo" and START.search(out):
@@ -753,6 +800,49 @@ except gdb.error as e:
         except probe.ProbeError as e:
             raise ToolError(str(e)) from None
         return json.dumps(res, indent=1, sort_keys=True)
+
+    def tool_run_hw_cosim_probe(self, args):
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if repo_root not in sys.path:
+            sys.path.insert(1, repo_root)
+        from aether import hw_cosim
+        program = self.bundle_path(args.get("program"))
+        out = os.path.join(self.bundles or self.dir, "hw_cosim")
+        os.makedirs(out, exist_ok=True)
+        bundle_out = os.path.join(out, os.path.basename(args["bundle"])) if args.get("bundle") else None
+        systemrdl_path = self.bundle_path(args["systemrdl_path"]) if args.get("systemrdl_path") else None
+        firmware_header_path = self.bundle_path(args["firmware_header_path"]) if args.get("firmware_header_path") else None
+        schedule = args.get("schedule")
+        if isinstance(schedule, str):
+            schedule = self.bundle_path(schedule)
+        try:
+            res = hw_cosim.run_hw_cosim_probe(
+                program,
+                args=args.get("args") or (),
+                schedule=schedule,
+                seed=args.get("seed", 1),
+                max_cycles=args.get("max_cycles", 10000),
+                irq_jitter=args.get("irq_jitter") or (),
+                dma_delay=args.get("dma_delay") or (),
+                seu_bitflip=args.get("seu_bitflip") or (),
+                faults=args.get("faults") or (),
+                systemrdl_sha256=args.get("systemrdl_sha256"),
+                systemrdl_path=systemrdl_path,
+                firmware_header_path=firmware_header_path,
+                require_runtime_rdl_match=bool(args.get("require_runtime_rdl_match", True)),
+                verify_runs=args.get("verify_runs", 2),
+                pdk_nda_airgap=bool(args.get("pdk_nda_airgap", False)),
+                verilator_model=args.get("verilator_model"),
+                mode=args.get("mode", "auto"),
+                bundle_out=bundle_out,
+                memory=args.get("memory", "256M"),
+                stop_after=args.get("stop_after", 0),
+                timeout=float(args.get("timeout", 120.0)),
+                dir=out,
+            )
+        except hw_cosim.HwCosimError as e:
+            raise ToolError(str(e)) from None
+        return json.dumps(res, sort_keys=True, separators=(",", ":"))
 
     def tool_read_spill(self, args):
         name = args.get("id")
