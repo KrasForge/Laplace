@@ -131,4 +131,10 @@ lx_after_t linux_syscall(process_t* p);
 /* The pending Linux call ends the calling process (exit, exit_group). */
 bool linux_is_exit(uint64_t nr);
 
+/* ADR-0015 (BASANOS-244 / BASANOS-245): live syscall tracing and deterministic
+ * syscall/IO fault injection (EINTR, partial_read, dropped_fsync). */
+void     linux_set_syscall_trace(bool on);
+bool     linux_add_io_fault(const char* spec, uint32_t len);
+uint64_t linux_partial_read_cap(process_t* p, uint64_t nr, uint64_t len);
+
 #endif /* CORE_LINUX_H */

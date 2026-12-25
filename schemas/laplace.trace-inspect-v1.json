@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "laplace.trace-inspect-v1.json",
+  "title": "laplace.trace-inspect-v1",
+  "description": "Structured trace-inspection result from laplace_trace_inspect (ADR-0015 BASANOS-244), mapping backward watch_last_write hits and/or Logos counterexamples to writing instructions, epochs, and fault steps.",
+  "type": "object",
+  "required": [
+    "schema",
+    "bundle",
+    "crash_state",
+    "watch",
+    "logos_counterexample"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "laplace.trace-inspect-v1"
+    },
+    "bundle": {
+      "type": ["string", "null"]
+    },
+    "crash_state": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["pid", "epoch", "step", "insn", "rip", "stop_reason"],
+          "additionalProperties": false,
+          "properties": {
+            "pid": { "type": ["integer", "null"], "minimum": 0 },
+            "epoch": { "type": ["integer", "null"], "minimum": 0 },
+            "step": { "type": ["integer", "null"], "minimum": 0 },
+            "insn": { "type": ["integer", "null"], "minimum": 0 },
+            "rip": { "type": ["string", "null"], "pattern": "^0x[0-9a-f]+$" },
+            "stop_reason": { "type": ["string", "null"] }
+          }
+        }
+      ]
+    },
+    "watch": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": [
+            "pid",
+            "addr",
+            "len",
+            "found",
+            "writing_pid",
+            "writing_epoch",
+            "writing_step",
+            "writing_insn",
+            "writing_rip",
+            "raw_response"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "pid": { "type": ["integer", "null"], "minimum": 0 },
+            "addr": { "type": "string", "pattern": "^0x[0-9a-f]+$" },
+            "len": { "type": "integer", "enum": [1, 2, 4, 8] },
+            "found": { "type": "boolean" },
+            "writing_pid": { "type": ["integer", "null"], "minimum": 0 },
+            "writing_epoch": { "type": ["integer", "null"], "minimum": 0 },
+            "writing_step": { "type": ["integer", "null"], "minimum": 0 },
+            "writing_insn": { "type": ["integer", "null"], "minimum": 0 },
+            "writing_rip": { "type": ["string", "null"], "pattern": "^0x[0-9a-f]+$" },
+            "value_at_crash": { "type": ["string", "null"] },
+            "value_at_write": { "type": ["string", "null"] },
+            "registers_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+            "backtrace": { "type": ["string", "null"] },
+            "raw_response": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "logos_counterexample": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": [
+            "model",
+            "property",
+            "digest",
+            "scenario",
+            "actions",
+            "fault_steps",
+            "expected_violation",
+            "transcript_digest"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "model": { "type": "string" },
+            "property": { "type": "string" },
+            "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+            "scenario": { "type": "string" },
+            "actions": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "fault_steps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["when", "do"],
+                "additionalProperties": false,
+                "properties": {
+                  "when": { "type": "string" },
+                  "do": { "type": "string" }
+                }
+              }
+            },
+            "expected_violation": { "type": "object" },
+            "replayed_violation": { "type": ["object", "null"] },
+            "transcript_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+            "transcript_path": { "type": ["string", "null"] }
+          }
+        }
+      ]
+    }
+  }
+}

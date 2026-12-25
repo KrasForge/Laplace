@@ -302,6 +302,12 @@ HOST_TOOLS = [
     ("export_replay_receipt", "A receipt of the recording as JSON, for a validator: where the machine is and why it "
      "stopped, a hash of the current thread's registers, how many epochs replay byte-exact (all are replayed), and the "
      "checksum of the newest keyframe's superblock on the disk (null where this server does not have the disk).", schema()),
+    ("laplace_trace_inspect", "Map crash addresses (via backward watch_last_write) and/or a logos.counterexample-v1 "
+     "(via import_logos_counterexample) back to the writing instruction, epoch, and fault steps.",
+     schema(addr=NUM, pid={"type": "integer"}, len={"type": "integer", "enum": [1, 2, 4, 8]},
+            bundle={"type": "string"}, logos_counterexample={"type": "string"},
+            seed={"type": "integer"}, run={"type": "array", "items": {"type": "string"}},
+            include_backtrace={"type": "boolean"}, include_registers={"type": "boolean"})),
     ("read_spill", "More of a result that was too long to return: a page of it, from a byte offset.",
      schema(["id"], id={"type": "string"}, offset={"type": "integer"})),
 ]
@@ -723,6 +729,30 @@ except gdb.error as e:
             "registers_hash": hashlib.sha256(regs.encode()).hexdigest() if regs is not None else None,
             "epochs_checked": int(verdict[1]), "epochs_diverged": int(verdict[2]),
             "disk_superblock_crc": superblock_crc(self.disk) if self.disk else None}, indent=1)
+
+    def tool_laplace_trace_inspect(self, args):
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if repo_root not in sys.path:
+            sys.path.insert(1, repo_root)
+        from aether import probe
+        bundle_arg = self.bundle_path(args["bundle"]) if args.get("bundle") else None
+        logos_arg = self.bundle_path(args["logos_counterexample"]) if args.get("logos_counterexample") else None
+        try:
+            res = probe.laplace_trace_inspect(
+                host=self,
+                bundle_path=bundle_arg,
+                addr=args.get("addr"),
+                pid=args.get("pid"),
+                length=args.get("len", 4),
+                logos_counterexample=logos_arg,
+                seed=args.get("seed", 1),
+                run=args.get("run"),
+                include_backtrace=bool(args.get("include_backtrace", True)),
+                include_registers=bool(args.get("include_registers", True)),
+            )
+        except probe.ProbeError as e:
+            raise ToolError(str(e)) from None
+        return json.dumps(res, indent=1, sort_keys=True)
 
     def tool_read_spill(self, args):
         name = args.get("id")

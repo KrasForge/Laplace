@@ -7,6 +7,8 @@
   transcript   the faults that broke it: laplace.fault-transcript-v1, shrunk
   logos        a Logos counterexample as faults for the real programs
   multiverse   branch many futures from deep states
+  probe        ADR-0015 BASANOS-244: laplace_trace_inspect & fault_schedule_probe
+  detonate     ADR-0015 BASANOS-245: air-gapped supply-chain detonation & UNK_DeadDrop
 
 The simulator itself is in the kernel (include/core/sim.h); a fault is a line
 of its plan (include/simplan.h). tools/laplace-sim is the command line.

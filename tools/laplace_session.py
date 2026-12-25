@@ -221,7 +221,7 @@ class Session:
     def output(self):
         """What the program printed: the console without the machine's own lines."""
         return "\n".join(x for x in self.text().split("\n")
-                         if x and not re.match(r"(boot|timetravel|monitor|det|files|Laplace)\b", x))
+                         if x and not re.match(r"(boot|timetravel|monitor|det|files|Laplace|syscall)\b", x))
 
     def stopped(self, timeout):
         """{"stop", "epoch", "step"} once the machine has stopped, None when it still runs after `timeout` seconds."""

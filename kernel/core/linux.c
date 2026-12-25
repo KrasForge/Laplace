@@ -15,6 +15,8 @@
 #include "core/procfs.h"
 #include "core/ksig.h"
 #include "core/console.h"
+#include "core/kio.h"
+#include "iorec.h"
 #include "entropy_record.h"
 #include "time_record.h"
 
@@ -245,6 +247,248 @@ static int64_t enosys(process_t* p, uint64_t nr) {
     return err(LX_ENOSYS);
 }
 
+/* ---- ADR-0015: live syscall trace & deterministic IO fault injection ---- */
+
+enum {
+    IOF_EINTR = 1,
+    IOF_PARTIAL_READ = 2,
+    IOF_DROPPED_FSYNC = 3,
+};
+
+#define IO_FAULT_MAX 32
+
+typedef struct {
+    uint8_t  kind;
+    uint32_t nr;
+    uint32_t nth;
+    uint32_t seen;
+    uint64_t arg;     /* max_bytes for partial_read; errno for dropped_fsync */
+} io_fault_t;
+
+static io_fault_t g_io_faults[IO_FAULT_MAX];
+static uint32_t   g_io_fault_n;
+static bool       g_syscall_trace;
+
+void linux_set_syscall_trace(bool on) { g_syscall_trace = on; }
+
+static bool parse_u64_part(const char* s, uint32_t len, uint32_t* pos, uint64_t* out) {
+    uint32_t i = *pos;
+    if (i >= len || s[i] < '0' || s[i] > '9') return false;
+    uint64_t v = 0;
+    while (i < len && s[i] >= '0' && s[i] <= '9') {
+        v = v * 10 + (uint64_t)(s[i] - '0');
+        i++;
+    }
+    *pos = i;
+    *out = v;
+    return true;
+}
+
+static bool tok_prefix(const char* s, uint32_t len, const char* lit, uint32_t* pos) {
+    uint32_t i = 0;
+    while (lit[i]) {
+        if (i >= len || s[i] != lit[i]) return false;
+        i++;
+    }
+    *pos = i;
+    return true;
+}
+
+/* Parse:
+ *   eintr:<nr>:<nth>
+ *   partial_read:<nth>:<max_bytes>
+ *   dropped_fsync:<nth>[:<errno>]
+ */
+bool linux_add_io_fault(const char* spec, uint32_t len) {
+    if (g_io_fault_n >= IO_FAULT_MAX || !spec || !len) return false;
+    io_fault_t f;
+    memset(&f, 0, sizeof(f));
+    uint32_t pos = 0;
+    uint64_t a = 0, b = 0;
+    if (tok_prefix(spec, len, "eintr:", &pos)) {
+        if (!parse_u64_part(spec, len, &pos, &a) || pos >= len || spec[pos++] != ':') return false;
+        if (!parse_u64_part(spec, len, &pos, &b) || pos != len || b == 0) return false;
+        f.kind = IOF_EINTR;
+        f.nr = (uint32_t)a;
+        f.nth = (uint32_t)b;
+        f.arg = LX_EINTR;
+    } else if (tok_prefix(spec, len, "partial_read:", &pos)) {
+        if (!parse_u64_part(spec, len, &pos, &a) || pos >= len || spec[pos++] != ':') return false;
+        if (!parse_u64_part(spec, len, &pos, &b) || pos != len || a == 0 || b == 0) return false;
+        f.kind = IOF_PARTIAL_READ;
+        f.nr = LX_read;
+        f.nth = (uint32_t)a;
+        f.arg = b;
+    } else if (tok_prefix(spec, len, "dropped_fsync:", &pos)) {
+        if (!parse_u64_part(spec, len, &pos, &a) || a == 0) return false;
+        uint64_t ev = 0;
+        if (pos < len) {
+            if (spec[pos++] != ':' || !parse_u64_part(spec, len, &pos, &ev)) return false;
+        }
+        if (pos != len) return false;
+        f.kind = IOF_DROPPED_FSYNC;
+        f.nr = 74;
+        f.nth = (uint32_t)a;
+        f.arg = ev;
+    } else {
+        return false;
+    }
+    g_io_faults[g_io_fault_n++] = f;
+    return true;
+}
+
+static bool io_fault_check(process_t* p, uint64_t nr, int64_t* ret) {
+    (void)p;
+    if (machine_mode() != MACHINE_LIVE || g_io_fault_n == 0) return false;
+    for (uint32_t i = 0; i < g_io_fault_n; i++) {
+        io_fault_t* f = &g_io_faults[i];
+        if (f->kind == IOF_EINTR && f->nr == nr) {
+            if (++f->seen == f->nth) {
+                kio_event(IOREC_FAULT, (uint32_t)nr, f->arg, machine_step());
+                *ret = -(int64_t)f->arg;
+                return true;
+            }
+        } else if (f->kind == IOF_DROPPED_FSYNC && (nr == 74 || nr == 75)) {
+            if (++f->seen == f->nth) {
+                kio_event(IOREC_FAULT, (uint32_t)nr, f->arg, machine_step());
+                *ret = -(int64_t)f->arg;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+uint64_t linux_partial_read_cap(process_t* p, uint64_t nr, uint64_t len) {
+    (void)p;
+    if (machine_mode() != MACHINE_LIVE) {
+        uint32_t rnr = 0;
+        uint64_t cap = 0;
+        if (kio_event_next(IOREC_READ_CAP, machine_step(), &rnr, &cap) && cap < len) {
+            return cap;
+        }
+        return len;
+    }
+    if (g_io_fault_n == 0 || len == 0) return len;
+    for (uint32_t i = 0; i < g_io_fault_n; i++) {
+        io_fault_t* f = &g_io_faults[i];
+        if (f->kind != IOF_PARTIAL_READ) continue;
+        if (len <= f->arg) continue;
+        if (++f->seen == f->nth) {
+            kio_event(IOREC_READ_CAP, (uint32_t)nr, f->arg, machine_step());
+            return f->arg;
+        }
+    }
+    return len;
+}
+
+static void read_user_path_sanitized(process_t* p, uint64_t uaddr, char* dst, uint32_t cap) {
+    uint32_t n = 0;
+    if (uaddr && cap > 1) {
+        for (uint32_t i = 0; i < cap - 1; i++) {
+            uint8_t ch = 0;
+            if (!uaccess_read(p->address_space, uaddr + i, &ch, 1) || ch == 0) break;
+            if (ch < 0x20 || ch >= 0x7f || ch == '"' || ch == '\\') ch = '?';
+            dst[n++] = (char)ch;
+        }
+    }
+    dst[n] = 0;
+}
+
+static bool read_user_ipv4(process_t* p, uint64_t uaddr, uint64_t alen, uint8_t ip[4], uint16_t* port, uint16_t* af) {
+    if (!uaddr || alen < 2) return false;
+    uint8_t raw[16];
+    uint64_t n = alen < sizeof(raw) ? alen : sizeof(raw);
+    memset(raw, 0, sizeof(raw));
+    if (!uaccess_read(p->address_space, uaddr, raw, n)) return false;
+    *af = (uint16_t)(raw[0] | ((uint16_t)raw[1] << 8));
+    if (*af == 2 && n >= 8) {
+        *port = (uint16_t)(((uint16_t)raw[2] << 8) | raw[3]);
+        ip[0] = raw[4]; ip[1] = raw[5]; ip[2] = raw[6]; ip[3] = raw[7];
+        return true;
+    }
+    return false;
+}
+
+typedef struct {
+    bool     active;
+    uint64_t nr;
+    int32_t  pid;
+    uint64_t a0, a1, a2, a4, a5;
+    char     path[160];
+    bool     has_ip;
+    uint16_t af, port;
+    uint8_t  ip[4];
+} sc_trace_t;
+
+static void trace_capture(process_t* p, uint64_t nr, sc_trace_t* t) {
+    memset(t, 0, sizeof(*t));
+    if (!g_syscall_trace || machine_mode() != MACHINE_LIVE || machine_quiet()) return;
+    process_context_t* c = &p->context;
+    switch (nr) {
+    case 0: case 1: case 2: case 17: case 18: case 41: case 42: case 44: case 46:
+    case 56: case 57: case 58: case 59: case 74: case 75: case 85: case 257:
+        break;
+    default:
+        return;
+    }
+    t->active = true;
+    t->nr = nr;
+    t->pid = p->pid;
+    t->a0 = c->rdi;
+    t->a1 = c->rsi;
+    t->a2 = c->rdx;
+    t->a4 = c->r8;
+    t->a5 = c->r9;
+    if (nr == 2 || nr == 85 || nr == 59) {
+        read_user_path_sanitized(p, c->rdi, t->path, sizeof(t->path));
+    } else if (nr == 257) {
+        read_user_path_sanitized(p, c->rsi, t->path, sizeof(t->path));
+    } else if (nr == 42) {
+        t->has_ip = read_user_ipv4(p, c->rsi, c->rdx, t->ip, &t->port, &t->af);
+    } else if (nr == 44 && c->r8) {
+        t->has_ip = read_user_ipv4(p, c->r8, c->r9, t->ip, &t->port, &t->af);
+    }
+}
+
+static void trace_emit(const sc_trace_t* t, int64_t ret) {
+    if (!t->active) return;
+    switch (t->nr) {
+    case 0:   kprintf("syscall: pid=%d nr=0 name=read fd=%ld len=%lu ret=%ld\n", t->pid, (long)t->a0, t->a2, (long)ret); break;
+    case 1:   kprintf("syscall: pid=%d nr=1 name=write fd=%ld len=%lu ret=%ld\n", t->pid, (long)t->a0, t->a2, (long)ret); break;
+    case 2:   kprintf("syscall: pid=%d nr=2 name=open path=\"%s\" ret=%ld\n", t->pid, t->path, (long)ret); break;
+    case 17:  kprintf("syscall: pid=%d nr=17 name=pread64 fd=%ld len=%lu ret=%ld\n", t->pid, (long)t->a0, t->a2, (long)ret); break;
+    case 18:  kprintf("syscall: pid=%d nr=18 name=pwrite64 fd=%ld len=%lu ret=%ld\n", t->pid, (long)t->a0, t->a2, (long)ret); break;
+    case 41:  kprintf("syscall: pid=%d nr=41 name=socket domain=%lu type=%lu ret=%ld\n", t->pid, t->a0, t->a1, (long)ret); break;
+    case 42:
+        if (t->has_ip) {
+            kprintf("syscall: pid=%d nr=42 name=connect fd=%ld dst=%u.%u.%u.%u:%u ret=%ld\n",
+                    t->pid, (long)t->a0, t->ip[0], t->ip[1], t->ip[2], t->ip[3], t->port, (long)ret);
+        } else {
+            kprintf("syscall: pid=%d nr=42 name=connect fd=%ld af=%u ret=%ld\n", t->pid, (long)t->a0, t->af, (long)ret);
+        }
+        break;
+    case 44:
+        if (t->has_ip) {
+            kprintf("syscall: pid=%d nr=44 name=sendto fd=%ld len=%lu dst=%u.%u.%u.%u:%u ret=%ld\n",
+                    t->pid, (long)t->a0, t->a2, t->ip[0], t->ip[1], t->ip[2], t->ip[3], t->port, (long)ret);
+        } else {
+            kprintf("syscall: pid=%d nr=44 name=sendto fd=%ld len=%lu ret=%ld\n", t->pid, (long)t->a0, t->a2, (long)ret);
+        }
+        break;
+    case 46:  kprintf("syscall: pid=%d nr=46 name=sendmsg fd=%ld ret=%ld\n", t->pid, (long)t->a0, (long)ret); break;
+    case 56:  kprintf("syscall: pid=%d nr=56 name=clone ret=%ld\n", t->pid, (long)ret); break;
+    case 57:  kprintf("syscall: pid=%d nr=57 name=fork ret=%ld\n", t->pid, (long)ret); break;
+    case 58:  kprintf("syscall: pid=%d nr=58 name=vfork ret=%ld\n", t->pid, (long)ret); break;
+    case 59:  kprintf("syscall: pid=%d nr=59 name=execve path=\"%s\" ret=%ld\n", t->pid, t->path, (long)ret); break;
+    case 74:  kprintf("syscall: pid=%d nr=74 name=fsync fd=%ld ret=%ld\n", t->pid, (long)t->a0, (long)ret); break;
+    case 75:  kprintf("syscall: pid=%d nr=75 name=fdatasync fd=%ld ret=%ld\n", t->pid, (long)t->a0, (long)ret); break;
+    case 85:  kprintf("syscall: pid=%d nr=85 name=creat path=\"%s\" ret=%ld\n", t->pid, t->path, (long)ret); break;
+    case 257: kprintf("syscall: pid=%d nr=257 name=openat path=\"%s\" ret=%ld\n", t->pid, t->path, (long)ret); break;
+    default:  break;
+    }
+}
+
 bool linux_is_exit(uint64_t nr) {
     return nr == LX_exit || nr == LX_exit_group;
 }
@@ -254,23 +498,39 @@ lx_after_t linux_syscall(process_t* p) {
     uint64_t nr = c->rax;
     uint64_t a0 = c->rdi, a1 = c->rsi, a2 = c->rdx, a3 = c->r10;
     int64_t r;
+    sc_trace_t tr;
+    trace_capture(p, nr, &tr);
 
     /* A fault a fuzzing test case injects, or a replay of one (#268). */
     if (fuzz_fault(p, nr, &r)) {
+        trace_emit(&tr, r);
+        c->rax = (uint64_t)r;
+        return LX_CONTINUE;
+    }
+    /* Deterministic syscall/IO fault injection (ADR-0015 BASANOS-244). */
+    if (io_fault_check(p, nr, &r)) {
+        trace_emit(&tr, r);
         c->rax = (uint64_t)r;
         return LX_CONTINUE;
     }
     /* Files and descriptors (#247): read, write, open, stat, ... */
     if (files_syscall(p, nr, &r)) {
         if (r == FILES_SWITCHED) return LX_SWITCHED;     /* blocked (#249) */
+        trace_emit(&tr, r);
         c->rax = (uint64_t)r;
         return LX_CONTINUE;
     }
     /* Processes (#248): fork, execve, wait4, kill, ... */
     lx_after_t after;
-    if (pctl_syscall(p, nr, &after)) return after;
+    if (pctl_syscall(p, nr, &after)) {
+        trace_emit(&tr, (int64_t)c->rax);
+        return after;
+    }
     /* Signals and timers (#250). */
-    if (ksig_syscall(p, nr, &after)) return after == LX_CONTINUE_KEEP ? LX_CONTINUE : after;
+    if (ksig_syscall(p, nr, &after)) {
+        trace_emit(&tr, (int64_t)c->rax);
+        return after == LX_CONTINUE_KEEP ? LX_CONTINUE : after;
+    }
     switch (nr) {
     case LX_sched_yield:
         c->rax = 0;
@@ -309,6 +569,7 @@ lx_after_t linux_syscall(process_t* p) {
     case LP_NR_FUZZ_DONE:    r = fuzz_sys_done(p, a0); break;
     default:                 r = enosys(p, nr); break;
     }
+    trace_emit(&tr, r);
     c->rax = (uint64_t)r;
     return LX_CONTINUE;
 }

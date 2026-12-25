@@ -1,9 +1,10 @@
 """The simulator's MCP tools (#293), for tools/laplace_mcp_host.py's Host."""
 
 import concurrent.futures
+import json
 import os
 
-from . import campaign, logos, sandbox, transcript
+from . import campaign, detonate, logos, probe, sandbox, transcript
 import laplace_mcp_host as mcp
 
 JOBS = max(1, min(8, (os.cpu_count() or 4) // 2))
@@ -43,7 +44,7 @@ def _guard(fn):
         try:
             with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
                 return host.bounded(fn(host, args, pool))
-        except (sandbox.SimError, ValueError) as e:
+        except (sandbox.SimError, probe.ProbeError, detonate.DetonationError, ValueError) as e:
             raise mcp.ToolError(str(e)) from None
     return tool
 
@@ -116,6 +117,50 @@ def import_logos_counterexample(host, args, pool):
             + f"\n{broken} of 8 other seeds break the rule\ntranscript: {_named(host, path)}")
 
 
+def fault_schedule_probe_tool(host, args, _pool):
+    program = host.bundle_path(args.get("program"))
+    out = _out(host)
+    bundle_out = os.path.join(out, os.path.basename(args["bundle"])) if args.get("bundle") else None
+    receipt = probe.fault_schedule_probe(
+        program,
+        args=args.get("args") or (),
+        schedule_seed=args.get("schedule_seed", 1),
+        sched_quantum=args.get("sched_quantum"),
+        faults=args.get("faults") or (),
+        bundle_out=bundle_out,
+        verify_runs=args.get("verify_runs", 1),
+        stop_after=args.get("stop_after", 0),
+        timeout=float(args.get("timeout", 120.0)),
+        memory=args.get("memory", "256M"),
+        dir=out,
+    )
+    return json.dumps(receipt, indent=1, sort_keys=True)
+
+
+def summarize_syscalls_tool(_host, args, _pool):
+    source = args.get("events") if args.get("events") is not None else args.get("trace")
+    summary = detonate.summarize_syscalls(source)
+    verdict = detonate.detect_unk_deaddrop(summary)
+    return json.dumps({"summary": summary, **verdict}, indent=1, sort_keys=True)
+
+
+def detonate_supply_chain_hook_tool(host, args, _pool):
+    target = host.bundle_path(args.get("target"))
+    out = _out(host)
+    bundle_out = os.path.join(out, os.path.basename(args["bundle"])) if args.get("bundle") else None
+    receipt = detonate.detonate_supply_chain_hook(
+        target,
+        hook_type=args.get("hook_type"),
+        bundle_out=bundle_out,
+        schedule_seed=args.get("schedule_seed", 1),
+        verify_runs=args.get("verify_runs", 1),
+        timeout=float(args.get("timeout", 120.0)),
+        always_pack=bool(args.get("always_pack", False)),
+        dir=out,
+    )
+    return json.dumps(receipt, indent=1, sort_keys=True)
+
+
 def _schema(required, **props):
     return {"type": "object", "properties": props, "required": required}
 
@@ -140,4 +185,37 @@ TOOLS = (
      "Drive the real programs along a logos.counterexample-v1 (or a receipt that has one): do they break as the model does?",
      _schema(["path"], path={"type": "string"}, seed={"type": "integer"}, run=RUN),
      _guard(import_logos_counterexample)),
+    ("fault_schedule_probe",
+     "Run a program under a deterministic thread-yield schedule (schedule_seed) and deterministic syscall/IO fault "
+     "injection (EINTR, partial_read, dropped_fsync), emitting a verified .laplace proof bundle receipt (epochs_diverged=0).",
+     _schema(["program"],
+             program={"type": "string"},
+             args={"type": "array", "items": {"type": "string"}},
+             schedule_seed={"type": "integer", "minimum": 0},
+             sched_quantum={"type": "integer", "minimum": 1},
+             faults={"type": "array", "items": {"type": ["object", "string"]}},
+             verify_runs={"type": "integer", "minimum": 1, "maximum": 100},
+             stop_after={"type": "integer", "minimum": 0},
+             timeout={"type": "number"},
+             memory={"type": "string"},
+             bundle={"type": "string"}),
+     _guard(fault_schedule_probe_tool)),
+    ("summarize_syscalls",
+     "Summarize Laplace syscall_trace output or syscall event records and classify UNK_DeadDrop patterns.",
+     _schema([],
+             trace={"type": "string"},
+             events={"type": "array", "items": {"type": "object"}}),
+     _guard(summarize_syscalls_tool)),
+    ("detonate_supply_chain_hook",
+     "Detonate a suspect build.rs, setup.py, npm postinstall, or native hook inside an air-gapped Laplace VM (-nic none), "
+     "detect UNK_DeadDrop patterns, and emit a verified .laplace exploit bundle receipt with host_egress_bytes=0.",
+     _schema(["target"],
+             target={"type": "string"},
+             hook_type={"type": "string", "enum": list(detonate.HOOK_TYPES)},
+             schedule_seed={"type": "integer", "minimum": 0},
+             verify_runs={"type": "integer", "minimum": 1, "maximum": 100},
+             timeout={"type": "number"},
+             always_pack={"type": "boolean"},
+             bundle={"type": "string"}),
+     _guard(detonate_supply_chain_hook_tool)),
 )

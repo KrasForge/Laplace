@@ -2316,7 +2316,7 @@ static int64_t dispatch(process_t* p, uint64_t nr, bool* handled) {
     int64_t r;
     *handled = true;
     switch (nr) {
-    case 0:   r = sys_rw(p, (int64_t)a0, a1, a2, -1, false); break;              /* read */
+    case 0:   r = sys_rw(p, (int64_t)a0, a1, linux_partial_read_cap(p, nr, a2), -1, false); break; /* read */
     case 1:   r = sys_rw(p, (int64_t)a0, a1, a2, -1, true); break;               /* write */
     case 2:   r = sys_openat(p, AT_FDCWD, a0, a1, a2); break;                    /* open */
     case 85:  r = sys_openat(p, AT_FDCWD, a0, O_CREAT | O_WRONLY | O_TRUNC, a1); break;   /* creat */
@@ -2347,7 +2347,7 @@ static int64_t dispatch(process_t* p, uint64_t nr, bool* handled) {
         break;
     case 319: r = sys_memfd_create(p, a0, a1); break;
     case 16:  r = ioctl(p, (int64_t)a0, a1, a2); break;
-    case 17:  r = (int64_t)a3 < 0 ? err(LX_EINVAL) : sys_rw(p, (int64_t)a0, a1, a2, (int64_t)a3, false);
+    case 17:  r = (int64_t)a3 < 0 ? err(LX_EINVAL) : sys_rw(p, (int64_t)a0, a1, linux_partial_read_cap(p, nr, a2), (int64_t)a3, false);
               break;                                                             /* pread64 */
     case 18:  r = (int64_t)a3 < 0 ? err(LX_EINVAL) : sys_rw(p, (int64_t)a0, a1, a2, (int64_t)a3, true);
               break;                                                             /* pwrite64 */
