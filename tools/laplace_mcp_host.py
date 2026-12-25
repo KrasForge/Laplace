@@ -348,6 +348,22 @@ HOST_TOOLS = [
             timeout={"type": "number"},
             memory={"type": "string"},
             bundle={"type": "string"})),
+    ("replay_chora_des_witness",
+     ("Translate a Chora chora.witness-v1 DES race witness into a deterministic Laplace fault_schedule_probe "
+      "schedule (--schedule-seed, EINTR/fsync delay injection), replay it on a compiled x86-64 binary verifying "
+      "epochs_diverged=0 across verify_runs>=2 cold runs, and emit a canonical SHA-256 digested "
+      "laplace.chora-des-replay-v1 receipt."),
+     schema(["program", "witness"],
+            program={"type": "string"},
+            witness={"type": ["object", "string"]},
+            args={"type": "array", "items": {"type": "string"}},
+            base_seed={"type": "integer", "minimum": 0},
+            verify_runs={"type": "integer", "minimum": 2, "maximum": 100},
+            mode={"type": "string", "enum": ["auto", "laplace_vm", "native_host"]},
+            stop_after={"type": "integer", "minimum": 0},
+            timeout={"type": "number"},
+            memory={"type": "string"},
+            bundle={"type": "string"})),
     ("read_spill", "More of a result that was too long to return: a page of it, from a byte offset.",
      schema(["id"], id={"type": "string"}, offset={"type": "integer"})),
 ]
@@ -841,6 +857,36 @@ except gdb.error as e:
                 dir=out,
             )
         except hw_cosim.HwCosimError as e:
+            raise ToolError(str(e)) from None
+        return json.dumps(res, sort_keys=True, separators=(",", ":"))
+
+    def tool_replay_chora_des_witness(self, args):
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if repo_root not in sys.path:
+            sys.path.insert(1, repo_root)
+        from aether import chora_des_bridge
+        program = self.bundle_path(args.get("program"))
+        out = os.path.join(self.bundles or self.dir, "chora_des")
+        os.makedirs(out, exist_ok=True)
+        bundle_out = os.path.join(out, os.path.basename(args["bundle"])) if args.get("bundle") else None
+        witness = args.get("witness")
+        if isinstance(witness, str):
+            witness = self.bundle_path(witness)
+        try:
+            res = chora_des_bridge.replay_chora_witness_on_binary(
+                program,
+                witness,
+                args=args.get("args") or (),
+                base_seed=args.get("base_seed"),
+                verify_runs=args.get("verify_runs", 2),
+                mode=args.get("mode", "auto"),
+                bundle_out=bundle_out,
+                memory=args.get("memory", "256M"),
+                stop_after=args.get("stop_after", 0),
+                timeout=float(args.get("timeout", 120.0)),
+                dir=out,
+            )
+        except chora_des_bridge.ChoraDesBridgeError as e:
             raise ToolError(str(e)) from None
         return json.dumps(res, sort_keys=True, separators=(",", ":"))
 
