@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "laplace.hw-cosim-receipt-v1.json",
+  "title": "laplace.hw-cosim-receipt-v1",
+  "description": "Deterministic Verilator C++ <-> Laplace HW/SW co-simulation receipt (ADR-0018 MORPHE-107), certifying cycle-exact IRQ jitter, DMA delay/reordering, and SEU bit-flip fault schedules, SystemRDL MMIO register contract parity, -nic none air-gap isolation (pdk_nda_airgap safe), and epochs_diverged == 0 across cold runs.",
+  "type": "object",
+  "required": [
+    "schema",
+    "execution_mode",
+    "target",
+    "mmio_contract",
+    "schedule",
+    "execution",
+    "verification",
+    "airgap",
+    "bundle",
+    "network_isolated",
+    "digest"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "laplace.hw-cosim-receipt-v1"
+    },
+    "execution_mode": {
+      "enum": ["laplace_vm", "verilator_host"]
+    },
+    "target": {
+      "type": "object",
+      "required": ["name", "sha256", "args", "verilator_model"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "args": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "verilator_model": { "type": ["string", "null"] }
+      }
+    },
+    "mmio_contract": {
+      "type": "object",
+      "required": ["systemrdl_sha256", "observed_systemrdl_sha256", "parity_verified"],
+      "additionalProperties": false,
+      "properties": {
+        "systemrdl_sha256": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "observed_systemrdl_sha256": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "parity_verified": {
+          "const": true
+        }
+      }
+    },
+    "schedule": {
+      "type": "object",
+      "required": [
+        "schema",
+        "seed",
+        "max_cycles",
+        "irq_jitter",
+        "dma_delay",
+        "seu_bitflip",
+        "digest"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "laplace.hw-cosim-schedule-v1"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_cycles": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "irq_jitter": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "cycle", "irq_line", "jitter_cycles"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "const": "irq_jitter" },
+              "cycle": { "type": "integer", "minimum": 0 },
+              "irq_line": { "type": "integer", "minimum": 0, "maximum": 1023 },
+              "jitter_cycles": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "dma_delay": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "cycle", "channel", "delay_cycles", "reorder_pair"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "const": "dma_delay" },
+              "cycle": { "type": "integer", "minimum": 0 },
+              "channel": { "type": "integer", "minimum": 0, "maximum": 255 },
+              "delay_cycles": { "type": "integer", "minimum": 0 },
+              "reorder_pair": {
+                "oneOf": [
+                  { "type": "null" },
+                  {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": { "type": "integer", "minimum": 0 }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "seu_bitflip": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "cycle", "register_or_addr", "bit_index"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "const": "seu_bitflip" },
+              "cycle": { "type": "integer", "minimum": 0 },
+              "register_or_addr": { "type": "string", "minLength": 1 },
+              "bit_index": { "type": "integer", "minimum": 0, "maximum": 511 }
+            }
+          }
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "required": [
+        "stop_reason",
+        "crashed",
+        "fault_triggered",
+        "violation",
+        "cycles_executed",
+        "injected_events",
+        "epoch",
+        "step",
+        "trace_digest",
+        "output"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "stop_reason": { "type": "string" },
+        "crashed": { "type": "boolean" },
+        "fault_triggered": { "type": "boolean" },
+        "violation": { "type": ["string", "null"] },
+        "cycles_executed": { "type": "integer", "minimum": 0 },
+        "injected_events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["cycle", "kind", "detail"],
+            "additionalProperties": false,
+            "properties": {
+              "cycle": { "type": "integer", "minimum": 0 },
+              "kind": { "enum": ["irq_jitter", "dma_delay", "seu_bitflip"] },
+              "detail": { "type": "string" }
+            }
+          }
+        },
+        "epoch": { "type": "integer", "minimum": 0 },
+        "step": { "type": "integer", "minimum": 0 },
+        "trace_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "output": { "type": "string" }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "required": [
+        "verified",
+        "cold_runs",
+        "epochs",
+        "epochs_diverged",
+        "trace_digest",
+        "disk_superblock_crc"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "verified": { "const": true },
+        "cold_runs": { "type": "integer", "minimum": 2 },
+        "epochs": { "type": "integer", "minimum": 1 },
+        "epochs_diverged": { "const": 0 },
+        "trace_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "disk_superblock_crc": { "type": ["string", "null"] }
+      }
+    },
+    "airgap": {
+      "type": "object",
+      "required": [
+        "network_isolated",
+        "pdk_nda_airgap",
+        "custody_mode",
+        "tlp_level",
+        "host_egress_bytes",
+        "nic_flag"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "network_isolated": { "const": true },
+        "pdk_nda_airgap": { "type": "boolean" },
+        "custody_mode": { "enum": ["open_pdk_local", "pdk_nda_airgap"] },
+        "tlp_level": { "enum": ["TLP:CLEAR", "TLP:RED"] },
+        "host_egress_bytes": { "const": 0 },
+        "nic_flag": { "const": "-nic none" }
+      }
+    },
+    "bundle": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["file", "path", "sha256", "size"],
+          "additionalProperties": false,
+          "properties": {
+            "file": { "type": "string", "pattern": "\\.laplace$" },
+            "path": { "type": "string" },
+            "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "size": { "type": "integer", "minimum": 1 }
+          }
+        }
+      ]
+    },
+    "network_isolated": {
+      "const": true
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

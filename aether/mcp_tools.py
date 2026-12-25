@@ -4,8 +4,9 @@ import concurrent.futures
 import json
 import os
 
-from . import campaign, detonate, logos, probe, sandbox, transcript
 import laplace_mcp_host as mcp
+
+from . import campaign, detonate, hw_cosim, logos, probe, sandbox, transcript
 
 JOBS = max(1, min(8, (os.cpu_count() or 4) // 2))
 
@@ -44,7 +45,7 @@ def _guard(fn):
         try:
             with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
                 return host.bounded(fn(host, args, pool))
-        except (sandbox.SimError, probe.ProbeError, detonate.DetonationError, ValueError) as e:
+        except (sandbox.SimError, probe.ProbeError, detonate.DetonationError, hw_cosim.HwCosimError, ValueError) as e:
             raise mcp.ToolError(str(e)) from None
     return tool
 
@@ -161,6 +162,42 @@ def detonate_supply_chain_hook_tool(host, args, _pool):
     return json.dumps(receipt, indent=1, sort_keys=True)
 
 
+def run_hw_cosim_probe_tool(host, args, _pool):
+    program = host.bundle_path(args.get("program"))
+    out = _out(host)
+    bundle_out = os.path.join(out, os.path.basename(args["bundle"])) if args.get("bundle") else None
+    systemrdl_path = host.bundle_path(args["systemrdl_path"]) if args.get("systemrdl_path") else None
+    firmware_header_path = host.bundle_path(args["firmware_header_path"]) if args.get("firmware_header_path") else None
+    schedule = args.get("schedule")
+    if isinstance(schedule, str):
+        schedule = host.bundle_path(schedule)
+    receipt = hw_cosim.run_hw_cosim_probe(
+        program,
+        args=args.get("args") or (),
+        schedule=schedule,
+        seed=args.get("seed", 1),
+        max_cycles=args.get("max_cycles", 10000),
+        irq_jitter=args.get("irq_jitter") or (),
+        dma_delay=args.get("dma_delay") or (),
+        seu_bitflip=args.get("seu_bitflip") or (),
+        faults=args.get("faults") or (),
+        systemrdl_sha256=args.get("systemrdl_sha256"),
+        systemrdl_path=systemrdl_path,
+        firmware_header_path=firmware_header_path,
+        require_runtime_rdl_match=bool(args.get("require_runtime_rdl_match", True)),
+        verify_runs=args.get("verify_runs", 2),
+        pdk_nda_airgap=bool(args.get("pdk_nda_airgap", False)),
+        verilator_model=args.get("verilator_model"),
+        mode=args.get("mode", "auto"),
+        bundle_out=bundle_out,
+        memory=args.get("memory", "256M"),
+        stop_after=args.get("stop_after", 0),
+        timeout=float(args.get("timeout", 120.0)),
+        dir=out,
+    )
+    return json.dumps(receipt, sort_keys=True, separators=(",", ":"))
+
+
 def _schema(required, **props):
     return {"type": "object", "properties": props, "required": required}
 
@@ -168,8 +205,8 @@ def _schema(required, **props):
 RUN = {"type": "array", "items": {"type": "string"}, "description": "the nodes' commands, instead of the scenario's"}
 TOOLS = (
     ("run_dst_scenario",
-     "Run a cluster of real programs under many seeded fault schedules. What breaks a rule comes back as the few faults "
-     "that matter, with a recording for load_bundle.",
+     ("Run a cluster of real programs under many seeded fault schedules. What breaks a rule comes back as the few faults "
+      "that matter, with a recording for load_bundle."),
      _schema(["scenario"], scenario={"type": "string", "description": "one of: " + ", ".join(names())},
              seeds={"type": "string", "description": "A-B (default 1-50)"},
              faults={"type": "integer", "description": "per schedule (default 8)"},
@@ -186,8 +223,8 @@ TOOLS = (
      _schema(["path"], path={"type": "string"}, seed={"type": "integer"}, run=RUN),
      _guard(import_logos_counterexample)),
     ("fault_schedule_probe",
-     "Run a program under a deterministic thread-yield schedule (schedule_seed) and deterministic syscall/IO fault "
-     "injection (EINTR, partial_read, dropped_fsync), emitting a verified .laplace proof bundle receipt (epochs_diverged=0).",
+     ("Run a program under a deterministic thread-yield schedule (schedule_seed) and deterministic syscall/IO fault "
+      "injection (EINTR, partial_read, dropped_fsync), emitting a verified .laplace proof bundle receipt (epochs_diverged=0)."),
      _schema(["program"],
              program={"type": "string"},
              args={"type": "array", "items": {"type": "string"}},
@@ -207,8 +244,8 @@ TOOLS = (
              events={"type": "array", "items": {"type": "object"}}),
      _guard(summarize_syscalls_tool)),
     ("detonate_supply_chain_hook",
-     "Detonate a suspect build.rs, setup.py, npm postinstall, or native hook inside an air-gapped Laplace VM (-nic none), "
-     "detect UNK_DeadDrop patterns, and emit a verified .laplace exploit bundle receipt with host_egress_bytes=0.",
+     ("Detonate a suspect build.rs, setup.py, npm postinstall, or native hook inside an air-gapped Laplace VM (-nic none), "
+      "detect UNK_DeadDrop patterns, and emit a verified .laplace exploit bundle receipt with host_egress_bytes=0."),
      _schema(["target"],
              target={"type": "string"},
              hook_type={"type": "string", "enum": list(detonate.HOOK_TYPES)},
@@ -218,4 +255,32 @@ TOOLS = (
              always_pack={"type": "boolean"},
              bundle={"type": "string"}),
      _guard(detonate_supply_chain_hook_tool)),
+    ("run_hw_cosim_probe",
+     ("Run a deterministic Verilator C++ <-> Laplace HW/SW co-simulation with cycle-exact IRQ jitter, DMA delay/reordering, "
+      "and SEU bit-flip fault injection, enforcing -nic none air-gap isolation (pdk_nda_airgap safe), validating SystemRDL "
+      "MMIO register contract parity (systemrdl_sha256), verifying epochs_diverged=0 across verify_runs>=2 cold runs, and "
+      "emitting a canonical SHA-256 digested laplace.hw-cosim-receipt-v1 receipt."),
+     _schema(["program"],
+             program={"type": "string"},
+             args={"type": "array", "items": {"type": "string"}},
+             schedule={"type": ["object", "string"]},
+             seed={"type": "integer", "minimum": 0},
+             max_cycles={"type": "integer", "minimum": 1},
+             irq_jitter={"type": "array", "items": {"type": ["object", "string"]}},
+             dma_delay={"type": "array", "items": {"type": ["object", "string"]}},
+             seu_bitflip={"type": "array", "items": {"type": ["object", "string"]}},
+             faults={"type": "array", "items": {"type": ["object", "string"]}},
+             systemrdl_sha256={"type": "string"},
+             systemrdl_path={"type": "string"},
+             firmware_header_path={"type": "string"},
+             require_runtime_rdl_match={"type": "boolean"},
+             verify_runs={"type": "integer", "minimum": 2, "maximum": 100},
+             pdk_nda_airgap={"type": "boolean"},
+             verilator_model={"type": "string"},
+             mode={"type": "string", "enum": list(hw_cosim.EXECUTION_MODES)},
+             stop_after={"type": "integer", "minimum": 0},
+             timeout={"type": "number"},
+             memory={"type": "string"},
+             bundle={"type": "string"}),
+     _guard(run_hw_cosim_probe_tool)),
 )
