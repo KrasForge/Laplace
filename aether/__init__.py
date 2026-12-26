@@ -11,6 +11,7 @@
   detonate     ADR-0015 BASANOS-245: air-gapped supply-chain detonation & UNK_DeadDrop
   hw_cosim     ADR-0018 MORPHE-107: deterministic Verilator C++ <-> Laplace HW/SW co-simulation
   chora_des_bridge  ADR-0017 LAPLACE-310: Macro-to-Micro Chora DES <-> Laplace fault bridge
+  logos_witness     ADR-0021 LOGOS-220: logos.witness-v1 ingestion & SuperblockRecovery replay
 
 The simulator itself is in the kernel (include/core/sim.h); a fault is a line
 of its plan (include/simplan.h). tools/laplace-sim is the command line.
@@ -30,12 +31,22 @@ from .chora_des_bridge import (
     translate_witness_to_fault_schedule,
 )
 from .hw_cosim import run_hw_cosim_probe
+from .logos_witness import (
+    import_logos_counterexample,
+    rebind_superblock_recovery,
+    translate_logos_witness_to_fault_schedule,
+    validate_logos_witness,
+)
 
 __all__ = [
     "ROOT",
     "export_latency_histogram_to_chora_model",
+    "import_logos_counterexample",
+    "rebind_superblock_recovery",
     "replay_chora_witness_on_binary",
     "run_hw_cosim_probe",
     "search_des_race_witness",
+    "translate_logos_witness_to_fault_schedule",
     "translate_witness_to_fault_schedule",
+    "validate_logos_witness",
 ]
