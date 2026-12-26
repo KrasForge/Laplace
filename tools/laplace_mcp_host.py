@@ -364,6 +364,26 @@ HOST_TOOLS = [
             timeout={"type": "number"},
             memory={"type": "string"},
             bundle={"type": "string"})),
+    ("import_logos_counterexample",
+     ("Ingest a normalized logos.witness-v1 state_trace counterexample, rebind SuperblockRecovery post-PR#301 "
+      "transitions to deterministic Laplace fault schedules (--schedule-seed, dropped_fsync, EINTR, power-loss "
+      "barrier faults), replay across cold_runs >= 2 verifying epochs_diverged=0, and emit a canonical SHA-256 "
+      "digested laplace.logos-replay-v1 receipt."),
+     schema(witness={"type": ["object", "string"]},
+            path={"type": "string"},
+            binary_path={"type": "string"},
+            program={"type": "string"},
+            args={"type": "array", "items": {"type": "string"}},
+            mode={"type": "string", "enum": ["auto", "laplace_vm", "native_host"]},
+            cold_runs={"type": "integer", "minimum": 2, "maximum": 100},
+            schedule_seed={"type": "integer", "minimum": 0},
+            sched_quantum={"type": "integer", "minimum": 1},
+            bundle={"type": "string"},
+            memory={"type": "string"},
+            stop_after={"type": "integer", "minimum": 0},
+            timeout={"type": "number"},
+            seed={"type": "integer"},
+            run={"type": "array", "items": {"type": "string"}})),
     ("read_spill", "More of a result that was too long to return: a page of it, from a byte offset.",
      schema(["id"], id={"type": "string"}, offset={"type": "integer"})),
 ]
@@ -887,6 +907,42 @@ except gdb.error as e:
                 dir=out,
             )
         except chora_des_bridge.ChoraDesBridgeError as e:
+            raise ToolError(str(e)) from None
+        return json.dumps(res, sort_keys=True, separators=(",", ":"))
+
+    def tool_import_logos_counterexample(self, args):
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if repo_root not in sys.path:
+            sys.path.insert(1, repo_root)
+        from aether import logos_witness
+        witness = args.get("witness")
+        if witness is None and args.get("path") is not None:
+            witness = self.bundle_path(args.get("path"))
+        elif isinstance(witness, str):
+            witness = self.bundle_path(witness)
+        if witness is None:
+            raise ToolError("witness or path is required")
+        bin_raw = args.get("binary_path") or args.get("program")
+        binary_path = self.bundle_path(bin_raw) if bin_raw else None
+        out = os.path.join(self.bundles or self.dir, "logos_witness")
+        os.makedirs(out, exist_ok=True)
+        bundle_out = os.path.join(out, os.path.basename(args["bundle"])) if args.get("bundle") else None
+        try:
+            res = logos_witness.import_logos_counterexample(
+                witness,
+                binary_path=binary_path,
+                mode=args.get("mode", "auto"),
+                cold_runs=args.get("cold_runs", logos_witness.DEFAULT_COLD_RUNS),
+                args=args.get("args") or (),
+                schedule_seed=args.get("schedule_seed"),
+                sched_quantum=args.get("sched_quantum"),
+                bundle_out=bundle_out,
+                memory=args.get("memory", "256M"),
+                stop_after=args.get("stop_after", 0),
+                timeout=float(args.get("timeout", 120.0)),
+                dir=out,
+            )
+        except logos_witness.LogosWitnessError as e:
             raise ToolError(str(e)) from None
         return json.dumps(res, sort_keys=True, separators=(",", ":"))
 

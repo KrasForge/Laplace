@@ -12,6 +12,7 @@ from . import (
     detonate,
     hw_cosim,
     logos,
+    logos_witness,
     probe,
     sandbox,
     transcript,
@@ -60,6 +61,7 @@ def _guard(fn):
             detonate.DetonationError,
             hw_cosim.HwCosimError,
             chora_des_bridge.ChoraDesBridgeError,
+            logos_witness.LogosWitnessError,
             ValueError,
         ) as e:
             raise mcp.ToolError(str(e)) from None
@@ -119,8 +121,57 @@ def replay_fault_transcript(host, args, pool):
     return text
 
 
+def _is_logos_witness_file(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return False
+    if not isinstance(doc, dict):
+        return False
+    if doc.get("contract") == logos.CONTRACT or (
+        isinstance(doc.get("counterexample"), dict)
+        and doc["counterexample"].get("contract") == logos.CONTRACT
+    ):
+        return False
+    return doc.get("schema") == logos_witness.LOGOS_WITNESS_SCHEMA or "witness_kind" in doc
+
+
 def import_logos_counterexample(host, args, pool):
-    run = logos.load(host.bundle_path(args.get("path")))
+    witness_arg = args.get("witness")
+    path_arg = args.get("path")
+    use_witness_v1 = witness_arg is not None
+    resolved_path = None
+    if not use_witness_v1:
+        _need(path_arg is not None, "witness or path is required")
+        resolved_path = host.bundle_path(path_arg)
+        use_witness_v1 = _is_logos_witness_file(resolved_path)
+
+    if use_witness_v1:
+        witness = host.bundle_path(witness_arg) if isinstance(witness_arg, str) else (
+            witness_arg if witness_arg is not None else resolved_path
+        )
+        bin_raw = args.get("binary_path") or args.get("program")
+        binary_path = host.bundle_path(bin_raw) if bin_raw else None
+        out = _out(host)
+        bundle_out = os.path.join(out, os.path.basename(args["bundle"])) if args.get("bundle") else None
+        receipt = logos_witness.import_logos_counterexample(
+            witness,
+            binary_path=binary_path,
+            mode=args.get("mode", "auto"),
+            cold_runs=args.get("cold_runs", logos_witness.DEFAULT_COLD_RUNS),
+            args=args.get("args") or (),
+            schedule_seed=args.get("schedule_seed"),
+            sched_quantum=args.get("sched_quantum"),
+            bundle_out=bundle_out,
+            memory=args.get("memory", "256M"),
+            stop_after=args.get("stop_after", 0),
+            timeout=float(args.get("timeout", 120.0)),
+            dir=out,
+        )
+        return json.dumps(receipt, sort_keys=True, separators=(",", ":"))
+
+    run = logos.load(resolved_path)
     scn, t = logos.as_transcript(run, int(args.get("seed", 1)), commands=args.get("run"))
     r, broken = transcript.replay(t, scn, 8, pool)
     if r.violation:
@@ -258,8 +309,25 @@ TOOLS = (
              other_seeds={"type": "integer", "description": "try so many more seeds"}),
      _guard(replay_fault_transcript)),
     ("import_logos_counterexample",
-     "Drive the real programs along a logos.counterexample-v1 (or a receipt that has one): do they break as the model does?",
-     _schema(["path"], path={"type": "string"}, seed={"type": "integer"}, run=RUN),
+     ("Ingest a normalized logos.witness-v1 state_trace counterexample (or legacy logos.counterexample-v1), "
+      "rebind SuperblockRecovery post-PR#301 transitions to deterministic Laplace fault schedules, replay across "
+      "cold_runs >= 2 verifying epochs_diverged=0, and emit a canonical SHA-256 digested laplace.logos-replay-v1 receipt."),
+     _schema([],
+             witness={"type": ["object", "string"]},
+             path={"type": "string"},
+             binary_path={"type": "string"},
+             program={"type": "string"},
+             args={"type": "array", "items": {"type": "string"}},
+             mode={"type": "string", "enum": list(logos_witness.EXECUTION_MODES)},
+             cold_runs={"type": "integer", "minimum": 2, "maximum": 100},
+             schedule_seed={"type": "integer", "minimum": 0},
+             sched_quantum={"type": "integer", "minimum": 1},
+             bundle={"type": "string"},
+             memory={"type": "string"},
+             stop_after={"type": "integer", "minimum": 0},
+             timeout={"type": "number"},
+             seed={"type": "integer"},
+             run=RUN),
      _guard(import_logos_counterexample)),
     ("fault_schedule_probe",
      ("Run a program under a deterministic thread-yield schedule (schedule_seed) and deterministic syscall/IO fault "
