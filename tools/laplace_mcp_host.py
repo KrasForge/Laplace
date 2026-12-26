@@ -384,6 +384,41 @@ HOST_TOOLS = [
             timeout={"type": "number"},
             seed={"type": "integer"},
             run={"type": "array", "items": {"type": "string"}})),
+    ("inspect_slice",
+     ("ADR-0022 Plane 4: collapse a laplace.transcript-v1 into a strictly <2 KiB sanitized laplace.slice-v1 "
+      "reverse-watchpoint causal cone with <untrusted_target_code> fencing and spill_transcript_uri."),
+     schema(["transcript"],
+            transcript={"type": ["object", "string"]},
+            trap_epoch={"type": "integer", "minimum": 0},
+            watch_addrs={"type": "array", "items": {"type": ["string", "integer"]}},
+            max_bytes={"type": "integer", "minimum": 256, "maximum": 2047})),
+    ("probe_fault_schedule",
+     ("ADR-0022 Plane 1/2: execute a laplace.schedule-v1 under Canary Double-Run determinism verification "
+      "and Two-Lane Oikos scheduling (optional ddmin minimization), returning a laplace.receipt-v1."),
+     schema(["schedule"],
+            schedule={"type": ["object", "string"]},
+            superblock_barrier_enabled={"type": "boolean"},
+            minimize={"type": "boolean"},
+            lane={"type": "string", "enum": ["fast", "heavy"]},
+            traceparent={"type": "string"})),
+    ("replay_bundle",
+     ("ADR-0022 Plane 1: deterministically replay a .laplace bundle or laplace.transcript-v1 under "
+      "Canary Double-Run cold-boot verification on the Fast Lane, returning a laplace.receipt-v1."),
+     schema(path={"type": "string"},
+            transcript={"type": ["object", "string"]},
+            verify_runs={"type": "integer", "minimum": 2, "maximum": 100},
+            traceparent={"type": "string"})),
+    ("run_hw_cosim",
+     ("ADR-0022 Plane 3: run dual-seed 2-state 'X-scrambling (seed vs ~seed) HW/SW co-simulation with "
+      "isolated DPI hardware faults (irq_jitter, dma_reorder, seu_bitflip, voltage_glitch_skip, clock_glitch_skip)."),
+     schema(seed={"type": "integer", "minimum": 0},
+            max_cycles={"type": "integer", "minimum": 1},
+            dpi_faults={"type": "array", "items": {"type": "object"}},
+            bug_read_before_reset={"type": "boolean"},
+            reset_cycles={"type": "integer", "minimum": 1},
+            dma_read_cycle={"type": "integer", "minimum": 0},
+            brownout_cycle={"type": ["integer", "null"]},
+            traceparent={"type": "string"})),
     ("read_spill", "More of a result that was too long to return: a page of it, from a byte offset.",
      schema(["id"], id={"type": "string"}, offset={"type": "integer"})),
 ]
@@ -945,6 +980,49 @@ except gdb.error as e:
         except logos_witness.LogosWitnessError as e:
             raise ToolError(str(e)) from None
         return json.dumps(res, sort_keys=True, separators=(",", ":"))
+
+    def _adr0022_mcp_module(self):
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if repo_root not in sys.path:
+            sys.path.insert(1, repo_root)
+        from aether import mcp_tools
+        return mcp_tools
+
+    def tool_inspect_slice(self, args):
+        mt = self._adr0022_mcp_module()
+        try:
+            return mt.inspect_slice_tool(self, args)
+        except Exception as e:
+            if isinstance(e, ToolError):
+                raise
+            raise ToolError(str(e)) from None
+
+    def tool_probe_fault_schedule(self, args):
+        mt = self._adr0022_mcp_module()
+        try:
+            return mt.probe_fault_schedule_tool(self, args)
+        except Exception as e:
+            if isinstance(e, ToolError):
+                raise
+            raise ToolError(str(e)) from None
+
+    def tool_replay_bundle(self, args):
+        mt = self._adr0022_mcp_module()
+        try:
+            return mt.replay_bundle_tool(self, args)
+        except Exception as e:
+            if isinstance(e, ToolError):
+                raise
+            raise ToolError(str(e)) from None
+
+    def tool_run_hw_cosim(self, args):
+        mt = self._adr0022_mcp_module()
+        try:
+            return mt.run_hw_cosim_tool(self, args)
+        except Exception as e:
+            if isinstance(e, ToolError):
+                raise
+            raise ToolError(str(e)) from None
 
     def tool_read_spill(self, args):
         name = args.get("id")

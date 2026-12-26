@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://krasforge.local/schemas/laplace.slice-v1.json",
+  "title": "laplace.slice-v1",
+  "description": "Canonical ADR-0022 sub-2 KiB cognitive reverse-watchpoint causal slice with ANSI/control stripping and <untrusted_target_code> fencing.",
+  "type": "object",
+  "required": [
+    "schema",
+    "trap_site",
+    "causal_chain",
+    "spill_transcript_uri",
+    "sanitized",
+    "byte_length"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schema": {
+      "const": "laplace.slice-v1"
+    },
+    "slice_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "trap_site": {
+      "type": "object",
+      "required": ["epoch", "pc", "symbol", "file_line", "signal_or_assertion"],
+      "additionalProperties": false,
+      "properties": {
+        "epoch": { "type": "integer", "minimum": 0 },
+        "pc": { "type": "string", "minLength": 1 },
+        "symbol": { "type": "string", "minLength": 1 },
+        "file_line": { "type": "string" },
+        "signal_or_assertion": { "type": "string", "minLength": 1 }
+      }
+    },
+    "causal_chain": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["hop_kind", "epoch", "pc", "symbol", "addr_or_reg", "detail"],
+        "additionalProperties": false,
+        "properties": {
+          "hop_kind": {
+            "type": "string",
+            "enum": [
+              "last_memory_write",
+              "aliasing_free",
+              "missed_barrier",
+              "irq_preemption",
+              "syscall_fault",
+              "dma_mmio_read",
+              "x_scramble_divergence",
+              "hook_egress"
+            ]
+          },
+          "epoch": { "type": "integer", "minimum": 0 },
+          "pc": { "type": "string", "minLength": 1 },
+          "symbol": { "type": "string", "minLength": 1 },
+          "file_line": { "type": "string" },
+          "addr_or_reg": { "type": "string", "minLength": 1 },
+          "detail": { "type": "string" },
+          "code_fence": {
+            "type": "string",
+            "pattern": "^<untrusted_target_code sha256=\"[0-9a-f]{64}\">[\\s\\S]*</untrusted_target_code>$"
+          }
+        }
+      }
+    },
+    "spill_transcript_uri": {
+      "type": "string",
+      "pattern": "^artifact://sha256:[0-9a-f]{64}$"
+    },
+    "sanitized": {
+      "const": true
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "byte_length": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2047
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

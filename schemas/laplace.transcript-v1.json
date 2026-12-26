@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://krasforge.local/schemas/laplace.transcript-v1.json",
+  "title": "laplace.transcript-v1",
+  "description": "Canonical ADR-0022 portable CoW checkpoint, syscall/MMIO event log, and reverse dirty-word index replay bundle envelope.",
+  "type": "object",
+  "required": [
+    "schema",
+    "transcript_id",
+    "archive_format",
+    "root_snapshot_sha256",
+    "schedule_sha256",
+    "schedule",
+    "events_log",
+    "dirty_word_index_sha256",
+    "epochs_total",
+    "digest"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schema": {
+      "const": "laplace.transcript-v1"
+    },
+    "transcript_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "archive_format": {
+      "type": "string",
+      "enum": ["tar.zst", "laplace-tar-zst", "json"]
+    },
+    "root_snapshot_sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "target_sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "schedule_sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "schedule": {
+      "type": "object",
+      "required": ["schema", "schedule_id", "master_seed", "events"],
+      "properties": {
+        "schema": { "const": "laplace.schedule-v1" },
+        "schedule_id": { "type": "string", "minLength": 1 },
+        "master_seed": { "type": "integer", "minimum": 0 },
+        "events": { "type": "array" }
+      }
+    },
+    "events_log": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["epoch", "kind"],
+        "properties": {
+          "epoch": { "type": "integer", "minimum": 0 },
+          "insn": { "type": "integer", "minimum": 0 },
+          "kind": { "type": "string", "minLength": 1 },
+          "tid": { "type": "integer", "minimum": 0 },
+          "pc": { "type": ["string", "integer"] },
+          "symbol": { "type": "string" },
+          "file_line": { "type": "string" },
+          "addr_or_reg": { "type": "string" },
+          "detail": { "type": "string" },
+          "code_snippet": { "type": "string" }
+        }
+      }
+    },
+    "dirty_word_index_sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "dirty_word_writes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["epoch", "insn", "pc", "addr_or_reg", "new_value"],
+        "properties": {
+          "epoch": { "type": "integer", "minimum": 0 },
+          "insn": { "type": "integer", "minimum": 0 },
+          "pc": { "type": ["string", "integer"] },
+          "symbol": { "type": "string" },
+          "file_line": { "type": "string" },
+          "addr_or_reg": { "type": "string", "minLength": 1 },
+          "old_value": { "type": "string" },
+          "new_value": { "type": "string" },
+          "tid": { "type": "integer", "minimum": 0 },
+          "hop_kind": { "type": "string" },
+          "registers": { "type": "object" },
+          "call_stack": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "source_snippet": { "type": "string" }
+        }
+      }
+    },
+    "trap_site": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["epoch", "pc", "symbol", "file_line", "signal_or_assertion"],
+          "properties": {
+            "epoch": { "type": "integer", "minimum": 0 },
+            "pc": { "type": "string", "minLength": 1 },
+            "symbol": { "type": "string", "minLength": 1 },
+            "file_line": { "type": "string" },
+            "signal_or_assertion": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "epochs_total": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "spill_uri": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^artifact://sha256:[0-9a-f]{64}$" }
+      ]
+    },
+    "metadata": {
+      "type": "object"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}
