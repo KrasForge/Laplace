@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://krasforge.local/schemas/laplace.receipt-v1.json",
+  "title": "laplace.receipt-v1",
+  "description": "Canonical ADR-0022 Canary Double-Run execution attestation receipt with Two-Lane Oikos flock wait telemetry and ADR-0014 zero-content traceparent span.",
+  "type": "object",
+  "required": [
+    "schema",
+    "laplace_binary_sha256",
+    "target_sha256",
+    "schedule_sha256",
+    "canary_double_run",
+    "outcome",
+    "minimized_events_count",
+    "heavy_flock_wait_ms"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schema": {
+      "const": "laplace.receipt-v1"
+    },
+    "laplace_binary_sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "target_sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "schedule_sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "canary_double_run": {
+      "type": "object",
+      "required": [
+        "run_a_retired_branches",
+        "run_b_retired_branches",
+        "run_a_post_state_sha256",
+        "run_b_post_state_sha256",
+        "epochs_diverged"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "run_a_retired_branches": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "run_b_retired_branches": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "run_a_post_state_sha256": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "run_b_post_state_sha256": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "epochs_diverged": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "REPRODUCED",
+        "CLEAN",
+        "NONDETERMINISM_LEAK_FAULT",
+        "UNINITIALIZED_HW_STATE_LEAK"
+      ]
+    },
+    "minimized_events_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "heavy_flock_wait_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "lane": {
+      "type": "string",
+      "enum": ["fast", "heavy"]
+    },
+    "oikos_slice": {
+      "type": "string",
+      "enum": ["praxis-cells.slice", "oikos-solvers.slice"]
+    },
+    "_meta": {
+      "type": "object",
+      "required": ["traceparent", "span_name", "zero_content"],
+      "additionalProperties": false,
+      "properties": {
+        "traceparent": {
+          "type": "string",
+          "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
+        },
+        "span_name": {
+          "type": "string",
+          "pattern": "^aristoteles\\.laplace\\.[a-z0-9_.-]+$"
+        },
+        "zero_content": {
+          "const": true
+        },
+        "attributes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "number", "integer", "boolean"]
+          }
+        }
+      }
+    },
+    "superblock_verification": {
+      "type": "object"
+    },
+    "details": {
+      "type": "object"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

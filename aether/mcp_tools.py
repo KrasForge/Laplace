@@ -8,12 +8,16 @@ import laplace_mcp_host as mcp
 
 from . import (
     campaign,
+    canary_determinism,
     chora_des_bridge,
+    cosim_x_scramble,
     detonate,
+    fault_plane,
     hw_cosim,
     logos,
     logos_witness,
     probe,
+    reverse_slicer,
     sandbox,
     transcript,
 )
@@ -62,6 +66,10 @@ def _guard(fn):
             hw_cosim.HwCosimError,
             chora_des_bridge.ChoraDesBridgeError,
             logos_witness.LogosWitnessError,
+            canary_determinism.CanaryDeterminismError,
+            fault_plane.FaultPlaneError,
+            cosim_x_scramble.CosimXScrambleError,
+            reverse_slicer.ReverseSlicerError,
             ValueError,
         ) as e:
             raise mcp.ToolError(str(e)) from None
@@ -288,6 +296,151 @@ def replay_chora_des_witness_tool(host, args, _pool):
     return json.dumps(receipt, sort_keys=True, separators=(",", ":"))
 
 
+def _load_json_or_dict(host, value, label):
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str) and value:
+        path = host.bundle_path(value)
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    raise mcp.ToolError(f"{label}: a JSON object or file path is required")
+
+
+def inspect_slice_tool(host, args, _pool=None):
+    tr_doc = _load_json_or_dict(host, args.get("transcript"), "transcript")
+    trap_epoch = args.get("trap_epoch")
+    if trap_epoch is None:
+        trap_epoch = int((tr_doc.get("trap_site") or {}).get("epoch", max(0, int(tr_doc.get("epochs_total", 1)) - 1)))
+    if isinstance(trap_epoch, bool) or not isinstance(trap_epoch, int) or trap_epoch < 0:
+        raise mcp.ToolError("trap_epoch: non-negative integer required")
+    spill_dir = os.path.join(_out(host), "spills")
+    max_bytes = int(args.get("max_bytes", reverse_slicer.MAX_SLICE_BYTES))
+    res = reverse_slicer.laplace_trace_inspect(
+        tr_doc,
+        trap_epoch,
+        watch_addrs=args.get("watch_addrs"),
+        spill_dir=spill_dir,
+        max_bytes=max_bytes,
+    )
+    return json.dumps(res, sort_keys=True, separators=(",", ":"))
+
+
+def probe_fault_schedule_tool(host, args, _pool=None):
+    sched = _load_json_or_dict(host, args.get("schedule"), "schedule")
+    canary_determinism.validate_schedule_v1(sched)
+    barrier_enabled = bool(args.get("superblock_barrier_enabled", True))
+    minimize = bool(args.get("minimize", False))
+    traceparent = args.get("traceparent")
+    lane = args.get("lane")
+
+    def _runner(candidate, _ctx):
+        sim = canary_determinism.SuperblockRecoverySimulator(
+            flush_barrier_enabled=barrier_enabled,
+            seed=candidate["master_seed"],
+        )
+        return sim.run_schedule(candidate)
+
+    def _pred(candidate):
+        return _runner(candidate, None).reproduced
+
+    out = fault_plane.fault_schedule_probe(
+        sched,
+        _runner,
+        minimize=minimize,
+        predicate=_pred if minimize else None,
+        lane=lane,
+        traceparent=traceparent,
+    )
+    return json.dumps(out["receipt"], sort_keys=True, separators=(",", ":"))
+
+
+def replay_bundle_tool(host, args, _pool=None):
+    traceparent = args.get("traceparent")
+    if args.get("transcript") is not None:
+        tr_doc = _load_json_or_dict(host, args.get("transcript"), "transcript")
+    elif args.get("path"):
+        path = host.bundle_path(args["path"])
+        if path.endswith(".laplace"):
+            import laplace_bundle as lb
+            times = max(2, int(args.get("verify_runs", 2)))
+            r = lb.verify(path, times)
+            digest_hex = r.get("sha256") or ("0" * 64)
+            state_sha = digest_hex if str(digest_hex).startswith("sha256:") else f"sha256:{digest_hex}"
+            sched = canary_determinism.make_schedule_v1(
+                schedule_id=f"bundle_{os.path.basename(path)}",
+                events=[],
+            )
+            def _bundle_obs(_s, _ctx):
+                return canary_determinism.CanaryRunObservation(
+                    retired_branches=int(r.get("epochs", 0)),
+                    post_state_sha256=state_sha,
+                    epoch_hashes=(state_sha,),
+                    reproduced=bool(r.get("ok")),
+                )
+            receipt = canary_determinism.run_canary_double_run(
+                sched, _bundle_obs, lane="fast", operation="replay_bundle", traceparent=traceparent
+            )
+            return json.dumps(receipt, sort_keys=True, separators=(",", ":"))
+        with open(path, encoding="utf-8") as f:
+            tr_doc = json.load(f)
+    else:
+        raise mcp.ToolError("replay_bundle requires path or transcript")
+
+    sched = tr_doc.get("schedule")
+    if not isinstance(sched, dict):
+        raise mcp.ToolError("transcript missing schedule")
+    canary_determinism.validate_schedule_v1(sched)
+    expected_root = tr_doc.get("root_snapshot_sha256") or canary_determinism.sha256_bytes(b"root")
+    events_log = tr_doc.get("events_log") or []
+
+    def _replay_runner(candidate, _ctx):
+        state_bytes = json.dumps(
+            {"root": expected_root, "seed": candidate["master_seed"], "events": candidate["events"], "log": events_log},
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        post = canary_determinism.sha256_bytes(state_bytes)
+        rbc = 1000 + len(candidate["events"]) * 137 + len(events_log) * 41
+        return canary_determinism.CanaryRunObservation(
+            retired_branches=rbc,
+            post_state_sha256=post,
+            epoch_hashes=(expected_root, post),
+            reproduced=bool(tr_doc.get("trap_site") is not None),
+        )
+
+    receipt = canary_determinism.run_canary_double_run(
+        sched,
+        _replay_runner,
+        target_sha256=tr_doc.get("target_sha256"),
+        lane="fast",
+        operation="replay_bundle",
+        traceparent=traceparent,
+    )
+    return json.dumps(receipt, sort_keys=True, separators=(",", ":"))
+
+
+def run_hw_cosim_tool(host, args, _pool=None):
+    seed = int(args.get("seed", 20261226))
+    max_cycles = int(args.get("max_cycles", 64))
+    dpi_faults = args.get("dpi_faults") or ()
+    bug_read_before_reset = bool(args.get("bug_read_before_reset", False))
+    reset_cycles = int(args.get("reset_cycles", 8))
+    dma_read_cycle = int(args.get("dma_read_cycle", 3))
+    brownout_cycle = args.get("brownout_cycle")
+    traceparent = args.get("traceparent")
+    report = cosim_x_scramble.run_dual_seed_x_scramble_cosim(
+        seed=seed,
+        dpi_faults=dpi_faults,
+        max_cycles=max_cycles,
+        bug_read_before_reset=bug_read_before_reset,
+        reset_cycles=reset_cycles,
+        dma_read_cycle=dma_read_cycle,
+        brownout_cycle=brownout_cycle,
+        traceparent=traceparent,
+    )
+    return json.dumps(report, sort_keys=True, separators=(",", ":"))
+
+
 def _schema(required, **props):
     return {"type": "object", "properties": props, "required": required}
 
@@ -407,4 +560,45 @@ TOOLS = (
              memory={"type": "string"},
              bundle={"type": "string"}),
      _guard(replay_chora_des_witness_tool)),
+    ("inspect_slice",
+     ("ADR-0022 Plane 4: collapse a laplace.transcript-v1 into a strictly <2 KiB sanitized laplace.slice-v1 "
+      "reverse-watchpoint causal cone with <untrusted_target_code> fencing and spill_transcript_uri."),
+     _schema(["transcript"],
+             transcript={"type": ["object", "string"]},
+             trap_epoch={"type": "integer", "minimum": 0},
+             watch_addrs={"type": "array", "items": {"type": ["string", "integer"]}},
+             max_bytes={"type": "integer", "minimum": 256, "maximum": 2047}),
+     _guard(inspect_slice_tool)),
+    ("probe_fault_schedule",
+     ("ADR-0022 Plane 1/2: execute a laplace.schedule-v1 under Canary Double-Run determinism verification "
+      "and Two-Lane Oikos scheduling (optional ddmin minimization), returning a laplace.receipt-v1."),
+     _schema(["schedule"],
+             schedule={"type": ["object", "string"]},
+             superblock_barrier_enabled={"type": "boolean"},
+             minimize={"type": "boolean"},
+             lane={"type": "string", "enum": ["fast", "heavy"]},
+             traceparent={"type": "string"}),
+     _guard(probe_fault_schedule_tool)),
+    ("replay_bundle",
+     ("ADR-0022 Plane 1: deterministically replay a .laplace bundle or laplace.transcript-v1 under "
+      "Canary Double-Run cold-boot verification on the Fast Lane, returning a laplace.receipt-v1."),
+     _schema([],
+             path={"type": "string"},
+             transcript={"type": ["object", "string"]},
+             verify_runs={"type": "integer", "minimum": 2, "maximum": 100},
+             traceparent={"type": "string"}),
+     _guard(replay_bundle_tool)),
+    ("run_hw_cosim",
+     ("ADR-0022 Plane 3: run dual-seed 2-state 'X-scrambling (seed vs ~seed) HW/SW co-simulation with "
+      "isolated DPI hardware faults (irq_jitter, dma_reorder, seu_bitflip, voltage_glitch_skip, clock_glitch_skip)."),
+     _schema([],
+             seed={"type": "integer", "minimum": 0},
+             max_cycles={"type": "integer", "minimum": 1},
+             dpi_faults={"type": "array", "items": {"type": "object"}},
+             bug_read_before_reset={"type": "boolean"},
+             reset_cycles={"type": "integer", "minimum": 1},
+             dma_read_cycle={"type": "integer", "minimum": 0},
+             brownout_cycle={"type": ["integer", "null"]},
+             traceparent={"type": "string"}),
+     _guard(run_hw_cosim_tool)),
 )

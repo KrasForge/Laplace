@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://krasforge.local/schemas/laplace.schedule-v1.json",
+  "title": "laplace.schedule-v1",
+  "description": "Canonical ADR-0022 deterministic thread, fault, and HW/SW co-simulation stimulus schedule for Laplace.",
+  "type": "object",
+  "required": [
+    "schema",
+    "schedule_id",
+    "master_seed",
+    "virtual_clock_start_ns",
+    "quantum_rbc",
+    "x_scramble_mode",
+    "events"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schema": {
+      "const": "laplace.schedule-v1"
+    },
+    "schedule_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "origin_witness_ref": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "minLength": 1 }
+      ]
+    },
+    "target_sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "master_seed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "virtual_clock_start_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "quantum_rbc": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "x_scramble_mode": {
+      "type": "string",
+      "enum": [
+        "seeded_splitmix64",
+        "inverted_splitmix64",
+        "pattern_aaaa5555",
+        "disabled"
+      ]
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["at_epoch", "kind"],
+        "additionalProperties": false,
+        "properties": {
+          "at_epoch": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "thread_pin",
+              "thread_yield",
+              "syscall_fault",
+              "power_cut_drop_unflushed",
+              "clock_warp",
+              "packet_drop",
+              "lease_expire",
+              "irq_jitter",
+              "dma_reorder",
+              "seu_bitflip",
+              "voltage_glitch_skip",
+              "clock_glitch_skip",
+              "hook_detonate",
+              "custom"
+            ]
+          },
+          "tid": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "until_symbol": {
+            "type": "string",
+            "minLength": 1
+          },
+          "syscall": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "errno": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "delay_ns": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "assert_post_recovery": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cycle": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "irq_line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "jitter_cycles": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "channel": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reorder_pair": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "register_or_addr": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bit_index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 63
+          },
+          "skip_insns": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "note": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "metadata": {
+      "type": "object"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}
